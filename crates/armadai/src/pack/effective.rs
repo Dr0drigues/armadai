@@ -58,6 +58,8 @@ pub struct Effective {
     pub standards: Vec<LockedPack>,
     /// Variables no layer sets (`Vars::Resolve` only): rendered empty.
     pub missing_vars: BTreeSet<String>,
+    /// Whether the project uses pack variables: one is rendered, or `vars.yaml` exists.
+    pub uses_vars: bool,
     root: PathBuf,
     /// path relative to `.armadai/` -> (layer, the real file)
     origins: BTreeMap<PathBuf, (Layer, PathBuf)>,
@@ -355,6 +357,7 @@ fn build(
         pack: None,
         standards: Vec::new(),
         missing_vars: BTreeSet::new(),
+        uses_vars: root.join(".armadai/vars.yaml").exists(),
         root: root.to_path_buf(),
         origins: BTreeMap::new(),
         extra: Vec::new(),
@@ -544,6 +547,7 @@ fn build(
         pack: locked,
         standards,
         missing_vars,
+        uses_vars: rendered || root.join(".armadai/vars.yaml").exists(),
         root: root.to_path_buf(),
         origins,
         extra,

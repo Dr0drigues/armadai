@@ -476,9 +476,9 @@ stops with `agents/<id>.md: vars holds a pack variable but is not a "vars:" bloc
 frontmatter line: write it that way`. A diagnostic about a key of `vars:` points at the `vars:`
 line, not at the entry.
 
-Not covered yet: a variable in the frontmatter outside `vars:`, in `scripts/`, in `references/` or
-in `native/<target>/` files stays as written, with no warning (tracked in
-[#547](https://github.com/Dr0drigues/armadai/issues/547)).
+A variable in the frontmatter outside `vars:`, in `scripts/`, in `references/` or in
+`native/<target>/` files stays as written: in a project that uses variables, `link` adds an
+`approximated` line per such file (`file <path>`), and `\{{` makes a literal.
 
 The substitution happens at `link` only, on the effective view: the files of `.armadai/` and the
 snapshots keep `{{var.name}}`.
@@ -545,7 +545,7 @@ does, and says so. Under a pin of this checkout it refuses, with the commands to
 - A tag deleted in the source, followed by a `gc` of the local clone, can make a lock
   irreparable: the commit is gone with the tag. Tracked in [#540](https://github.com/Dr0drigues/armadai/issues/540).
 - The `scripts/` and `references/` files of a skill, and the frontmatters (except `vars:` of an
-  instance), are not substituted.
+  instance), are not substituted; `link` reports each one that holds a variable.
 - A key at the top of `native.<target>` is checked once rendered: an error about it names the
   rendered key (for OpenCode: ``native.opencode key `<key>` contains a `.`: armadai cannot own it
   in opencode.json``).

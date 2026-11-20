@@ -56,6 +56,7 @@ same way, with or without a `pack:`. `link` adds these lines to the report:
 | `standards <name>` | `compiled` | `<version> (<id12>), from the cache` |
 | `standards <name> skill <id>` | `not-compiled` | `no agent declares slot <slot>` (one line per slot of the skill that no agent of the project declares) |
 | `var <name>` | `approximated` | `set by none of ARMADAI_VAR_<NAME>, .armadai/vars.local.yaml, .armadai/vars.yaml: replaced by an empty value` |
+| `file <path under .armadai>` | `approximated` | `{{var.x}}, {{var.y}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal` (a project that uses variables only: one line per copied file, such as `skills/<id>/scripts/*` or `native/<target>/*`, or compiled flow or automation, that holds an unescaped `{{var.x}}`; the content written and the exit code are unchanged) |
 
 When the cache holds a newer version than the lock, `link` also writes a `note:` on stderr that
 names `armadai pack update`. If the lock is missing, belongs to another pack or source, or points

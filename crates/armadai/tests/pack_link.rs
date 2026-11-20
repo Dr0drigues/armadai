@@ -1043,3 +1043,142 @@ fn skills_lists_a_standards_skill_with_its_pack() {
         "{own}"
     );
 }
+
+const S9_TAIL: &str = "left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \\{{ for a literal";
+
+fn file_lines(text: &str) -> Vec<&str> {
+    text.lines().filter(|l| l.contains(": file ")).collect()
+}
+
+fn with_outside(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+    let mut files = VARS_PROJECT.to_vec();
+    files.extend_from_slice(extra);
+    files
+}
+
+#[test]
+fn a_variable_outside_the_rendered_files_is_reported_per_file() {
+    let env = Env::new(&with_outside(&[
+        (".armadai/skills/s/scripts/run.sh", "echo {{var.x}}\n"),
+        (".armadai/native/claude/x.json", "{\"k\": \"{{var.x}}\"}\n"),
+    ]));
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    let want = [
+        format!("claude: file native/claude/x.json: approximated ({{{{var.x}}}} {S9_TAIL})"),
+        format!("claude: file skills/s/scripts/run.sh: approximated ({{{{var.x}}}} {S9_TAIL})"),
+    ];
+    assert_eq!(file_lines(&text), want, "{text}");
+    assert_eq!(
+        env.read(".claude/skills/s/scripts/run.sh"),
+        "echo {{var.x}}\n"
+    );
+    assert_eq!(env.read("x.json"), "{\"k\": \"{{var.x}}\"}\n");
+
+    let env = Env::new(&with_outside(&[(
+        ".armadai/skills/s/scripts/run.sh",
+        "echo {{var.x}} {{ var.y }}\n",
+    )]));
+    let json_out = env.ok(&["link", "--target", "claude", "--json"], &[]);
+    let report: Vec<Value> = serde_json::from_str(&json_out).unwrap();
+    let got: Vec<&Value> = report
+        .iter()
+        .filter(|l| l["element"].as_str().unwrap().starts_with("file "))
+        .collect();
+    let reason = format!("{{{{var.x}}}}, {{{{var.y}}}} {S9_TAIL}");
+    assert_eq!(
+        got,
+        [
+            &json!({"target": "claude", "element": "file skills/s/scripts/run.sh", "status": "approximated", "reason": reason})
+        ]
+    );
+}
+
+#[test]
+fn an_escaped_or_agent_placeholder_is_not_reported() {
+    let env = Env::new(&with_outside(&[
+        (
+            ".armadai/skills/s/scripts/run.sh",
+            "echo \\{{var.x}} {{name}}\n",
+        ),
+        (
+            ".armadai/native/claude/x.json",
+            "{\"k\": \"\\{{var.x}}\"}\n",
+        ),
+    ]));
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    assert_eq!(file_lines(&text), Vec::<&str>::new(), "{text}");
+}
+
+#[test]
+fn a_project_without_variables_gets_no_line() {
+    let env = Env::new(&[
+        (
+            ".armadai/project.yaml",
+            "schema_version: 1\ntargets: [claude]\n",
+        ),
+        (".armadai/agents/a.md", "---\ndescription: d\n---\nPlain\n"),
+        (
+            ".armadai/skills/s/SKILL.md",
+            "---\nname: s\ndescription: d\n---\nS\n",
+        ),
+        (".armadai/skills/s/scripts/run.sh", "echo {{var.x}}\n"),
+        (".armadai/native/claude/x.json", "{\"k\": \"{{var.x}}\"}\n"),
+    ]);
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    assert_eq!(file_lines(&text), Vec::<&str>::new(), "{text}");
+    assert_eq!(
+        env.read(".claude/skills/s/scripts/run.sh"),
+        "echo {{var.x}}\n"
+    );
+}
+
+#[test]
+fn vars_yaml_alone_makes_a_project_use_variables() {
+    let env = Env::new(&[
+        (
+            ".armadai/project.yaml",
+            "schema_version: 1\ntargets: [claude]\n",
+        ),
+        (".armadai/agents/a.md", "---\ndescription: d\n---\nPlain\n"),
+        (
+            ".armadai/skills/s/SKILL.md",
+            "---\nname: s\ndescription: d\n---\nS\n",
+        ),
+        (".armadai/skills/s/scripts/run.sh", "echo {{var.x}}\n"),
+        (".armadai/vars.yaml", "other: v\n"),
+    ]);
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    let want = [format!(
+        "claude: file skills/s/scripts/run.sh: approximated ({{{{var.x}}}} {S9_TAIL})"
+    )];
+    assert_eq!(file_lines(&text), want, "{text}");
+}
+
+#[test]
+fn opencode_reports_a_skill_file_and_a_flow_too() {
+    let env = Env::new(&[
+        (
+            ".armadai/project.yaml",
+            "schema_version: 1\ntargets: [opencode]\n",
+        ),
+        (
+            ".armadai/agents/a.md",
+            "---\ndescription: d\n---\n{{var.d}}\n",
+        ),
+        (
+            ".armadai/skills/s/SKILL.md",
+            "---\nname: s\ndescription: d\n---\nS\n",
+        ),
+        (".armadai/skills/s/notes.txt", "{{var.x}}\n"),
+        (
+            ".armadai/flows/f.yaml",
+            "description: '{{var.y}}'\nsteps:\n  one: { agent: a }\n",
+        ),
+    ]);
+    let text = env.ok(&["link", "--target", "opencode"], &[]);
+    let want = [
+        format!("opencode: file flows/f.yaml: approximated ({{{{var.y}}}} {S9_TAIL})"),
+        format!("opencode: file skills/s/notes.txt: approximated ({{{{var.x}}}} {S9_TAIL})"),
+    ];
+    assert_eq!(file_lines(&text), want, "{text}");
+}
