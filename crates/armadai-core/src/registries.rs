@@ -124,7 +124,8 @@ pub fn resolved_sources(
 
 /// `url` as shown in messages and cache directory names: without credentials.
 ///
-/// The authority's userinfo (`user:pass@`) becomes `***@`, the query `?***`. An `@`
+/// The authority's userinfo (`user:pass@`) becomes `***@`, the query `?***`, a
+/// non-empty fragment `#***` (the query, when there is one, swallows the fragment). An `@`
 /// after the authority is ambiguous (a path `@`, or an unencoded password holding
 /// `/`, `?` or `#`), so everything after the scheme is masked then: the result never
 /// shows a secret, nor a host that is not the one contacted.
@@ -143,9 +144,12 @@ pub fn redact_url(url: &str) -> String {
         Some(at) => format!("{scheme}***@{}{tail}", &authority[at + 1..]),
         None => url.to_string(),
     };
-    match shown.split_once('?') {
-        Some((base, _)) => format!("{base}?***"),
-        None => shown,
+    if let Some((base, _)) = shown.split_once('?') {
+        return format!("{base}?***");
+    }
+    match shown.split_once('#') {
+        Some((base, fragment)) if !fragment.is_empty() => format!("{base}#***"),
+        _ => shown,
     }
 }
 
@@ -167,6 +171,15 @@ pub fn mask_url_secrets(text: &str, url: &str) -> String {
             text = text.replace(query, "***");
         }
     }
+    if let Some((_, fragment)) = rest.split_once('#')
+        && !fragment.is_empty()
+    {
+        text = text.replace(&format!("#{fragment}"), "#***");
+        // shortcut: same limit as the query, a short fragment is only masked after its `#`.
+        if fragment.len() >= 8 {
+            text = text.replace(fragment, "***");
+        }
+    }
     text
 }
 
@@ -181,7 +194,7 @@ pub fn mask_url_secrets(text: &str, url: &str) -> String {
 /// review, minor finding).
 ///
 /// The key is `<readable-prefix>` (a sanitized, truncated version of the URL as
-/// [`redact_url`] shows it, without its query: no credential or token lands in a
+/// [`redact_url`] shows it, without its query or fragment: no credential or token lands in a
 /// directory name) followed by a hash of the *whole*, original URL:
 /// - a plain URL (see [`is_plain_url`]) keeps the key it always had,
 ///   `<prefix>-<8 hex chars>`: its prefix alone tells it apart from every other
@@ -200,7 +213,7 @@ pub fn mask_url_secrets(text: &str, url: &str) -> String {
 ///   equal to `.`/`..`, since the hash suffix is always appended.
 pub fn cache_key(url: &str) -> String {
     let sanitized: String = redact_url(url)
-        .split('?')
+        .split(['?', '#'])
         .next()
         .unwrap_or_default()
         .chars()
@@ -499,6 +512,37 @@ starters:
             masked.starts_with("clone https://***@example.com/x.git?***: "),
             "{masked}"
         );
+    }
+
+    #[test]
+    fn redact_url_masks_a_fragment_like_a_query() {
+        for (url, shown) in [
+            (
+                "https://example.com/p.tar.gz#TOKEN",
+                "https://example.com/p.tar.gz#***",
+            ),
+            ("https://u:p@h/x#T", "https://***@h/x#***"),
+            ("https://h/p?a=1#t", "https://h/p?***"),
+            ("https://h/p#", "https://h/p#"),
+        ] {
+            assert_eq!(redact_url(url), shown, "{url}");
+        }
+    }
+
+    #[test]
+    fn mask_url_secrets_masks_a_fragment() {
+        let url = "https://example.com/p.tar.gz#TOKEN12345";
+        let text = format!("fetch {url}: failed (TOKEN12345)");
+        assert_eq!(
+            mask_url_secrets(&text, url),
+            "fetch https://example.com/p.tar.gz#***: failed (***)"
+        );
+    }
+
+    #[test]
+    fn cache_key_never_carries_the_fragment() {
+        let key = cache_key("https://example.com/p.tar.gz#TOKEN");
+        assert!(!key.contains("TOKEN"), "{key}");
     }
 
     #[test]
