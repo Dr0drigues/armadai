@@ -305,14 +305,14 @@ pub(crate) fn snapshot_path_of(
                 "the pack pin of this checkout is for {word} {} from {}, but .armadai/project.yaml \
                  references {name} from {source}: run armadai pack unpin",
                 lock.pack,
-                lock.source
+                armadai_core::registries::redact_url(&lock.source)
             );
         }
         bail!(
             ".armadai/pack.lock is for {word} {} from {}, but .armadai/project.yaml references {name} \
              from {source}: run `armadai pack update`",
             lock.pack,
-            lock.source
+            armadai_core::registries::redact_url(&lock.source)
         );
     }
     let available = Available {

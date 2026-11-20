@@ -359,6 +359,28 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
     {
         failed += check_lock(root, registry, &sources, &synced);
     }
+    if let Some(root) = root {
+        match mask_lock_secrets(root) {
+            Ok(MaskOutcome::Nothing) => {}
+            Ok(MaskOutcome::Masked(shown)) => {
+                for s in shown {
+                    println!("  .armadai/pack.lock: the secret in the source {s} is now masked");
+                }
+            }
+            Ok(MaskOutcome::Pinned(shown)) => {
+                for s in shown {
+                    eprintln!(
+                        "  warn: .armadai/pack.lock shows a secret of {s} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
+                    );
+                    failed += 1;
+                }
+            }
+            Err(e) => {
+                eprintln!("  warn: {e}");
+                failed += 1;
+            }
+        }
+    }
     // a source that failed keeps its old `versions.yaml` (already warned about): no
     // signal read from it, one from a source that just synced stays
     if let Some(root) = root
@@ -376,6 +398,40 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
         anyhow::bail!("{failed} source(s) or check(s) did not complete: see the warnings above");
     }
     Ok(())
+}
+
+enum MaskOutcome {
+    Nothing,
+    /// the sources now written masked
+    Masked(Vec<String>),
+    /// the sources left in clear because this checkout pins its pack
+    Pinned(Vec<String>),
+}
+
+/// A lock written before the fragment was masked may hold a secret in clear: `pack sync`, an
+/// explicit command, rewrites `.armadai/pack.lock` masked (no reader ever writes), and under a
+/// pin writes nothing.
+fn mask_lock_secrets(root: &Path) -> anyhow::Result<MaskOutcome> {
+    // an unreadable lock is already warned about by `check_lock`
+    let Ok(Some(mut file)) = lock::read_committed(root) else {
+        return Ok(MaskOutcome::Nothing);
+    };
+    let mut shown = Vec::new();
+    for l in file.team.iter_mut().chain(file.standards.iter_mut()) {
+        let masked = source::recorded(&l.source);
+        if masked != l.source {
+            l.source = masked.clone();
+            shown.push(masked);
+        }
+    }
+    if shown.is_empty() {
+        return Ok(MaskOutcome::Nothing);
+    }
+    if lock::read_pin(root)?.is_some() {
+        return Ok(MaskOutcome::Pinned(shown));
+    }
+    lock::write(root, &file)?;
+    Ok(MaskOutcome::Masked(shown))
 }
 
 /// The locked snapshot (M5c's cure) and the lock's tag (M3, M3b) of the team pack and of each

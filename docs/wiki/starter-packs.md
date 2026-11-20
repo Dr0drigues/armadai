@@ -505,11 +505,16 @@ range cannot be used with it. A source is cloned with `git clone --depth 1`, the
 cannot rely on one.
 
 `.armadai/project.yaml`, `.armadai/pack.lock` and `pack-referents.yaml` are versioned or shared:
-a source that carries a secret (`user:pass@`, a token in the userinfo of an `https` URL, a query)
-is written there masked (`https://***`), as in messages. `pack sync`, `pack add` and `pack update`
+a source that carries a secret (`user:pass@`, a token in the userinfo of an `https` URL, a query, a fragment)
+is written there masked (`https://***`, `?***`, `#***`), as in messages. `pack sync`, `pack add` and `pack update`
 find the real entry again in your `registries.yaml` (`the source <masked> matches none of your
 sources (registries.yaml): add it there, with its credentials` otherwise). An SSH URL
 (`git@host:org/repo.git`) carries no secret and is written as it is.
+
+A lock written before the fragment was masked may still hold a token in clear. No reader
+rewrites it (`link`, the gate and the `grant` hook only mask what they show): `pack sync`
+does, and says so. Under a pin of this checkout it refuses, with the commands to run:
+`armadai pack unpin`, `armadai pack sync`, then `armadai pack pin`.
 
 ## Limits of pack management
 
