@@ -144,11 +144,10 @@ pub fn redact_url(url: &str) -> String {
         Some(at) => format!("{scheme}***@{}{tail}", &authority[at + 1..]),
         None => url.to_string(),
     };
-    if let Some((base, _)) = shown.split_once('?') {
-        return format!("{base}?***");
-    }
-    match shown.split_once('#') {
-        Some((base, fragment)) if !fragment.is_empty() => format!("{base}#***"),
+    // The first of `?` and `#` decides: a `?` after the `#` belongs to the fragment.
+    match shown.find(['?', '#']).map(|i| shown.split_at(i)) {
+        Some((base, tail)) if tail.starts_with('?') => format!("{base}?***"),
+        Some((base, tail)) if tail.len() > 1 => format!("{base}#***"),
         _ => shown,
     }
 }
@@ -524,6 +523,7 @@ starters:
             ("https://u:p@h/x#T", "https://***@h/x#***"),
             ("https://h/p?a=1#t", "https://h/p?***"),
             ("https://h/p#", "https://h/p#"),
+            ("https://h/p#TOKEN12345?x", "https://h/p#***"),
         ] {
             assert_eq!(redact_url(url), shown, "{url}");
         }
