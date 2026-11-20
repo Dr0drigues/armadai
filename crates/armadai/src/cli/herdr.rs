@@ -336,7 +336,9 @@ mod tests {
             r#"herdr-app do tab.rename chantier failed: no tab "tb01-chantier""#
         );
         assert_eq!(calls(&log).len(), 20);
-        assert!(t.elapsed() < Duration::from_secs(1));
+        // The defect is the real 100 ms pause (19 of them, 1.9 s) used in place of the
+        // parameter: the bound sits below that, not at the nominal time, which varies with load.
+        assert!(t.elapsed() < Duration::from_millis(1500));
     }
 
     #[test]
