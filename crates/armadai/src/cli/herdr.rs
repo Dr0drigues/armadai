@@ -162,12 +162,25 @@ fn rename_tab(
     attempts: usize,
     pause: Duration,
 ) -> anyhow::Result<()> {
+    rename_tab_with(app, tab, name, attempts, pause, &mut std::thread::sleep)
+}
+
+/// [`rename_tab`] with the way of pausing given, so that a test reads the pauses instead of
+/// the clock.
+fn rename_tab_with(
+    app: &Path,
+    tab: &str,
+    name: &str,
+    attempts: usize,
+    pause: Duration,
+    sleep: &mut dyn FnMut(Duration),
+) -> anyhow::Result<()> {
     let args = ["do", "tab.rename", "--id", tab, "--name", name].map(String::from);
     let what = format!("herdr-app do tab.rename {name}");
     let missing = format!("{what} failed: no tab \"{tab}\"");
     for i in 1..=attempts {
         match call(app, &args, &what) {
-            Err(e) if i < attempts && e.to_string() == missing => std::thread::sleep(pause),
+            Err(e) if i < attempts && e.to_string() == missing => sleep(pause),
             r => return r.map(drop),
         }
     }
@@ -329,16 +342,18 @@ mod tests {
     fn rename_tab_gives_up_with_the_last_error() {
         let d = tempfile::tempdir().unwrap();
         let (bin, log) = fake(d.path(), 25, r#"no tab \"tb01-chantier\""#);
-        let t = std::time::Instant::now();
-        let e = rename_tab(&bin, "tb01-chantier", "chantier", 20, MS).unwrap_err();
+        let mut pauses = Vec::new();
+        let e = rename_tab_with(&bin, "tb01-chantier", "chantier", 20, MS, &mut |p| {
+            pauses.push(p)
+        })
+        .unwrap_err();
         assert_eq!(
             e.to_string(),
             r#"herdr-app do tab.rename chantier failed: no tab "tb01-chantier""#
         );
         assert_eq!(calls(&log).len(), 20);
-        // The defect is the real 100 ms pause (19 of them, 1.9 s) used in place of the
-        // parameter: the bound sits below that, not at the nominal time, which varies with load.
-        assert!(t.elapsed() < Duration::from_millis(1500));
+        // between two calls, never after the last, and the pause passed in (not the real one)
+        assert_eq!(pauses, vec![MS; 19]);
     }
 
     #[test]
