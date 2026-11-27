@@ -9,11 +9,11 @@ use armadai_core::registries::{RegistrySource, redact_url};
 
 use crate::starters_registry::effective_starter_sources;
 
-/// Whether `url` carries a secret: a query, a non-empty fragment, a password (`user:pass@`), or any userinfo on
+/// Whether `url` carries a secret: a query, a fragment, a password (`user:pass@`), or any userinfo on
 /// an `http(s)` URL (`https://TOKEN@host`). An SSH login (`git@host:org/repo`,
 /// `ssh://git@host/…`) is not one. An `@` after the authority is ambiguous: a secret.
 fn carries_secret(url: &str) -> bool {
-    if url.contains('?') || url.split_once('#').is_some_and(|(_, f)| !f.is_empty()) {
+    if url.contains(['?', '#']) {
         return true;
     }
     let (scheme, rest) = match url.split_once("://") {
@@ -89,7 +89,6 @@ mod tests {
             "https://example.com/org/packs.git",
             "https://example.com/packs.tar.gz",
             "file:///tmp/origin",
-            "https://example.com/p.tar.gz#",
         ] {
             assert_eq!(recorded(plain), plain);
         }

@@ -360,26 +360,8 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
         failed += check_lock(root, registry, &sources, &synced);
     }
     if let Some(root) = root {
-        match mask_lock_secrets(root) {
-            Ok(MaskOutcome::Nothing) => {}
-            Ok(MaskOutcome::Masked(shown)) => {
-                for s in shown {
-                    println!("  .armadai/pack.lock: the secret in the source {s} is now masked");
-                }
-            }
-            Ok(MaskOutcome::Pinned(shown)) => {
-                for s in shown {
-                    eprintln!(
-                        "  warn: .armadai/pack.lock shows a secret of {s} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
-                    );
-                    failed += 1;
-                }
-            }
-            Err(e) => {
-                eprintln!("  warn: {e}");
-                failed += 1;
-            }
-        }
+        failed += report_masking(".armadai/pack.lock", mask_lock_secrets(root));
+        failed += report_masking(".armadai/project.yaml", mask_project_secrets(root));
     }
     // a source that failed keeps its old `versions.yaml` (already warned about): no
     // signal read from it, one from a source that just synced stays
@@ -406,6 +388,70 @@ enum MaskOutcome {
     Masked(Vec<String>),
     /// the sources left in clear because this checkout pins its pack
     Pinned(Vec<String>),
+}
+
+/// Says what masking `file` did; returns the number of failures (a refusal under a pin, an error).
+fn report_masking(file: &str, outcome: anyhow::Result<MaskOutcome>) -> usize {
+    match outcome {
+        Ok(MaskOutcome::Nothing) => 0,
+        Ok(MaskOutcome::Masked(shown)) => {
+            for s in shown {
+                println!("  {file}: the secret in the source {s} is now masked");
+            }
+            0
+        }
+        Ok(MaskOutcome::Pinned(shown)) => {
+            for s in &shown {
+                eprintln!(
+                    "  warn: {file} shows a secret of {s} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
+                );
+            }
+            shown.len()
+        }
+        Err(e) => {
+            eprintln!("  warn: {e}");
+            1
+        }
+    }
+}
+
+/// `project.yaml`, the user's versioned file, may name a source with a secret in clear (a
+/// project added before the fragment was masked): `pack sync` rewrites that text, masked, and
+/// leaves the rest of the file as it is; under a pin it writes nothing.
+fn mask_project_secrets(root: &Path) -> anyhow::Result<MaskOutcome> {
+    let mut sources: Vec<String> = status::declared(root)
+        .map(|d| d.source)
+        .into_iter()
+        .collect();
+    sources.extend(
+        crate::pack::effective::standards_refs(root)
+            .into_iter()
+            .map(|(_, s, _)| s),
+    );
+    sources.sort();
+    sources.dedup();
+    sources.retain(|s| source::recorded(s) != *s);
+    if sources.is_empty() {
+        return Ok(MaskOutcome::Nothing);
+    }
+    let shown: Vec<String> = sources.iter().map(|s| source::recorded(s)).collect();
+    if lock::read_pin(root)?.is_some() {
+        return Ok(MaskOutcome::Pinned(shown));
+    }
+    let path = root.join(".armadai/project.yaml");
+    let mut text = std::fs::read_to_string(&path)?;
+    for s in &sources {
+        let masked = source::recorded(s);
+        // quoted as `pack add` writes it: a masked `***@host` is not a bare YAML scalar
+        let quoted = text.contains(&format!("'{s}'")) || text.contains(&format!("\"{s}\""));
+        text = if quoted {
+            text.replace(s.as_str(), &masked)
+        } else {
+            text.replace(s.as_str(), &format!("'{}'", masked.replace('\'', "''")))
+        };
+    }
+    std::fs::write(&path, text)?;
+    Ok(MaskOutcome::Masked(shown))
 }
 
 /// A lock written before the fragment was masked may hold a secret in clear: `pack sync`, an

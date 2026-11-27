@@ -289,13 +289,15 @@ pub(crate) fn snapshot_path_of(
     kind: Kind,
     registry: &Path,
 ) -> anyhow::Result<(PathBuf, String)> {
+    use super::source::recorded;
+    use armadai_core::registries::redact_url;
     let word = kind.word();
     let referenced = match kind {
         Kind::Pack => pack_ref(root),
         Kind::Standards => (standards_declared(root).into_iter()).find(|(n, _)| *n == lock.pack),
     };
     if let Some((name, source)) = referenced
-        && (name != lock.pack || source != lock.source)
+        && (name != lock.pack || recorded(&source) != recorded(&lock.source))
     {
         let pin = lock::read_pin(root)?;
         let pinned = match kind {
@@ -305,16 +307,18 @@ pub(crate) fn snapshot_path_of(
         if pinned {
             bail!(
                 "the pack pin of this checkout is for {word} {} from {}, but .armadai/project.yaml \
-                 references {name} from {source}: run armadai pack unpin",
+                 references {name} from {}: run armadai pack unpin",
                 lock.pack,
-                armadai_core::registries::redact_url(&lock.source)
+                redact_url(&lock.source),
+                redact_url(&source)
             );
         }
         bail!(
             ".armadai/pack.lock is for {word} {} from {}, but .armadai/project.yaml references {name} \
-             from {source}: run `armadai pack update`",
+             from {}: run `armadai pack update`",
             lock.pack,
-            armadai_core::registries::redact_url(&lock.source)
+            redact_url(&lock.source),
+            redact_url(&source)
         );
     }
     let available = Available {
