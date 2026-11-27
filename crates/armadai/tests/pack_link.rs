@@ -1182,3 +1182,46 @@ fn opencode_reports_a_skill_file_and_a_flow_too() {
     ];
     assert_eq!(file_lines(&text), want, "{text}");
 }
+
+#[test]
+fn claude_reports_a_flow_and_an_automation_with_a_variable() {
+    let env = Env::new(&with_outside(&[
+        (
+            ".armadai/flows/f.yaml",
+            "description: '{{var.f}}'\nsteps:\n  one: { agent: a }\n",
+        ),
+        (
+            ".armadai/automations/a.yaml",
+            "event: after-tool\nrun: echo {{var.g}}\n",
+        ),
+    ]));
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    let want = [
+        format!("claude: file automations/a.yaml: approximated ({{{{var.g}}}} {S9_TAIL})"),
+        format!("claude: file flows/f.yaml: approximated ({{{{var.f}}}} {S9_TAIL})"),
+    ];
+    assert_eq!(file_lines(&text), want, "{text}");
+}
+
+#[test]
+fn vars_yaml_alone_makes_a_pack_project_use_variables() {
+    let env = pack_env(&[(".armadai/vars.yaml", "other: v\n")]);
+    env.snapshot(
+        C1,
+        &[
+            ("project.yaml", PACK_MANIFEST),
+            ("agents/one.md", &agent("One")),
+            (
+                "skills/s/SKILL.md",
+                "---\nname: s\ndescription: d\n---\nS\n",
+            ),
+            ("skills/s/run.sh", "echo {{var.x}}\n"),
+        ],
+    );
+    env.lock("1.0.0", C1);
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    let want = [format!(
+        "claude: file skills/s/run.sh: approximated ({{{{var.x}}}} {S9_TAIL})"
+    )];
+    assert_eq!(file_lines(&text), want, "{text}");
+}

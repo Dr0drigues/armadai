@@ -1240,6 +1240,9 @@ pub fn execute(
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
     #[test]
     fn a_rendered_file_behind_a_dot_component_is_not_unrendered() {
         let body = "body {{var.c}}";
@@ -1252,9 +1255,6 @@ mod tests {
         let got = super::unrendered_names(Path::new("./skills/s/run.sh"), body);
         assert_eq!(got, BTreeSet::from(["c".to_string()]));
     }
-
-    use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn the_executable_bit_of_a_skill_is_read_under_sources() {
