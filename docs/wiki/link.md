@@ -76,6 +76,19 @@ note on stderr and `link` goes on (`unlink` writes no note): `note: .armadai is 
 checkout; link writes through it`. `link` refuses a `.claude` leading out with or without a pin
 (`.claude resolves outside the project`); without a pin, `unlink` deletes through that link. A link that stays inside the checkout is never reported.
 
+**Linked source files.** `link` refuses a source file under `.armadai` (`project.yaml`, `agents/`,
+`templates/`, `commands/`, `skills/`, `flows/`, `automations/`) that is a symbolic link whose target
+does not resolve inside the resolved `.armadai` (a `.armadai` that is itself a link is the base, followed),
+or that is broken. It copies nothing from outside, writes nothing, and exits 1:
+
+```
+<link> points outside <resolved .armadai>; link copies no file from outside .armadai: replace the link by the file, or point it inside .armadai
+```
+
+A link that stays inside `.armadai` is read as before. Only `link` refuses: `validate`, `list` and
+`inspect` read without copying. A project with a pack or variables refuses any link, with
+`is a symbolic link, refused`.
+
 ## Claude Code
 
 | Declared | Produced |

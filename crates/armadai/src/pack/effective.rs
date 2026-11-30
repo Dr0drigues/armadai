@@ -373,7 +373,8 @@ fn build(
     }
     let base = root.join(".armadai");
     // A plain project is only copied when a variable must be rendered: until then a link
-    // is no reason to refuse it (the loader reads it as before).
+    // is not refused here (the loader reads it as before); `link` itself refuses one that
+    // leaves `.armadai` (`native_pack::links_leaving`).
     if plain {
         let looked: BTreeMap<PathBuf, Vec<u8>> = native_pack::read_listed(&base, false)?
             .into_iter()

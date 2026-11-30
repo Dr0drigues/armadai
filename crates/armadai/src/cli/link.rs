@@ -1099,6 +1099,8 @@ pub fn execute(
         true,
     )?;
     let (root, view, project) = load_project()?;
+    // after the load: a project with a pack or variables has already refused any link
+    crate::cli::native_pack::links_leaving(&root)?;
     let skill_packs = view.skill_packs();
     let targets = targets_of(&targets, &project);
     if output.is_some() && targets.len() > 1 {
