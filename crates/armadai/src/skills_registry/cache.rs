@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::sync::{default_sources, parse_source, repo_dir, repos_dir};
+use super::sync::{check_source, default_sources, repo_dir, repos_dir};
 use armadai_core::config::skills_registry_dir;
 use armadai_core::parser::frontmatter::extract_frontmatter;
 use armadai_core::skill::SkillFrontmatter;
@@ -40,7 +40,7 @@ pub fn build_index(sources: &[String]) -> anyhow::Result<SkillIndex> {
     let mut entries = Vec::new();
 
     for source in sources {
-        if let Some((owner, repo)) = parse_source(source) {
+        if let Ok((owner, repo)) = check_source(source) {
             let dir = repo_dir(&owner, &repo);
             if dir.is_dir() {
                 let slug = format!("{owner}/{repo}");
@@ -260,5 +260,23 @@ mod tests {
         let deserialized: SkillIndex = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.entries.len(), 1);
         assert_eq!(deserialized.entries[0].name, "docker-compose");
+    }
+
+    #[test]
+    fn a_refused_source_is_left_out_of_the_index() {
+        let _iso = armadai_core::test_support::IsolatedConfigDir::enter();
+        for repo in ["r$", "r"] {
+            let skill = repo_dir("o", repo).join("s");
+            std::fs::create_dir_all(&skill).unwrap();
+            std::fs::write(skill.join("SKILL.md"), "---\nname: s\n---\nbody\n").unwrap();
+        }
+        let index = build_index(&["o/r$".to_string(), "o/r".to_string()]).unwrap();
+        // `o/r` is the positive witness: a valid source is still indexed.
+        let slugs: Vec<&str> = index
+            .entries
+            .iter()
+            .map(|e| e.source_repo.as_str())
+            .collect();
+        assert_eq!(slugs, ["o/r"]);
     }
 }

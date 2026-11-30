@@ -271,6 +271,12 @@ fn cmd_search(query: &str) -> anyhow::Result<()> {
 
 fn cmd_add(source: &str, force: bool) -> anyhow::Result<()> {
     // Parse source: owner/repo or owner/repo/skill-name
+    if !source.starts_with('-') && sync::parse_source(source).is_none() {
+        anyhow::bail!(
+            "Invalid source '{}'. Use owner/repo, owner/repo/skill-name or a GitHub URL.",
+            armadai_core::registries::redact_url(source)
+        );
+    }
     let (owner, repo) = sync::check_source(source)?;
     let skill_name = if source.contains("://") {
         None
@@ -382,7 +388,7 @@ fn cmd_info(name: &str) -> anyhow::Result<()> {
     }
 
     // Try to show SKILL.md content from cloned repo
-    if let Some((owner, repo)) = sync::parse_source(&entry.source_repo) {
+    if let Ok((owner, repo)) = sync::check_source(&entry.source_repo) {
         let skill_file = sync::repo_dir(&owner, &repo)
             .join(&entry.path)
             .join("SKILL.md");
