@@ -960,6 +960,19 @@ mod tests {
     }
 
     #[test]
+    fn a_span_past_the_end_of_time_is_refused() {
+        let p = project(MANIFEST);
+        let span = Bounds {
+            span: Some(SignedDuration::from_hours(99_999_999)),
+            ..Bounds::default()
+        };
+        assert_eq!(
+            plan_grant(&p, "read-logs", &span, &env(false, &[])).unwrap_err(),
+            "the end of grant read-logs is out of range"
+        );
+    }
+
+    #[test]
     fn a_grant_in_a_claude_code_shell_is_refused() {
         let p = project(MANIFEST);
         let span = Bounds {

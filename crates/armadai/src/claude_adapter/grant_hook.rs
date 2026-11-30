@@ -767,7 +767,7 @@ mod tests {
     /// fraction digits (0, 3, 6 or 9).
     #[test]
     fn a_state_written_by_rc15_reads_back() {
-        const RC15: &str = "version: 1\nactive:\n  a:\n    since: \"2026-11-20T09:12:34.123400Z\"\n    expires_at: \"2026-11-20T18:00:00Z\"\n  b:\n    since: \"2026-11-19T07:05:06.123456789Z\"\n    expires_at: \"2026-11-19T09:00:00.500Z\"\n    until_step: evolution/publish\n";
+        const RC15: &str = "version: 1\nactive:\n  a:\n    since: \"2026-11-20T09:12:34.123400Z\"\n    expires_at: \"2026-11-20T18:00:00Z\"\n  b:\n    since: \"2026-11-19T07:05:06.123456789Z\"\n    expires_at: \"2026-11-19T09:00:00.500Z\"\n    until_step: evolution/publish\n  c:\n    since: \"2026-11-18T06:01:02.123456780Z\"\n    until_step: evolution/publish\n";
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("grants.yaml");
         std::fs::write(&path, RC15).unwrap();
@@ -781,6 +781,7 @@ mod tests {
             state.active["b"].expires_at,
             Some(at("2026-11-19T09:00:00.5Z"))
         );
+        assert_eq!(state.active["c"].since, at("2026-11-18T06:01:02.12345678Z"));
         std::fs::write(&path, armadai_model::yaml::to_string(&state).unwrap()).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), RC15);
     }
