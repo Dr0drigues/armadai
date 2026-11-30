@@ -271,11 +271,11 @@ fn cmd_search(query: &str) -> anyhow::Result<()> {
 
 fn cmd_add(source: &str, force: bool) -> anyhow::Result<()> {
     // Parse source: owner/repo or owner/repo/skill-name
-    let parts: Vec<&str> = source.split('/').collect();
-    let (owner, repo, skill_name) = match parts.len() {
-        2 => (parts[0], parts[1], None),
-        n if n >= 3 => (parts[0], parts[1], Some(parts[2..].join("/"))),
-        _ => anyhow::bail!("Invalid source format. Use owner/repo or owner/repo/skill-name"),
+    let (owner, repo) = sync::check_source(source)?;
+    let skill_name = if source.contains("://") {
+        None
+    } else {
+        source.splitn(3, '/').nth(2).map(String::from)
     };
 
     // Clone/pull the repo
