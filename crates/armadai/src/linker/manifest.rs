@@ -764,7 +764,7 @@ pub fn write_target(
     manifest.targets.insert(
         target.to_string(),
         TargetManifest {
-            linked_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            linked_at: format!("{:.0}", jiff::Timestamp::now()),
             root: target_root,
             created_dirs,
             entries,
@@ -1481,6 +1481,44 @@ targets:
             Lookup::Found(t) => assert!(t.patched.is_empty()),
             Lookup::Fallback => panic!("an older manifest must still be found"),
         }
+    }
+
+    #[test]
+    fn linked_at_has_the_seconds_form() {
+        let dir = tempfile::tempdir().unwrap();
+        write_target(
+            dir.path(),
+            "claude",
+            PathBuf::from(".claude"),
+            vec![],
+            vec![],
+            &[],
+        )
+        .unwrap();
+        let at = read(dir.path()).unwrap().targets["claude"]
+            .linked_at
+            .clone();
+        // The form chrono wrote: `2026-11-20T09:12:34Z`, seconds, no fraction, `Z`.
+        assert_eq!(at.len(), 20, "{at}");
+        assert!(at.ends_with('Z'), "{at}");
+        assert_eq!(at.parse::<jiff::Timestamp>().unwrap().to_string().len(), 20);
+    }
+
+    /// Written by `link` of 1.0.0-rc.15 (chrono): still read in full.
+    #[test]
+    fn a_manifest_written_by_rc15_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".armadai")).unwrap();
+        std::fs::write(
+            manifest_path(dir.path()),
+            include_str!("../../tests/fixtures/link-manifest/written-by-rc15.yaml"),
+        )
+        .unwrap();
+        let m = read(dir.path()).expect("an rc.15 manifest must be read");
+        let claude = &m.targets["claude"];
+        assert_eq!(claude.linked_at, "2026-11-30T07:35:40Z");
+        assert!(claude.linked_at.parse::<jiff::Timestamp>().is_ok());
+        assert_eq!(claude.entries.len(), 1);
     }
 
     /// A manifest written before serde-saphyr (master 70bfcd1, `link` of the four
