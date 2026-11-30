@@ -946,6 +946,9 @@ fn report_view(view: &Effective, project: &Project, p: &mut Prepared) {
             }
         }
     }
+    if view.uses_vars {
+        report_unrendered(view, p);
+    }
     for name in &view.missing_vars {
         p.report.push(
             &p.target,
@@ -955,6 +958,75 @@ fn report_view(view: &Effective, project: &Project, p: &mut Prepared) {
                 "set by none of {}, .armadai/vars.local.yaml, .armadai/vars.yaml: \
                  replaced by an empty value",
                 armadai_model::pack_vars::env_name(name)
+            )),
+        );
+    }
+}
+
+/// `unrendered` on a clean path under `.armadai/` (`scope` refuses any component but a
+/// plain name, so `./agents/x.md` would wrongly look unrendered).
+fn unrendered_names(rel: &Path, text: &str) -> BTreeSet<String> {
+    let clean: PathBuf = rel
+        .components()
+        .filter(|c| matches!(c, std::path::Component::Normal(_)))
+        .collect();
+    armadai_model::pack_vars::unrendered(&clean, text)
+}
+
+/// A line per file `link` copies (or compiles) for this target that holds a pack variable
+/// `render_files` does not render: it stays literal in the output.
+fn report_unrendered(view: &Effective, p: &mut Prepared) {
+    // what the target copies: the files of a skill folder and `native/<target>/**` (both
+    // are artifacts), plus the flows (and, for Claude, the automations) it compiles
+    let mut files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    for a in &p.artifacts {
+        match a.kind {
+            ArtifactKind::Skill => files.push((a.path.clone(), a.content.clone())),
+            ArtifactKind::Native => files.push((
+                Path::new("native").join(&p.target).join(&a.path),
+                a.content.clone(),
+            )),
+            _ => {}
+        }
+    }
+    let dirs: &[&str] = match p.target.as_str() {
+        "claude" => &["flows", "automations"],
+        "opencode" => &["flows"],
+        _ => &[],
+    };
+    for d in dirs {
+        let dir = view.sources.join(".armadai").join(d);
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name();
+            if name.to_str().is_some_and(|n| n.ends_with(".yaml"))
+                && let Ok(c) = std::fs::read(e.path())
+            {
+                files.push((Path::new(d).join(name), c));
+            }
+        }
+    }
+    files.sort();
+    for (rel, bytes) in files {
+        // not UTF-8: skipped
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
+        let names = unrendered_names(&rel, text);
+        if names.is_empty() {
+            continue;
+        }
+        let list: Vec<String> = names.iter().map(|n| format!("{{{{var.{n}}}}}")).collect();
+        p.report.push(
+            &p.target.clone(),
+            format!("file {}", rel.display()),
+            Status::Approximated,
+            Some(&format!(
+                "{} left as is: only the native key of project.yaml, agents, templates, \
+                 commands and SKILL.md are rendered; write \\{{{{ for a literal",
+                list.join(", ")
             )),
         );
     }
@@ -1027,6 +1099,8 @@ pub fn execute(
         true,
     )?;
     let (root, view, project) = load_project()?;
+    // after the load: a project with a pack or variables has already refused any link
+    crate::cli::native_pack::links_leaving(&root)?;
     let skill_packs = view.skill_packs();
     let targets = targets_of(&targets, &project);
     if output.is_some() && targets.len() > 1 {
@@ -1170,6 +1244,19 @@ pub fn execute(
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_rendered_file_behind_a_dot_component_is_not_unrendered() {
+        let body = "body {{var.c}}";
+        for rel in ["./agents/x.md", "agents/./x.md", "agents/x.md"] {
+            assert!(
+                super::unrendered_names(Path::new(rel), body).is_empty(),
+                "{rel}"
+            );
+        }
+        let got = super::unrendered_names(Path::new("./skills/s/run.sh"), body);
+        assert_eq!(got, BTreeSet::from(["c".to_string()]));
+    }
 
     #[test]
     fn the_executable_bit_of_a_skill_is_read_under_sources() {

@@ -199,6 +199,8 @@ fn sync_signals_a_moved_tag() {
     let before = env.lock_bytes();
     let ok = env.run(&["pack", "sync"], &[]);
     assert_eq!(ok.code, Some(0), "{}{}", ok.out, ok.err);
+    // a lock with nothing secret in it is not rewritten, nor announced as masked
+    assert!(!ok.out.contains("is now masked"), "{}", ok.out);
 
     git(&env.origin(), &["tag", "-f", "demo-v1.0.0", &c2]);
     let moved = env.run(&["pack", "sync"], &[]);
@@ -341,8 +343,15 @@ fn fake_git(dir: &Path, body: &str) -> String {
     format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
 }
 
+/// The S8e lines for `file`: `registries.yaml` does not give `shown`'s real URL back.
+fn kept_line(file: &str, shown: &str) -> String {
+    format!(
+        "  warn: {file} shows a secret of {shown} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again"
+    )
+}
+
 #[test]
-fn sync_masks_the_secrets_of_a_source() {
+fn sync_leaves_a_source_registries_yaml_does_not_give_back() {
     let env = Env::new();
     let c1 = env.publish("1.0.0");
     git(&env.origin(), &["tag", "demo-v1.0.0"]);
@@ -367,32 +376,42 @@ done
 exec "$REAL" "$@""#,
     );
     let origin = env.url();
-    let run = env.run(&["pack", "sync"], &[("PATH", &path), ("ORIGIN", &origin)]);
-    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let envs = [("PATH", path.as_str()), ("ORIGIN", origin.as_str())];
+    let lock_before = env.lock_bytes();
+    let project_before = std::fs::read(env.root().join(".armadai/project.yaml")).unwrap();
     let shown = armadai_core::registries::redact_url(good);
-    assert_eq!(
-        run.out,
-        format!("Synced {shown}: 1 pack(s), 1 version(s)\n")
-    );
-    let m2 = format!(
-        "note: {shown} comes from .armadai/project.yaml (pack demo), not from your registries.yaml"
-    );
-    assert!(run.err_has(&m2), "{}", run.err);
-    for secret in ["s3cret", "QSECRET"] {
-        assert!(
-            !run.out.contains(secret) && !run.err.contains(secret),
-            "{}{}",
+    for pass in 1..=2 {
+        let run = env.run(&["pack", "sync"], &envs);
+        // The code 1 comes from `bad` alone. That S8e is not a failure is kept by
+        // `sync_masks_nothing_when_registries_yaml_is_empty`, which exits 0.
+        assert_eq!(run.code, Some(1), "pass {pass}: {}{}", run.out, run.err);
+        assert_eq!(
             run.out,
+            format!("Synced {shown}: 1 pack(s), 1 version(s)\n"),
+            "pass {pass}"
+        );
+        for file in [".armadai/pack.lock", ".armadai/project.yaml"] {
+            assert!(
+                run.err_has(&kept_line(file, &shown)),
+                "pass {pass}: {}",
+                run.err
+            );
+        }
+        assert!(
+            !run.err.contains("matches none"),
+            "pass {pass}: {}",
             run.err
         );
+        // the only copy of the credentials is still there
+        assert_eq!(env.lock_bytes(), lock_before, "pass {pass}");
+        assert_eq!(
+            std::fs::read(env.root().join(".armadai/project.yaml")).unwrap(),
+            project_before,
+            "pass {pass}"
+        );
+        let link = env.run(&["link", "--target", "claude"], &envs);
+        assert_eq!(link.code, Some(0), "pass {pass}: {}{}", link.out, link.err);
     }
-    assert!(
-        run.err
-            .lines()
-            .any(|l| l.starts_with("  warn: failed to sync starter source ")),
-        "{}",
-        run.err
-    );
 }
 
 #[test]
@@ -1159,15 +1178,42 @@ fn add_goes_on_after_a_failing_source() {
 }
 
 fn archive_path(env: &Env) -> String {
+    archive_of(
+        env,
+        &[
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+        ],
+    )
+}
+
+/// A `standards` pack `demo` in an archive, served by the same fake `curl`.
+fn std_archive_path(env: &Env) -> String {
+    archive_of(
+        env,
+        &[
+            (
+                "demo/pack.yaml",
+                "format: 1\nname: demo\nkind: standards\ndescription: d\n",
+            ),
+            (
+                "demo/skills/demo-rule/SKILL.md",
+                "---\nname: demo-rule\ndescription: d\nmetadata:\n  armadai-slot: code-standards\n---\nrule\n",
+            ),
+        ],
+    )
+}
+
+fn archive_of(env: &Env, files: &[(&str, &str)]) -> String {
     let src = env.dir.path().join("archive-src");
     put(&src, "armadai-packs.yaml", &index("1.0.0"));
-    put(&src, "demo/pack.yaml", "name: demo\n");
-    put(
-        &src,
-        "demo/project.yaml",
-        "schema_version: 1\ntargets: [claude]\n",
-    );
-    put(&src, "demo/agents/a.md", "---\ndescription: d\n---\nA\n");
+    for (rel, text) in files {
+        put(&src, rel, text);
+    }
     let tgz = env.dir.path().join("packs.tar.gz");
     let made = Std::new("tar")
         .args([
@@ -3635,4 +3681,341 @@ fn a_failed_referent_record_puts_an_add_back() {
     for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
         assert!(!second.join(f).exists(), "{f} was left\n{}{}", r.out, r.err);
     }
+}
+
+// ---- A8: a fragment secret left in the lock ----
+
+/// A project locked on an archive source whose fragment holds a token, as it was added before
+/// the fragment was masked: `project.yaml`, the lock and the user's `registries.yaml` hold the
+/// source in clear. Returns the PATH of the fake `curl`.
+fn fragment_lock() -> (Env, String, String, String) {
+    let env = Env::new();
+    let path = archive_path(&env);
+    let clear = "https://example.com/packs.tar.gz#TOKENFRAG".to_string();
+    let masked = "https://example.com/packs.tar.gz#***".to_string();
+    env.registries(&[&clear]);
+    ok(&env.run(&["pack", "add", "demo"], &[("PATH", &path)]));
+    let lock = env.text(".armadai/pack.lock");
+    assert!(lock.contains(&format!("source: {masked}")), "{lock}");
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &lock.replace(&masked, &clear),
+    );
+    // a project added before the fix names its source in clear too
+    let project = env.text(".armadai/project.yaml");
+    assert!(project.contains(&format!("'{masked}'")), "{project}");
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!("# mine\n{}", project.replace(&masked, &clear)),
+    );
+    (env, path, clear, masked)
+}
+
+#[test]
+fn sync_masks_a_fragment_secret_left_in_the_lock() {
+    let (env, path, _clear, masked) = fragment_lock();
+    // before the sync: both files in clear, then the lock masked alone, `link` goes on
+    let before = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(before.code, Some(0), "{}{}", before.out, before.err);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    for file in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(
+            run.out_has(&format!(
+                "  {file}: the secret in the source {masked} is now masked"
+            )),
+            "{}",
+            run.out
+        );
+    }
+    let project = env.text(".armadai/project.yaml");
+    assert!(!project.contains("TOKENFRAG"), "{project}");
+    assert!(project.starts_with("# mine\n"), "{project}");
+    assert!(
+        project.contains(&format!("source: '{masked}'")),
+        "{project}"
+    );
+    let lock = env.text(".armadai/pack.lock");
+    assert!(!lock.contains("TOKENFRAG"), "{lock}");
+    assert!(lock.contains(&format!("source: {masked}")), "{lock}");
+    // the masked source still finds its entry of registries.yaml
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn sync_masks_nothing_when_registries_yaml_is_empty() {
+    let (env, path, _clear, masked) = fragment_lock();
+    env.registries(&[]);
+    let lock_before = env.lock_bytes();
+    let project_before = env.text(".armadai/project.yaml");
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    // S8e is a warning, not a failure: the exit code is rc.15's
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    for file in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(run.err_has(&kept_line(file, &masked)), "{}", run.err);
+    }
+    assert!(!run.out.contains("is now masked"), "{}", run.out);
+    assert_eq!(env.lock_bytes(), lock_before);
+    assert_eq!(env.text(".armadai/project.yaml"), project_before);
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn sync_masks_each_source_it_can_give_back() {
+    let env = Env::new();
+    // one archive, two packs: the fake curl serves it whatever the URL
+    let two = "format: 1\npacks:\n  - name: demo\n    path: demo\n    version: 1.0.0\n  - name: rules\n    path: rules\n    version: 1.0.0\n";
+    let path = archive_of(
+        &env,
+        &[
+            ("armadai-packs.yaml", two),
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            (
+                "rules/pack.yaml",
+                "format: 1\nname: rules\nkind: standards\ndescription: d\n",
+            ),
+            (
+                "rules/skills/rules-rule/SKILL.md",
+                "---\nname: rules-rule\ndescription: d\nmetadata:\n  armadai-slot: code-standards\n---\nrule\n",
+            ),
+        ],
+    );
+    let (a, b) = (
+        "https://example.com/packs.tar.gz#TOKENAAAA",
+        "https://example.com/std.tar.gz#TOKENBBBB",
+    );
+    let (ma, mb) = (
+        "https://example.com/packs.tar.gz#***",
+        "https://example.com/std.tar.gz#***",
+    );
+    env.registries(&[a, b]);
+    ok(&env.run(&["pack", "add", "demo", "--source", a], &[("PATH", &path)]));
+    put(&env.root(), ".armadai/agents/dev.md", DEV_SLOT);
+    ok(&env.run(
+        &["pack", "add", "rules", "--standards", "--source", b],
+        &[("PATH", &path)],
+    ));
+    for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        let text = env.text(f);
+        assert!(text.contains(ma) && text.contains(mb), "{f}: {text}");
+        put(&env.root(), f, &text.replace(ma, a).replace(mb, b));
+    }
+    // only A is given back
+    env.registries(&[a]);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(
+            run.out_has(&format!(
+                "  {f}: the secret in the source {ma} is now masked"
+            )),
+            "{}",
+            run.out
+        );
+        assert!(run.err_has(&kept_line(f, mb)), "{}", run.err);
+        let text = env.text(f);
+        assert!(
+            text.contains(ma) && !text.contains("TOKENAAAA"),
+            "{f}: {text}"
+        );
+        assert!(text.contains(b), "{f}: {text}");
+    }
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+    let again = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(again.code, Some(0), "{}{}", again.out, again.err);
+}
+
+#[test]
+fn sync_names_a_source_value_it_cannot_rewrite() {
+    let (env, path, clear, masked) = fragment_lock();
+    // the value of `source:` on the next line, indented: a plain YAML scalar the text rewrite misses
+    let project = env.text(".armadai/project.yaml");
+    let moved = project.replace(
+        &format!("source: '{clear}'"),
+        &format!("source:\n    '{clear}'"),
+    );
+    assert_ne!(moved, project, "{project}");
+    put(&env.root(), ".armadai/project.yaml", &moved);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(
+        run.out_has(&format!(
+            "  .armadai/pack.lock: the secret in the source {masked} is now masked"
+        )),
+        "{}",
+        run.out
+    );
+    assert!(
+        !run.out.contains(".armadai/project.yaml: the secret"),
+        "{}",
+        run.out
+    );
+    assert!(
+        run.err_has(&format!(
+            "  warn: .armadai/project.yaml shows a secret of {masked} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '{masked}' yourself"
+        )),
+        "{}",
+        run.err
+    );
+    assert_eq!(env.text(".armadai/project.yaml"), moved);
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn sync_under_a_pin_does_not_rewrite_the_lock_and_says_what_to_do() {
+    let (env, path, _clear, masked) = fragment_lock();
+    let pin = pin_file(&env);
+    ok(&env.run(&["pack", "pin"], &[("PATH", &path)]));
+    let (lock_before, pin_before) = (env.lock_bytes(), std::fs::read(&pin).unwrap());
+    let project_before = env.text(".armadai/project.yaml");
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    for file in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(
+            run.err_has(&format!(
+                "  warn: {file} shows a secret of {masked} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
+            )),
+            "{}",
+            run.err
+        );
+    }
+    assert_eq!(
+        run.err.lines().last(),
+        Some("Error: 2 source(s) or check(s) did not complete: see the warnings above"),
+        "{}",
+        run.err
+    );
+    assert_eq!(env.text(".armadai/project.yaml"), project_before);
+    assert_eq!(env.lock_bytes(), lock_before);
+    assert_eq!(std::fs::read(&pin).unwrap(), pin_before);
+}
+
+#[test]
+fn add_records_a_fragment_secret_masked() {
+    let env = Env::new();
+    let path = archive_path(&env);
+    env.registries(&["https://example.com/packs.tar.gz#TOKENFRAG"]);
+    let run = env.run(&["pack", "add", "demo"], &[("PATH", &path)]);
+    ok(&run);
+    assert!(!run.out.contains("TOKENFRAG") && !run.err.contains("TOKENFRAG"));
+    let lock = env.text(".armadai/pack.lock");
+    assert!(
+        lock.contains("source: https://example.com/packs.tar.gz#***"),
+        "{lock}"
+    );
+    let cache = env.config().join("registry/starters");
+    let names: Vec<String> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        !names.is_empty(),
+        "no cache folder under {}",
+        cache.display()
+    );
+    assert!(names.iter().all(|n| !n.contains("TOKENFRAG")), "{names:?}");
+}
+
+#[test]
+fn a_standards_pack_with_a_fragment_secret_is_masked_the_same_way() {
+    let env = Env::new();
+    env.std_project();
+    let path = std_archive_path(&env);
+    let clear = "https://example.com/packs.tar.gz#TOKENFRAG";
+    let masked = "https://example.com/packs.tar.gz#***";
+    env.registries(&[clear]);
+    ok(&env.run(&["pack", "add", "demo", "--standards"], &[("PATH", &path)]));
+    for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        let text = env.text(f);
+        assert!(text.contains(masked), "{f}: {text}");
+        put(&env.root(), f, &text.replace(masked, clear));
+    }
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(
+            run.out_has(&format!(
+                "  {f}: the secret in the source {masked} is now masked"
+            )),
+            "{}",
+            run.out
+        );
+        assert!(!env.text(f).contains("TOKENFRAG"), "{f}");
+    }
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn a_lock_for_another_source_names_both_sources_masked() {
+    let (env, path, _clear, _masked) = fragment_lock();
+    let other = "https://example.com/other.tar.gz#TOKENOTHER";
+    let project = env.text(".armadai/project.yaml");
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &project.replace("https://example.com/packs.tar.gz#TOKENFRAG", other),
+    );
+    let run = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert!(
+        run.err_has("Error: .armadai/pack.lock is for pack demo from https://example.com/packs.tar.gz#***, but .armadai/project.yaml references demo from https://example.com/other.tar.gz#***: run `armadai pack update`"),
+        "{}",
+        run.err
+    );
+    assert!(!run.err.contains("TOKEN"), "{}", run.err);
+    // under a pin of that lock, the message is the pin's
+    put(&env.root(), ".armadai/project.yaml", &project);
+    ok(&env.run(&["pack", "pin"], &[("PATH", &path)]));
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &project.replace("https://example.com/packs.tar.gz#TOKENFRAG", other),
+    );
+    let run = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert!(
+        run.err_has("Error: the pack pin of this checkout is for pack demo from https://example.com/packs.tar.gz#***, but .armadai/project.yaml references demo from https://example.com/other.tar.gz#***: run armadai pack unpin"),
+        "{}",
+        run.err
+    );
+    assert!(!run.err.contains("TOKEN"), "{}", run.err);
+}
+
+#[test]
+fn a_masked_lock_matches_a_clear_source_of_project_yaml_and_update_keeps_it_masked() {
+    let (env, path, clear, masked) = fragment_lock();
+    // the lock alone is masked (what `pack sync` leaves when `project.yaml` is refused)
+    let lock = env.text(".armadai/pack.lock");
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &lock.replace(&clear, &masked),
+    );
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+    let update = env.run(&["pack", "update"], &[("PATH", &path)]);
+    ok(&update);
+    assert!(
+        update
+            .out
+            .lines()
+            .any(|l| l.starts_with("Pack demo is up to date: 1.0.0 (")),
+        "{}",
+        update.out
+    );
+    assert!(!env.text(".armadai/pack.lock").contains("TOKENFRAG"));
 }

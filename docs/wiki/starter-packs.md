@@ -476,9 +476,10 @@ stops with `agents/<id>.md: vars holds a pack variable but is not a "vars:" bloc
 frontmatter line: write it that way`. A diagnostic about a key of `vars:` points at the `vars:`
 line, not at the entry.
 
-Not covered yet: a variable in the frontmatter outside `vars:`, in `scripts/`, in `references/` or
-in `native/<target>/` files stays as written, with no warning (tracked in
-[#547](https://github.com/Dr0drigues/armadai/issues/547)).
+A variable in `scripts/`, in `references/` or in `native/<target>/` files stays as written: in a
+project that uses variables, `link` adds an `approximated` line per such file (`file <path>`), and
+`\{{` makes a literal. A variable in a frontmatter outside `vars:` also stays as written, with no
+signal yet ([#583](https://github.com/Dr0drigues/armadai/issues/583)).
 
 The substitution happens at `link` only, on the effective view: the files of `.armadai/` and the
 snapshots keep `{{var.name}}`.
@@ -505,11 +506,49 @@ range cannot be used with it. A source is cloned with `git clone --depth 1`, the
 cannot rely on one.
 
 `.armadai/project.yaml`, `.armadai/pack.lock` and `pack-referents.yaml` are versioned or shared:
-a source that carries a secret (`user:pass@`, a token in the userinfo of an `https` URL, a query)
-is written there masked (`https://***`), as in messages. `pack sync`, `pack add` and `pack update`
+a source that carries a secret (`user:pass@`, a token in the userinfo of an `https` URL, a query, a fragment)
+is written there masked (`https://***`, `?***`, `#***`), as in messages. `pack sync`, `pack add` and `pack update`
 find the real entry again in your `registries.yaml` (`the source <masked> matches none of your
 sources (registries.yaml): add it there, with its credentials` otherwise). An SSH URL
 (`git@host:org/repo.git`) carries no secret and is written as it is.
+
+A project added before the fragment was masked may still hold a token in clear, in
+`.armadai/pack.lock` and in the `source:` of `.armadai/project.yaml` (`pack:` or `standards:`).
+No reader rewrites them (`link`, the gate and the `grant` hook only mask what they show, and
+`link` compares the two sources in their masked form): `pack sync` does, source by source, and
+only for a source whose real URL, with its credentials, your `registries.yaml` gives back.
+Masking any other would destroy the only copy of the credentials. For that source `pack sync`
+leaves both files as they are and warns (a warning, not a failure: the exit code is not
+changed):
+
+```
+  warn: <file> shows a secret of <masked source> in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again
+```
+
+In `project.yaml` it works on the text, not on the YAML: it rewrites the whole value of a
+`source:` key, keeping its quotes, and leaves the rest of the file as it is. A `source: <source>`
+inside a comment is rewritten too. A value behind an anchor (`&a`) or an alias (`*a`), or
+written on another line than its key, is not rewritten, and `pack sync` says so (again a
+warning, not a failure):
+
+```
+  warn: .armadai/project.yaml shows a secret of <masked source> in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '<masked source>' yourself
+```
+
+When it masks, it says what it did, one line per file and source:
+
+```
+  .armadai/pack.lock: the secret in the source <masked source> is now masked
+  .armadai/project.yaml: the secret in the source <masked source> is now masked
+```
+
+Under a pin of this checkout it writes neither file and refuses, once per file and source
+(a failure of `pack sync`), with the commands to run: `armadai pack unpin`,
+`armadai pack sync`, then `armadai pack pin`:
+
+```
+  warn: <file> shows a secret of <masked source> in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin
+```
 
 ## Limits of pack management
 
@@ -539,8 +578,9 @@ sources (registries.yaml): add it there, with its credentials` otherwise). An SS
   snapshot by hand, none edited.
 - A tag deleted in the source, followed by a `gc` of the local clone, can make a lock
   irreparable: the commit is gone with the tag. Tracked in [#540](https://github.com/Dr0drigues/armadai/issues/540).
-- The `scripts/` and `references/` files of a skill, and the frontmatters (except `vars:` of an
-  instance), are not substituted.
+- The `scripts/` and `references/` files of a skill are not substituted; `link` reports each one
+  that holds a variable. The frontmatters (except `vars:` of an instance) are not substituted
+  either, with no signal ([#583](https://github.com/Dr0drigues/armadai/issues/583)).
 - A key at the top of `native.<target>` is checked once rendered: an error about it names the
   rendered key (for OpenCode: ``native.opencode key `<key>` contains a `.`: armadai cannot own it
   in opencode.json``).

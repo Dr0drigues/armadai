@@ -45,6 +45,8 @@ impl Env {
             .env("HOME", self.dir.path())
             .env("CLAUDE_CONFIG_DIR", self.dir.path().join("config"))
             .env("NO_COLOR", "1")
+            // a zone that is not UTC, so that a time shown in UTC is told from a local one
+            .env("TZ", "Europe/Paris")
             .timeout(std::time::Duration::from_secs(60));
         c
     }
@@ -60,11 +62,10 @@ impl Env {
 }
 
 fn local(ts: u64) -> String {
-    use chrono::TimeZone;
-    chrono::Local
-        .timestamp_opt(ts as i64, 0)
+    jiff::Timestamp::from_second(ts as i64)
         .unwrap()
-        .format("%Y-%m-%d %H:%M")
+        .to_zoned_datetime(jiff::tz::TimeZone::get("Europe/Paris").unwrap())
+        .strftime("%Y-%m-%d %H:%M")
         .to_string()
 }
 

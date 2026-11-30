@@ -263,7 +263,7 @@ fn a_level_whose_step_was_delegated_is_listed_ended() {
     ok(env.run(&["grant", "auto-until-mr"]));
     let logs = env.root().join(".armadai/state/claude");
     std::fs::create_dir_all(&logs).unwrap();
-    let ts = chrono::Utc::now().timestamp() + 5;
+    let ts = jiff::Timestamp::now().as_second() + 5;
     let mark = format!(
         "{{\"ts\":{ts},\"event\":\"mark\",\"agent_type\":\"lead\",\"flow\":\"evolution\",\"step\":\"publish\"}}\n"
     );

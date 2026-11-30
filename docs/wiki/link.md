@@ -56,6 +56,7 @@ same way, with or without a `pack:`. `link` adds these lines to the report:
 | `standards <name>` | `compiled` | `<version> (<id12>), from the cache` |
 | `standards <name> skill <id>` | `not-compiled` | `no agent declares slot <slot>` (one line per slot of the skill that no agent of the project declares) |
 | `var <name>` | `approximated` | `set by none of ARMADAI_VAR_<NAME>, .armadai/vars.local.yaml, .armadai/vars.yaml: replaced by an empty value` |
+| `file <path under .armadai>` | `approximated` | `{{var.x}}, {{var.y}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal` (a project that uses variables only: one line per copied file, such as `skills/<id>/scripts/*` or `native/<target>/*`, or compiled flow or automation, that holds an unescaped `{{var.x}}`; the content written and the exit code are unchanged) |
 
 When the cache holds a newer version than the lock, `link` also writes a `note:` on stderr that
 names `armadai pack update`. If the lock is missing, belongs to another pack or source, or points
@@ -74,6 +75,19 @@ link refused: .armadai is a symbolic link to <target>, outside this checkout, an
 note on stderr and `link` goes on (`unlink` writes no note): `note: .armadai is a symbolic link to <target>, outside this
 checkout; link writes through it`. `link` refuses a `.claude` leading out with or without a pin
 (`.claude resolves outside the project`); without a pin, `unlink` deletes through that link. A link that stays inside the checkout is never reported.
+
+**Linked source files.** `link` refuses a source file under `.armadai` (`project.yaml`, `agents/`,
+`templates/`, `commands/`, `skills/`, `flows/`, `automations/`) that is a symbolic link whose target
+does not resolve inside the resolved `.armadai` (a `.armadai` that is itself a link is the base, followed),
+or that is broken. It copies nothing from outside, writes nothing, and exits 1:
+
+```
+<link> points outside <resolved .armadai>; link copies no file from outside .armadai: replace the link by the file, or point it inside .armadai
+```
+
+A link that stays inside `.armadai` is read as before. Only `link` refuses: `validate`, `list` and
+`inspect` read without copying. A project with a pack or variables refuses any link, with
+`is a symbolic link, refused`.
 
 ## Claude Code
 

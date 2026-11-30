@@ -272,6 +272,15 @@ fn manifest(path: &Path, text: &str) -> Result<Value, String> {
     }
 }
 
+/// The variable names of a file `render_files` does not render (`path` relative to
+/// `.armadai/`): they stay literal in what `link` copies. Empty for a rendered file.
+pub fn unrendered(path: &Path, text: &str) -> BTreeSet<String> {
+    if scope(path).is_some() {
+        return BTreeSet::new();
+    }
+    names(text)
+}
+
 /// The names used by the files `render_files` renders.
 pub fn files_names(files: &BTreeMap<PathBuf, Vec<u8>>) -> Result<BTreeSet<String>, String> {
     let mut out = BTreeSet::new();
@@ -365,6 +374,29 @@ mod tests {
 
     fn set(n: &[&str]) -> BTreeSet<String> {
         n.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn unrendered_names_a_variable_outside_the_scope() {
+        assert_eq!(
+            unrendered(
+                Path::new("skills/s/scripts/run.sh"),
+                "echo {{var.x}} {{ var.y }}"
+            ),
+            set(&["x", "y"])
+        );
+    }
+
+    #[test]
+    fn unrendered_is_empty_inside_the_scope() {
+        for p in ["agents/a.md", "skills/s/SKILL.md"] {
+            assert!(unrendered(Path::new(p), "{{var.x}}").is_empty(), "{p}");
+        }
+    }
+
+    #[test]
+    fn unrendered_ignores_an_escaped_or_agent_placeholder() {
+        assert!(unrendered(Path::new("flows/f.yaml"), r"\{{var.x}} {{name}}").is_empty());
     }
 
     #[test]

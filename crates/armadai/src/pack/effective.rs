@@ -58,6 +58,8 @@ pub struct Effective {
     pub standards: Vec<LockedPack>,
     /// Variables no layer sets (`Vars::Resolve` only): rendered empty.
     pub missing_vars: BTreeSet<String>,
+    /// Whether the project uses pack variables: one is rendered, or `vars.yaml` exists.
+    pub uses_vars: bool,
     root: PathBuf,
     /// path relative to `.armadai/` -> (layer, the real file)
     origins: BTreeMap<PathBuf, (Layer, PathBuf)>,
@@ -287,13 +289,15 @@ pub(crate) fn snapshot_path_of(
     kind: Kind,
     registry: &Path,
 ) -> anyhow::Result<(PathBuf, String)> {
+    use super::source::recorded;
+    use armadai_core::registries::redact_url;
     let word = kind.word();
     let referenced = match kind {
         Kind::Pack => pack_ref(root),
         Kind::Standards => (standards_declared(root).into_iter()).find(|(n, _)| *n == lock.pack),
     };
     if let Some((name, source)) = referenced
-        && (name != lock.pack || source != lock.source)
+        && (name != lock.pack || recorded(&source) != recorded(&lock.source))
     {
         let pin = lock::read_pin(root)?;
         let pinned = match kind {
@@ -303,16 +307,18 @@ pub(crate) fn snapshot_path_of(
         if pinned {
             bail!(
                 "the pack pin of this checkout is for {word} {} from {}, but .armadai/project.yaml \
-                 references {name} from {source}: run armadai pack unpin",
+                 references {name} from {}: run armadai pack unpin",
                 lock.pack,
-                lock.source
+                redact_url(&lock.source),
+                redact_url(&source)
             );
         }
         bail!(
             ".armadai/pack.lock is for {word} {} from {}, but .armadai/project.yaml references {name} \
-             from {source}: run `armadai pack update`",
+             from {}: run `armadai pack update`",
             lock.pack,
-            lock.source
+            redact_url(&lock.source),
+            redact_url(&source)
         );
     }
     let available = Available {
@@ -355,6 +361,7 @@ fn build(
         pack: None,
         standards: Vec::new(),
         missing_vars: BTreeSet::new(),
+        uses_vars: root.join(".armadai/vars.yaml").exists(),
         root: root.to_path_buf(),
         origins: BTreeMap::new(),
         extra: Vec::new(),
@@ -366,7 +373,8 @@ fn build(
     }
     let base = root.join(".armadai");
     // A plain project is only copied when a variable must be rendered: until then a link
-    // is no reason to refuse it (the loader reads it as before).
+    // is not refused here (the loader reads it as before); `link` itself refuses one that
+    // leaves `.armadai` (`native_pack::links_leaving`).
     if plain {
         let looked: BTreeMap<PathBuf, Vec<u8>> = native_pack::read_listed(&base, false)?
             .into_iter()
@@ -544,6 +552,7 @@ fn build(
         pack: locked,
         standards,
         missing_vars,
+        uses_vars: rendered || root.join(".armadai/vars.yaml").exists(),
         root: root.to_path_buf(),
         origins,
         extra,

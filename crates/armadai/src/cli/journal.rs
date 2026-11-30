@@ -51,13 +51,16 @@ struct Shown<'a> {
 }
 
 fn local(ts: u64) -> String {
-    use chrono::TimeZone;
     i64::try_from(ts)
         .ok()
-        .and_then(|t| chrono::Local.timestamp_opt(t, 0).single())
+        .and_then(|t| jiff::Timestamp::from_second(t).ok())
         .map_or_else(
             || ts.to_string(),
-            |d| d.format("%Y-%m-%d %H:%M").to_string(),
+            |d| {
+                d.to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .strftime("%Y-%m-%d %H:%M")
+                    .to_string()
+            },
         )
 }
 

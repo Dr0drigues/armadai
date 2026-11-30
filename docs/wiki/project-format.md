@@ -135,6 +135,9 @@ without `panel` is accepted and has no effect. `ui.flow_band` (boolean, default 
 band above the prompt with the run in progress; it writes the same mod as `ui.panel` (without opening the
 panel when `panel` is not set) and is Claude Code only.
 
+A source file under `.armadai` may be a symbolic link to a file of the same `.armadai`; one that
+leads outside it is read by `validate` but refused by `link` (see [Link](link.md)).
+
 ## `agents/<id>.md`
 
 ```markdown

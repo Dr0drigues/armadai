@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use armadai_core::config::skills_registry_dir;
+use armadai_core::registries::{mask_url_secrets, redact_url};
+
+use crate::starters_registry::path_arg;
 
 /// Default skill sources (well-known GitHub repos containing skills).
 pub fn default_sources() -> Vec<String> {
@@ -43,17 +46,41 @@ pub fn parse_source(source: &str) -> Option<(String, String)> {
     }
 }
 
+/// Parse `source` and refuse, before any `git` run, what could act as an option or
+/// leave the cache directory: a source starting with `-`, an owner or repo outside
+/// `[A-Za-z0-9._-]`, starting with `-`, or equal to `.` / `..`.
+pub fn check_source(source: &str) -> anyhow::Result<(String, String)> {
+    let shown = redact_url(source);
+    if source.starts_with('-') {
+        anyhow::bail!("Invalid source '{shown}'. A source cannot start with '-'.");
+    }
+    let (owner, repo) = parse_source(source).ok_or_else(|| {
+        anyhow::anyhow!("Invalid source '{shown}'. Use owner/repo or a GitHub URL.")
+    })?;
+    let ok = |s: &str| {
+        !s.starts_with('-')
+            && s != "."
+            && s != ".."
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    };
+    if !ok(&owner) || !ok(&repo) {
+        anyhow::bail!(
+            "Invalid source '{shown}'. Owner and repo take only letters, digits, '.', '_' and '-', cannot start with '-' and cannot be '.' or '..'."
+        );
+    }
+    Ok((owner, repo))
+}
+
 /// Clone or pull a single skill repo by GitHub URL or owner/repo slug.
 pub fn sync_repo(source: &str) -> anyhow::Result<PathBuf> {
-    let (owner, repo) = parse_source(source).ok_or_else(|| {
-        anyhow::anyhow!("Invalid source '{source}'. Use owner/repo or a GitHub URL.")
-    })?;
+    let (owner, repo) = check_source(source)?;
 
     let url = format!("https://github.com/{owner}/{repo}.git");
     let dest = repo_dir(&owner, &repo);
 
     if dest.join(".git").is_dir() {
-        pull(&dest)?;
+        pull(&dest, source)?;
     } else {
         clone(&url, &dest)?;
     }
@@ -67,7 +94,11 @@ pub fn sync_all(sources: &[String]) -> anyhow::Result<Vec<PathBuf>> {
     for source in sources {
         match sync_repo(source) {
             Ok(dir) => dirs.push(dir),
-            Err(e) => eprintln!("  warn: failed to sync {source}: {e}"),
+            Err(e) => eprintln!(
+                "  warn: failed to sync {}: {}",
+                redact_url(source),
+                mask_url_secrets(&e.to_string(), source)
+            ),
         }
     }
     Ok(dirs)
@@ -79,20 +110,24 @@ fn clone(url: &str, dest: &Path) -> anyhow::Result<()> {
     }
 
     let output = Command::new("git")
-        .args(["clone", "--depth", "1", url])
-        .arg(dest)
+        .args(["clone", "--depth", "1", "--", url])
+        .arg(path_arg(dest)?)
         .output()?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("git clone failed for {url}: {stderr}");
+        anyhow::bail!(
+            "git clone failed for {}: {}",
+            redact_url(url),
+            mask_url_secrets(&stderr, url)
+        );
     }
 
-    println!("  Cloned {url}");
+    println!("  Cloned {}", redact_url(url));
     Ok(())
 }
 
-fn pull(repo: &Path) -> anyhow::Result<()> {
+fn pull(repo: &Path, source: &str) -> anyhow::Result<()> {
     let output = Command::new("git")
         .args(["pull", "--ff-only"])
         .current_dir(repo)
@@ -100,7 +135,11 @@ fn pull(repo: &Path) -> anyhow::Result<()> {
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("git pull failed for {}: {stderr}", repo.display());
+        anyhow::bail!(
+            "git pull failed for {}: {}",
+            repo.display(),
+            mask_url_secrets(&stderr, source)
+        );
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);

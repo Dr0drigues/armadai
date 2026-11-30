@@ -141,9 +141,9 @@ pub fn render_md(runs: &[Run], session: &str, last_event_at: Option<u64>) -> Str
 }
 
 fn utc(ts: u64, fmt: &str) -> String {
-    chrono::DateTime::from_timestamp(ts as i64, 0)
-        .map(|d| d.format(fmt).to_string())
-        .unwrap_or_else(|| "?".into())
+    jiff::Timestamp::from_second(ts as i64)
+        .map(|d| d.strftime(fmt).to_string())
+        .unwrap_or_else(|_| "?".into())
 }
 
 fn logs_dir(root: &Path) -> PathBuf {

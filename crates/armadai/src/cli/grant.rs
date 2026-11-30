@@ -13,12 +13,13 @@
 //! These commands are for the human at the terminal: `link` compiles `deny` rules that
 //! stop an agent from running them.
 
-use std::fmt::Display;
 use std::path::Path;
 
 use anyhow::{Context, bail};
 use armadai_model::Project;
-use chrono::{DateTime, Duration, NaiveTime, TimeZone, Utc};
+use jiff::civil::Time;
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime as Zoned};
 use serde_json::Value;
 
 use crate::claude_adapter::grant_hook::{
@@ -29,13 +30,14 @@ use crate::claude_adapter::grant_hook::{
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Bounds {
     pub until: Option<String>,
-    pub span: Option<Duration>,
-    pub at: Option<NaiveTime>,
+    pub span: Option<SignedDuration>,
+    pub at: Option<Time>,
 }
 
 /// What `plan_grant` reads from the machine.
-pub struct Env<'a, Tz: TimeZone> {
-    pub now: DateTime<Tz>,
+pub struct Env<'a> {
+    /// The clock, with the time zone it is read in.
+    pub now: Zoned,
     /// The flow recording hook that writes the delegation markers is installed.
     pub markers: bool,
     /// `(rule, file)` of every `deny` rule of the user's settings.
@@ -45,7 +47,7 @@ pub struct Env<'a, Tz: TimeZone> {
 }
 
 /// `30m`, `2h`, `1h30m`, `45s`: hours, minutes and seconds in that order, each once.
-pub fn parse_duration(text: &str) -> Result<Duration, String> {
+pub fn parse_duration(text: &str) -> Result<SignedDuration, String> {
     let bad = || format!("invalid duration {text}; write 30m, 2h or 1h30m");
     let mut rest = text;
     let mut seconds = 0i64;
@@ -70,12 +72,12 @@ pub fn parse_duration(text: &str) -> Result<Duration, String> {
     if seconds == 0 {
         return Err(bad());
     }
-    Ok(Duration::seconds(seconds))
+    Ok(SignedDuration::from_secs(seconds))
 }
 
 /// `HH:MM`.
-pub fn parse_time(text: &str) -> Result<NaiveTime, String> {
-    NaiveTime::parse_from_str(text, "%H:%M")
+pub fn parse_time(text: &str) -> Result<Time, String> {
+    Time::strptime("%H:%M", text)
         .map_err(|_| format!("invalid time {text}; write it as HH:MM (24 hours, your local time)"))
 }
 
@@ -103,36 +105,37 @@ fn qualify(project: &Project, raw: &str) -> Result<String, String> {
     }
 }
 
-fn hhmm<Tz: TimeZone>(at: DateTime<Utc>, tz: &Tz) -> String
-where
-    Tz::Offset: Display,
-{
-    at.with_timezone(tz).format("%H:%M").to_string()
+fn hhmm(at: Timestamp, tz: &TimeZone) -> String {
+    at.to_zoned_datetime(tz.clone())
+        .strftime("%H:%M")
+        .to_string()
 }
 
 /// The next time `time` is on the clock of `now`'s zone: today when it is still ahead,
 /// else tomorrow. A time the zone skips (the spring change) is refused, never moved to
 /// another day; a time it has twice (the autumn change) is the first one.
-fn next_local<Tz: TimeZone>(now: &DateTime<Tz>, time: NaiveTime) -> Result<DateTime<Utc>, String> {
-    let tz = now.timezone();
-    let missing = || format!("{} does not exist in your time zone", time.format("%H:%M"));
-    let today = now.date_naive().and_time(time);
-    let at = first(tz.from_local_datetime(&today)).ok_or_else(missing)?;
-    if at > *now {
-        return Ok(at.with_timezone(&Utc));
+fn next_local(now: &Zoned, time: Time) -> Result<Timestamp, String> {
+    let missing = || {
+        format!(
+            "{} does not exist in your time zone",
+            time.strftime("%H:%M")
+        )
+    };
+    let today = now.date();
+    let at = local(now.time_zone(), today, time).ok_or_else(missing)?;
+    if at > now.timestamp() {
+        return Ok(at);
     }
-    let tomorrow =
-        first(tz.from_local_datetime(&(today + Duration::days(1)))).ok_or_else(missing)?;
-    Ok(tomorrow.with_timezone(&Utc))
+    let tomorrow = today.tomorrow().map_err(|_| missing())?;
+    local(now.time_zone(), tomorrow, time).ok_or_else(missing)
 }
 
-/// The earlier instant of a local time: a time the zone has twice comes in an order that
-/// depends on the platform, so it is compared, not trusted.
-fn first<Tz: TimeZone>(local: chrono::LocalResult<DateTime<Tz>>) -> Option<DateTime<Tz>> {
-    match local {
-        chrono::LocalResult::Single(t) => Some(t),
-        chrono::LocalResult::Ambiguous(a, b) => Some(a.min(b)),
-        chrono::LocalResult::None => None,
+/// The earlier instant of a local time, `None` when the zone skips it.
+fn local(tz: &TimeZone, date: jiff::civil::Date, time: Time) -> Option<Timestamp> {
+    let ambiguous = tz.to_ambiguous_timestamp(date.to_datetime(time));
+    match ambiguous.offset() {
+        AmbiguousOffset::Gap { .. } => None,
+        _ => ambiguous.earlier().ok(),
     }
 }
 
@@ -141,15 +144,12 @@ fn rules(n: usize) -> String {
 }
 
 /// The grant to record and the line to print, or the refusal.
-pub fn plan_grant<Tz: TimeZone>(
+pub fn plan_grant(
     project: &Project,
     level: &str,
     bounds: &Bounds,
-    env: &Env<'_, Tz>,
-) -> Result<(ActiveGrant, String), String>
-where
-    Tz::Offset: Display,
-{
+    env: &Env<'_>,
+) -> Result<(ActiveGrant, String), String> {
     // `link` denies `Bash(armadai grant *)`, which an agent gets around with a full path,
     // `sh -c` or `env`; Claude Code puts `CLAUDECODE` in every shell it starts (measured
     // 2026-11-10, claude -p, Bash tool). Not a boundary (`env -u CLAUDECODE` lifts it), a
@@ -205,9 +205,11 @@ where
             ));
         }
     }
-    let tz = env.now.timezone();
+    let tz = env.now.time_zone();
     let expires_at = if let Some(span) = bounds.span {
-        Some(env.now.with_timezone(&Utc) + span)
+        let end = (env.now.timestamp().checked_add(span))
+            .map_err(|_| format!("the end of grant {level} is out of range"))?;
+        Some(end)
     } else if let Some(time) = bounds.at {
         Some(next_local(&env.now, time)?)
     } else {
@@ -222,19 +224,19 @@ where
     let line = match (&expires_at, &until_step) {
         (Some(end), None) => format!(
             "granted {level} until {} ({n}); armadai revoke {level} ends it",
-            hhmm(*end, &tz)
+            hhmm(*end, tz)
         ),
         (None, Some(step)) => {
             format!("granted {level} until a delegation to {step} is recorded ({n})")
         }
         (Some(end), Some(step)) => format!(
             "granted {level} until {} or a delegation to {step} is recorded ({n}); armadai revoke {level} ends it",
-            hhmm(*end, &tz)
+            hhmm(*end, tz)
         ),
         (None, None) => unreachable!("a bound was checked above"),
     };
     let active = ActiveGrant {
-        since: env.now.with_timezone(&Utc),
+        since: env.now.timestamp(),
         expires_at,
         until_step,
     };
@@ -242,29 +244,23 @@ where
 }
 
 /// `armadai grant` with no argument.
-pub fn render_list<Tz: TimeZone>(
+pub fn render_list(
     project: &Project,
     state: &GrantState,
-    now: &DateTime<Tz>,
-    ended: &dyn Fn(&str, DateTime<Utc>) -> bool,
-) -> String
-where
-    Tz::Offset: Display,
-{
+    now: &Zoned,
+    ended: &dyn Fn(&str, Timestamp) -> bool,
+) -> String {
     let levels = &project.manifest.policy.grants;
     if levels.is_empty() {
         return "no grant level declared (policy.grants in .armadai/project.yaml)\n".into();
     }
-    let tz = now.timezone();
+    let tz = now.time_zone();
     let width = levels.keys().map(String::len).max().unwrap_or(0);
     let mut out = String::from("grant levels (policy.grants)\n");
     for (name, grant) in levels {
         let status = match state.active.get(name) {
-            Some(a)
-                if a.expires_at
-                    .is_some_and(|end| end <= now.with_timezone(&Utc)) =>
-            {
-                format!("expired at {}", hhmm(a.expires_at.unwrap_or(a.since), &tz))
+            Some(a) if a.expires_at.is_some_and(|end| end <= now.timestamp()) => {
+                format!("expired at {}", hhmm(a.expires_at.unwrap_or(a.since), tz))
             }
             Some(a) if (a.until_step.as_deref()).is_some_and(|s| ended(s, a.since)) => {
                 format!(
@@ -275,12 +271,12 @@ where
             Some(a) => {
                 let ends: Vec<String> = (a.until_step.iter())
                     .map(|s| format!("{s} starts"))
-                    .chain(a.expires_at.map(|e| hhmm(e, &tz)))
+                    .chain(a.expires_at.map(|e| hhmm(e, tz)))
                     .collect();
                 format!(
                     "active until {}, since {}",
                     ends.join(" or "),
-                    hhmm(a.since, &tz)
+                    hhmm(a.since, tz)
                 )
             }
             None => match &grant.description {
@@ -437,7 +433,7 @@ pub fn execute_grant(
         eprintln!("{note}");
     }
     let mut state = load_state(&path)?;
-    let now = chrono::Local::now();
+    let now = Zoned::now();
     let Some(level) = level else {
         let ended = |step: &str, since| marked_since_in_logs(&root, step, since);
         anstream::print!("{}", render_list(&project, &state, &now, &ended));
@@ -485,7 +481,6 @@ pub fn execute_revoke(level: Option<String>) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::FixedOffset;
 
     const MANIFEST: &str = "schema_version: 1\npolicy:\n  grants:\n    auto-until-mr:\n      allow: [\"Bash(git push origin feature/*)\", \"Bash(git commit *)\"]\n      until: publish\n    read-logs:\n      description: Lire les journaux de recette\n      allow: [\"Bash(tail *)\"]\n";
 
@@ -514,11 +509,14 @@ mod tests {
     }
 
     /// 2026-11-10 10:00 at UTC+1 (09:00 UTC)
-    fn now() -> DateTime<FixedOffset> {
-        "2026-11-10T10:00:00+01:00".parse().unwrap()
+    fn now() -> Zoned {
+        jiff::civil::date(2026, 11, 10)
+            .at(10, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::fixed(jiff::tz::offset(1)))
+            .unwrap()
     }
 
-    fn env(markers: bool, denies: &[(String, String)]) -> Env<'_, FixedOffset> {
+    fn env(markers: bool, denies: &[(String, String)]) -> Env<'_> {
         Env {
             now: now(),
             markers,
@@ -527,16 +525,16 @@ mod tests {
         }
     }
 
-    fn utc(s: &str) -> DateTime<Utc> {
+    fn utc(s: &str) -> Timestamp {
         s.parse().unwrap()
     }
 
     #[test]
     fn durations_read_hours_minutes_and_seconds() {
-        assert_eq!(parse_duration("30m"), Ok(Duration::minutes(30)));
-        assert_eq!(parse_duration("2h"), Ok(Duration::hours(2)));
-        assert_eq!(parse_duration("1h30m"), Ok(Duration::minutes(90)));
-        assert_eq!(parse_duration("45s"), Ok(Duration::seconds(45)));
+        assert_eq!(parse_duration("30m"), Ok(SignedDuration::from_mins(30)));
+        assert_eq!(parse_duration("2h"), Ok(SignedDuration::from_hours(2)));
+        assert_eq!(parse_duration("1h30m"), Ok(SignedDuration::from_mins(90)));
+        assert_eq!(parse_duration("45s"), Ok(SignedDuration::from_secs(45)));
         for bad in ["", "0m", "30", "m", "1m1h", "1h1h", "2d", "-5m", "1h 30m"] {
             assert_eq!(
                 parse_duration(bad),
@@ -548,10 +546,7 @@ mod tests {
 
     #[test]
     fn a_time_of_day_reads_hh_mm() {
-        assert_eq!(
-            parse_time("18:00"),
-            Ok(NaiveTime::from_hms_opt(18, 0, 0).unwrap())
-        );
+        assert_eq!(parse_time("18:00"), Ok(Time::new(18, 0, 0, 0).unwrap()));
         assert!(parse_time("25:00").is_err());
         assert!(parse_time("6pm").is_err());
     }
@@ -561,7 +556,7 @@ mod tests {
     fn a_grant_says_what_it_did() {
         let p = project(MANIFEST);
         let by_time = Bounds {
-            span: Some(Duration::hours(2)),
+            span: Some(SignedDuration::from_hours(2)),
             ..Bounds::default()
         };
         let (a, line) = plan_grant(&p, "read-logs", &by_time, &env(false, &[])).unwrap();
@@ -594,7 +589,7 @@ mod tests {
             "schema_version: 1\npolicy:\n  grants:\n    mixed:\n      allow: [\"Bash(git push *)\", \"Read(./.env)\", \"Bash(ls\", \"WebFetch\"]\n",
         );
         let b = Bounds {
-            span: Some(Duration::hours(1)),
+            span: Some(SignedDuration::from_hours(1)),
             ..Bounds::default()
         };
         let (_, line) = plan_grant(&p, "mixed", &b, &env(false, &[])).unwrap();
@@ -609,7 +604,7 @@ mod tests {
     fn a_bound_typed_replaces_the_level_bound() {
         let p = project(MANIFEST);
         let b = Bounds {
-            span: Some(Duration::minutes(30)),
+            span: Some(SignedDuration::from_mins(30)),
             ..Bounds::default()
         };
         let (a, _) = plan_grant(&p, "auto-until-mr", &b, &env(false, &[])).unwrap();
@@ -621,7 +616,7 @@ mod tests {
     fn until_time_is_today_before_the_hour_and_tomorrow_after() {
         let p = project(MANIFEST);
         let at = |h, m| Bounds {
-            at: Some(NaiveTime::from_hms_opt(h, m, 0).unwrap()),
+            at: Some(Time::new(h, m, 0, 0).unwrap()),
             ..Bounds::default()
         };
         let end = |b: Bounds| {
@@ -666,7 +661,7 @@ mod tests {
             ".claude/settings.local.json".to_string(),
         )];
         let span = Bounds {
-            span: Some(Duration::hours(1)),
+            span: Some(SignedDuration::from_hours(1)),
             ..Bounds::default()
         };
         assert_eq!(
@@ -896,75 +891,33 @@ mod tests {
         assert!(!markers_installed(&dir.path().join("nowhere")));
     }
 
-    /// Paris in 2027: UTC+1, UTC+2 from 2027-03-28T01:00Z to 2027-10-31T01:00Z. A test
-    /// zone, since `chrono-tz` is not in the lock.
-    #[derive(Clone, Copy, Debug)]
-    struct Paris;
-
-    fn summer(utc: &chrono::NaiveDateTime) -> bool {
-        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap().naive_utc();
-        *utc >= at("2027-03-28T01:00:00Z") && *utc < at("2027-10-31T01:00:00Z")
+    /// Paris in 2027: UTC+1, UTC+2 from 2027-03-28T01:00Z to 2027-10-31T01:00Z. A POSIX
+    /// rule, so the zone does not depend on the time zone database of the machine.
+    fn paris(utc: &str) -> Zoned {
+        let tz = TimeZone::posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap();
+        utc.parse::<Timestamp>().unwrap().to_zoned_datetime(tz)
     }
 
-    impl TimeZone for Paris {
-        type Offset = FixedOffset;
-        fn from_offset(_: &FixedOffset) -> Paris {
-            Paris
-        }
-        fn offset_from_local_date(
-            &self,
-            d: &chrono::NaiveDate,
-        ) -> chrono::LocalResult<FixedOffset> {
-            self.offset_from_local_datetime(&d.and_hms_opt(12, 0, 0).unwrap())
-        }
-        fn offset_from_local_datetime(
-            &self,
-            l: &chrono::NaiveDateTime,
-        ) -> chrono::LocalResult<FixedOffset> {
-            let (cet, cest) = (
-                FixedOffset::east_opt(3600).unwrap(),
-                FixedOffset::east_opt(7200).unwrap(),
-            );
-            // an offset is valid when the instant it gives falls in its own season
-            let valid = |off: FixedOffset, is_summer: bool| {
-                summer(&(*l - Duration::seconds(off.local_minus_utc().into()))) == is_summer
-            };
-            match (valid(cest, true), valid(cet, false)) {
-                // the order of the real `Local` (winter time first): the code must not rely on it
-                (true, true) => chrono::LocalResult::Ambiguous(cet, cest),
-                (true, false) => chrono::LocalResult::Single(cest),
-                (false, true) => chrono::LocalResult::Single(cet),
-                (false, false) => chrono::LocalResult::None,
-            }
-        }
-        fn offset_from_utc_date(&self, d: &chrono::NaiveDate) -> FixedOffset {
-            self.offset_from_utc_datetime(&d.and_hms_opt(12, 0, 0).unwrap())
-        }
-        fn offset_from_utc_datetime(&self, u: &chrono::NaiveDateTime) -> FixedOffset {
-            FixedOffset::east_opt(if summer(u) { 7200 } else { 3600 }).unwrap()
-        }
+    fn t(h: i8, m: i8) -> Time {
+        Time::new(h, m, 0, 0).unwrap()
     }
 
-    fn paris(utc: &str) -> DateTime<Paris> {
-        Paris.from_utc_datetime(&utc.parse::<DateTime<Utc>>().unwrap().naive_utc())
-    }
-
-    fn t(h: u32, m: u32) -> NaiveTime {
-        NaiveTime::from_hms_opt(h, m, 0).unwrap()
+    fn rfc3339(z: &Zoned) -> String {
+        z.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
     }
 
     #[test]
     fn the_test_zone_is_paris() {
         assert_eq!(
-            paris("2027-03-28T00:59:00Z").to_rfc3339(),
+            rfc3339(&paris("2027-03-28T00:59:00Z")),
             "2027-03-28T01:59:00+01:00"
         );
         assert_eq!(
-            paris("2027-03-28T01:00:00Z").to_rfc3339(),
+            rfc3339(&paris("2027-03-28T01:00:00Z")),
             "2027-03-28T03:00:00+02:00"
         );
         assert_eq!(
-            paris("2027-10-31T01:00:00Z").to_rfc3339(),
+            rfc3339(&paris("2027-10-31T01:00:00Z")),
             "2027-10-31T02:00:00+01:00"
         );
     }
@@ -1007,10 +960,23 @@ mod tests {
     }
 
     #[test]
+    fn a_span_past_the_end_of_time_is_refused() {
+        let p = project(MANIFEST);
+        let span = Bounds {
+            span: Some(SignedDuration::from_hours(99_999_999)),
+            ..Bounds::default()
+        };
+        assert_eq!(
+            plan_grant(&p, "read-logs", &span, &env(false, &[])).unwrap_err(),
+            "the end of grant read-logs is out of range"
+        );
+    }
+
+    #[test]
     fn a_grant_in_a_claude_code_shell_is_refused() {
         let p = project(MANIFEST);
         let span = Bounds {
-            span: Some(Duration::hours(1)),
+            span: Some(SignedDuration::from_hours(1)),
             ..Bounds::default()
         };
         let e = Env {
@@ -1038,7 +1004,7 @@ mod tests {
             },
         );
         let asked = std::cell::RefCell::new(Vec::new());
-        let ended = |step: &str, since: DateTime<Utc>| {
+        let ended = |step: &str, since: Timestamp| {
             asked.borrow_mut().push((step.to_string(), since));
             true
         };
@@ -1060,13 +1026,13 @@ mod tests {
     }
 
     /// Run inside a child process under `TZ=Europe/Paris` by the test below: the real
-    /// `Local`, whose order for an ambiguous time is the platform's.
+    /// system zone, whose order for an ambiguous time is the platform's.
     #[test]
     #[ignore = "run by the_local_zone_is_read_under_tz_europe_paris with TZ=Europe/Paris; fails under `cargo test -- --include-ignored` on a machine outside the Paris time zone"]
     fn local_zone_probe() {
-        let now = chrono::Local.from_utc_datetime(&utc("2027-10-30T22:30:00Z").naive_utc());
+        let now = utc("2027-10-30T22:30:00Z").to_zoned_datetime(TimeZone::system());
         assert_eq!(
-            now.offset().local_minus_utc(),
+            now.offset().seconds(),
             7200,
             "TZ=Europe/Paris is not known here"
         );
@@ -1075,7 +1041,7 @@ mod tests {
             Ok(utc("2027-10-31T00:30:00Z")),
             "02:30 happens twice that night, the first one is kept"
         );
-        let spring = chrono::Local.from_utc_datetime(&utc("2027-03-28T00:00:00Z").naive_utc());
+        let spring = utc("2027-03-28T00:00:00Z").to_zoned_datetime(TimeZone::system());
         assert_eq!(
             next_local(&spring, t(2, 30)),
             Err("02:30 does not exist in your time zone".to_string())

@@ -182,7 +182,7 @@ fn lock_of(name: &str, source: &str, a: &Available) -> PackLock {
     PackLock {
         format: 1,
         pack: name.to_string(),
-        source: source.to_string(),
+        source: source::recorded(source),
         resolved: Resolved {
             version: a.version.clone(),
             tag: a.tag.clone(),
@@ -437,7 +437,9 @@ fn update_locks(
         let id12 = status::id12(&best.id()).to_string();
         let old = file.team.take();
         if old.as_ref().is_some_and(|l| {
-            l.pack == new.pack && l.source == new.source && l.resolved.id() == best.id()
+            l.pack == new.pack
+                && source::recorded(&l.source) == new.source
+                && l.resolved.id() == best.id()
         }) {
             lines.push(format!(
                 "Pack {} is up to date: {} ({id12})",
@@ -466,7 +468,7 @@ fn update_locks(
         let old = file.standards.iter().position(|e| e.pack == *name);
         let same = old.is_some_and(|i| {
             let l = &file.standards[i];
-            l.source == new.source && l.resolved.id() == best.id()
+            source::recorded(&l.source) == new.source && l.resolved.id() == best.id()
         });
         if same {
             lines.push(format!(

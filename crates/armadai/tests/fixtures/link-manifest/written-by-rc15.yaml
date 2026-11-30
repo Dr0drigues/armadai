@@ -1,0 +1,14 @@
+version: 1
+targets:
+  claude:
+    linked_at: "2026-11-30T07:35:40Z"
+    root: .claude
+    created_dirs:
+    - .claude/agents
+    entries:
+    - path: .claude/agents/a1.md
+      produced_by:
+        kind: agent
+        name: a1
+      outcome: created
+      digest: sha256:8cc81568cab7cd57e475733d82dad67f40552409e5b96190bf0777a72eaff25a

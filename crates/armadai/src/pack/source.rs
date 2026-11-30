@@ -9,11 +9,11 @@ use armadai_core::registries::{RegistrySource, redact_url};
 
 use crate::starters_registry::effective_starter_sources;
 
-/// Whether `url` carries a secret: a query, a password (`user:pass@`), or any userinfo on
+/// Whether `url` carries a secret: a query, a fragment, a password (`user:pass@`), or any userinfo on
 /// an `http(s)` URL (`https://TOKEN@host`). An SSH login (`git@host:org/repo`,
 /// `ssh://git@host/…`) is not one. An `@` after the authority is ambiguous: a secret.
 fn carries_secret(url: &str) -> bool {
-    if url.contains('?') {
+    if url.contains(['?', '#']) {
         return true;
     }
     let (scheme, rest) = match url.split_once("://") {
@@ -54,6 +54,12 @@ pub fn real_url(recorded: &str) -> anyhow::Result<String> {
     real_url_in(recorded, &effective_starter_sources())
 }
 
+/// Whether `clear` may be written masked: `known` gives the real URL back. Masking a source
+/// `registries.yaml` does not give back would destroy the only copy of its credentials.
+pub fn can_mask(clear: &str, known: &[RegistrySource]) -> bool {
+    real_url_in(&recorded(clear), known).is_ok_and(|u| u == clear)
+}
+
 /// [`real_url`] against the given entries.
 pub fn real_url_in(recorded: &str, known: &[RegistrySource]) -> anyhow::Result<String> {
     if !is_masked(recorded) {
@@ -82,6 +88,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn can_mask_needs_the_real_url_back() {
+        let entry = |u: &str| RegistrySource {
+            url: u.to_string(),
+            kind: None,
+        };
+        let clear = "https://u:one@example.com/p.git?t=AAAAAAAAAA";
+        let twin = "https://u:two@example.com/p.git?t=BBBBBBBBBB";
+        assert!(can_mask(clear, &[entry(clear), entry("https://x/y.git")]));
+        assert!(!can_mask(clear, &[entry("https://x/y.git")]));
+        assert!(!can_mask(clear, &[]));
+        // two entries that differ only by their credentials: the real URL is not told apart
+        assert!(!can_mask(clear, &[entry(clear), entry(twin)]));
+    }
+
+    #[test]
     fn only_what_carries_a_secret_is_masked() {
         for plain in [
             "git@example.com:org/packs.git",
@@ -108,6 +129,10 @@ mod tests {
             (
                 "https://example.com/p.tar.gz?sig=abc",
                 "https://example.com/p.tar.gz?***",
+            ),
+            (
+                "https://example.com/p.tar.gz#TOKEN",
+                "https://example.com/p.tar.gz#***",
             ),
             (
                 "user:tok@example.com:org/p.git",

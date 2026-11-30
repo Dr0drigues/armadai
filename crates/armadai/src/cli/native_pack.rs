@@ -138,6 +138,53 @@ pub(crate) fn read_listed(
     Ok(out)
 }
 
+/// Refuse a symbolic link, among the entries `read_listed` walks, whose target does not
+/// resolve under the resolved `.armadai` of `root` (a linked `.armadai` itself is the base,
+/// followed). A broken link is refused too. Links that stay inside pass.
+pub(crate) fn links_leaving(root: &Path) -> anyhow::Result<()> {
+    let base = std::fs::canonicalize(root.join(".armadai"))
+        .with_context(|| format!("reading {}", root.join(".armadai").display()))?;
+    let mut todo: Vec<PathBuf> = [
+        "project.yaml",
+        "agents",
+        "templates",
+        "commands",
+        "skills",
+        "flows",
+        "automations",
+    ]
+    .iter()
+    .map(|d| root.join(".armadai").join(d))
+    .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(path) = todo.pop() {
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+        };
+        if meta.file_type().is_symlink()
+            && !std::fs::canonicalize(&path).is_ok_and(|t| t.starts_with(&base))
+        {
+            bail!(
+                "{} points outside {}; link copies no file from outside .armadai: replace the link by the file, or point it inside .armadai",
+                path.display(),
+                base.display()
+            );
+        }
+        // a link to a folder is walked too (the loader follows it); `seen` ends a cycle
+        let is_dir = std::fs::metadata(&path).is_ok_and(|m| m.is_dir());
+        if is_dir && std::fs::canonicalize(&path).is_ok_and(|c| seen.insert(c)) {
+            for e in
+                std::fs::read_dir(&path).with_context(|| format!("reading {}", path.display()))?
+            {
+                todo.push(e?.path());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The pack as a scratch project (`<tmp>/.armadai/`, the default `project.yaml`
 /// when it ships none) and its diagnostics, positioned in the pack itself: one
 /// `ignored-pack-file` warning per ignored file first, then the validator's.

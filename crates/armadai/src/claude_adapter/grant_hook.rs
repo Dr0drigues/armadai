@@ -34,7 +34,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -65,13 +65,61 @@ impl Default for GrantState {
 /// A level that is on: since when, and what ends it (at least one bound).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActiveGrant {
-    pub since: DateTime<Utc>,
+    #[serde(with = "instant")]
+    pub since: Timestamp,
     /// The level is over from this instant on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "instant_opt")]
+    pub expires_at: Option<Timestamp>,
     /// `<flow>/<step>`: the level is over once a delegation to it is recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_step: Option<String>,
+}
+
+/// An instant as the state file has always held it (what `chrono` wrote): RFC 3339 in
+/// UTC with a `Z`, and a fraction of 0, 3, 6 or 9 digits, so that a state written by an
+/// earlier version reads back and is rewritten byte for byte.
+pub fn format_instant(t: Timestamp) -> String {
+    let n = t.subsec_nanosecond();
+    match () {
+        _ if n == 0 => format!("{t:.0}"),
+        _ if n % 1_000_000 == 0 => format!("{t:.3}"),
+        _ if n % 1_000 == 0 => format!("{t:.6}"),
+        _ => format!("{t:.9}"),
+    }
+}
+
+/// Reads `Z` and any offset form (`+00:00`), with or without a fraction.
+mod instant {
+    use super::{Timestamp, format_instant};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(t: &Timestamp, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(&format_instant(*t))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Timestamp, D::Error> {
+        String::deserialize(d)?
+            .parse()
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+mod instant_opt {
+    use super::{Timestamp, format_instant};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(t: &Option<Timestamp>, s: S) -> Result<S::Ok, S::Error> {
+        match t {
+            Some(t) => s.collect_str(&format_instant(*t)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Timestamp>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|t| t.parse().map_err(serde::de::Error::custom))
+            .transpose()
+    }
 }
 
 /// A rule of the form `Bash(<pattern>)`, the only one a level answers.
@@ -168,8 +216,8 @@ pub fn decide(
     level: &str,
     rules: &[String],
     state: Option<&GrantState>,
-    now: DateTime<Utc>,
-    marked_since: &dyn Fn(&str, DateTime<Utc>) -> bool,
+    now: Timestamp,
+    marked_since: &dyn Fn(&str, Timestamp) -> bool,
 ) -> Option<String> {
     let v: Value = serde_json::from_str(raw).ok()?;
     if v.get("hook_event_name").and_then(Value::as_str)? != "PermissionRequest" {
@@ -205,16 +253,16 @@ pub fn decide(
 /// Whether a `mark` line for `step` (`<flow>/<step>`, or a bare step id) was logged at or
 /// after `since` in a session log under `root`. Anything unreadable counts as marked: the
 /// level is then over.
-pub fn marked_since_in_logs(root: &Path, step: &str, since: DateTime<Utc>) -> bool {
+pub fn marked_since_in_logs(root: &Path, step: &str, since: Timestamp) -> bool {
     let dir = root.join(crate::flow_status::record::LOGS_DIR);
     let entries = match std::fs::read_dir(&dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
         Err(_) => return true,
     };
-    let since_secs = since.timestamp().max(0) as u64;
+    let since_secs = since.as_second().max(0) as u64;
     // marks are logged to the second: compare a file's time at that precision too
-    let since_floor = DateTime::<Utc>::from_timestamp(since.timestamp(), 0).unwrap_or(since);
+    let since_floor = Timestamp::from_second(since.as_second()).unwrap_or(since);
     for entry in entries {
         let Ok(entry) = entry else { return true };
         let path = entry.path();
@@ -225,7 +273,7 @@ pub fn marked_since_in_logs(root: &Path, step: &str, since: DateTime<Utc>) -> bo
         let touched = std::fs::metadata(&path)
             .and_then(|m| m.modified())
             .ok()
-            .map(DateTime::<Utc>::from);
+            .and_then(|t| Timestamp::try_from(t).ok());
         if touched.is_some_and(|t| t < since_floor) {
             continue;
         }
@@ -299,14 +347,14 @@ pub fn grant_from_stdin(level: &str) -> anyhow::Result<()> {
         return Ok(());
     };
     let state = read_state(&path);
-    let marked = |step: &str, since: DateTime<Utc>| marked_since_in_logs(&root, step, since);
+    let marked = |step: &str, since: Timestamp| marked_since_in_logs(&root, step, since);
     if let Some(json) = decide(
         &raw,
         &root,
         level,
         &rules,
         state.as_ref(),
-        Utc::now(),
+        Timestamp::now(),
         &marked,
     ) {
         println!("{json}");
@@ -329,7 +377,7 @@ mod tests {
         ROOT.path()
     }
 
-    fn at(s: &str) -> DateTime<Utc> {
+    fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
     }
 
@@ -371,7 +419,7 @@ mod tests {
         r.iter().map(|s| s.to_string()).collect()
     }
 
-    const NEVER: &dyn Fn(&str, DateTime<Utc>) -> bool = &|_, _| false;
+    const NEVER: &dyn Fn(&str, Timestamp) -> bool = &|_, _| false;
     const ALLOW: &str = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
 
     fn run(raw: &str, st: Option<&GrantState>, rs: &[&str]) -> Option<String> {
@@ -440,7 +488,7 @@ mod tests {
         let r = ["Bash(echo *)"];
         let call = bash("echo hi");
         let seen = std::cell::RefCell::new(Vec::new());
-        let marked = |step: &str, since: DateTime<Utc>| {
+        let marked = |step: &str, since: Timestamp| {
             seen.borrow_mut().push((step.to_string(), since));
             false
         };
@@ -462,7 +510,7 @@ mod tests {
             *seen.borrow(),
             [("evolution/publish".to_string(), at(SINCE))]
         );
-        let marked = |_: &str, _: DateTime<Utc>| true;
+        let marked = |_: &str, _: Timestamp| true;
         assert_eq!(
             decide(
                 &call,
@@ -714,6 +762,54 @@ mod tests {
         }
     }
 
+    /// A state as `armadai grant` of 1.0.0-rc.15 wrote it (`chrono`; the shape is a real
+    /// file of that binary): read back, and rewritten byte for byte, whatever the number of
+    /// fraction digits (0, 3, 6 or 9).
+    #[test]
+    fn a_state_written_by_rc15_reads_back() {
+        const RC15: &str = "version: 1\nactive:\n  a:\n    since: \"2026-11-20T09:12:34.123400Z\"\n    expires_at: \"2026-11-20T18:00:00Z\"\n  b:\n    since: \"2026-11-19T07:05:06.123456789Z\"\n    expires_at: \"2026-11-19T09:00:00.500Z\"\n    until_step: evolution/publish\n  c:\n    since: \"2026-11-18T06:01:02.123456780Z\"\n    until_step: evolution/publish\n";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("grants.yaml");
+        std::fs::write(&path, RC15).unwrap();
+        let state = read_state(&path).unwrap();
+        assert_eq!(state.active["a"].since, at("2026-11-20T09:12:34.1234Z"));
+        assert_eq!(
+            state.active["b"].since,
+            at("2026-11-19T07:05:06.123456789Z")
+        );
+        assert_eq!(
+            state.active["b"].expires_at,
+            Some(at("2026-11-19T09:00:00.5Z"))
+        );
+        assert_eq!(state.active["c"].since, at("2026-11-18T06:01:02.12345678Z"));
+        std::fs::write(&path, armadai_model::yaml::to_string(&state).unwrap()).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), RC15);
+    }
+
+    /// An offset form (`+00:00`, what `chrono` wrote for a `Utc` instant in some versions
+    /// and what hand edits give) reads as the same instant, and is rewritten with a `Z`.
+    #[test]
+    fn a_state_with_an_offset_reads_as_the_same_instant() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("grants.yaml");
+        std::fs::write(
+            &path,
+            "version: 1\nactive:\n  a:\n    since: \"2026-11-20T10:12:34.123456+00:00\"\n    expires_at: \"2026-11-20T12:00:00+01:00\"\n",
+        )
+        .unwrap();
+        let state = read_state(&path).unwrap();
+        assert_eq!(state.active["a"].since, at("2026-11-20T10:12:34.123456Z"));
+        assert_eq!(
+            state.active["a"].expires_at,
+            Some(at("2026-11-20T11:00:00Z"))
+        );
+        std::fs::write(&path, armadai_model::yaml::to_string(&state).unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "version: 1\nactive:\n  a:\n    since: \"2026-11-20T10:12:34.123456Z\"\n    expires_at: \"2026-11-20T11:00:00Z\"\n"
+        );
+    }
+
     /// Two linked worktrees whose `.armadai` is a link to one folder: the same project
     /// root, two checkouts. Returns (`a`, `b`, shared root, main git dir).
     #[cfg(unix)]
@@ -794,8 +890,8 @@ mod tests {
         let root = dir.path();
         // well before the files below are written, whatever the clock says
         let since = at("2026-01-01T00:00:00Z");
-        let after = since.timestamp() + 60;
-        let before = since.timestamp() - 60;
+        let after = since.as_second() + 60;
+        let before = since.as_second() - 60;
         let mark = |ts: i64, flow: &str, step: &str| {
             format!(
                 r#"{{"ts":{ts},"event":"mark","agent_type":"a","flow":"{flow}","step":"{step}"}}"#
@@ -824,7 +920,7 @@ mod tests {
         log(
             root,
             "b.jsonl",
-            &[&mark(since.timestamp(), "evolution", "publish")],
+            &[&mark(since.as_second(), "evolution", "publish")],
         );
         assert!(marked_since_in_logs(root, "evolution/publish", since));
         // a log last written before `since` is not read
@@ -888,7 +984,7 @@ mod tests {
             .unwrap()
             .set_modified(mtime)
             .unwrap();
-        let since = DateTime::<Utc>::from_timestamp(t0, 600_000_000).unwrap();
+        let since = Timestamp::new(t0, 600_000_000).unwrap();
         assert!(marked_since_in_logs(dir.path(), "f/s", since));
     }
 
