@@ -512,10 +512,26 @@ find the real entry again in your `registries.yaml` (`the source <masked> matche
 sources (registries.yaml): add it there, with its credentials` otherwise). An SSH URL
 (`git@host:org/repo.git`) carries no secret and is written as it is.
 
-A lock written before the fragment was masked may still hold a token in clear. No reader
-rewrites it (`link`, the gate and the `grant` hook only mask what they show): `pack sync`
-does, and says so. Under a pin of this checkout it refuses, with the commands to run:
-`armadai pack unpin`, `armadai pack sync`, then `armadai pack pin`.
+A project added before the fragment was masked may still hold a token in clear, in
+`.armadai/pack.lock` and in the `source:` of `.armadai/project.yaml` (`pack:` or `standards:`).
+No reader rewrites them (`link`, the gate and the `grant` hook only mask what they show, and
+`link` compares the two sources in their masked form): `pack sync` does. In `project.yaml` it
+rewrites only the whole value of a `source:` key, keeping its quotes, and leaves the rest of
+the file as it is; a comment that holds the token is not rewritten. It says what it did, one
+line per file and source:
+
+```
+  .armadai/pack.lock: the secret in the source <masked source> is now masked
+  .armadai/project.yaml: the secret in the source <masked source> is now masked
+```
+
+Under a pin of this checkout it writes neither file and refuses, once per file and source
+(a failure of `pack sync`), with the commands to run: `armadai pack unpin`,
+`armadai pack sync`, then `armadai pack pin`:
+
+```
+  warn: <file> shows a secret of <masked source> in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin
+```
 
 ## Limits of pack management
 

@@ -434,24 +434,74 @@ fn mask_project_secrets(root: &Path) -> anyhow::Result<MaskOutcome> {
     if sources.is_empty() {
         return Ok(MaskOutcome::Nothing);
     }
-    let shown: Vec<String> = sources.iter().map(|s| source::recorded(s)).collect();
     if lock::read_pin(root)?.is_some() {
-        return Ok(MaskOutcome::Pinned(shown));
+        return Ok(MaskOutcome::Pinned(
+            sources.iter().map(|s| source::recorded(s)).collect(),
+        ));
     }
     let path = root.join(".armadai/project.yaml");
-    let mut text = std::fs::read_to_string(&path)?;
-    for s in &sources {
-        let masked = source::recorded(s);
-        // quoted as `pack add` writes it: a masked `***@host` is not a bare YAML scalar
-        let quoted = text.contains(&format!("'{s}'")) || text.contains(&format!("\"{s}\""));
-        text = if quoted {
-            text.replace(s.as_str(), &masked)
-        } else {
-            text.replace(s.as_str(), &format!("'{}'", masked.replace('\'', "''")))
-        };
+    let (text, done) = mask_source_values(&std::fs::read_to_string(&path)?, &sources);
+    if done.is_empty() {
+        return Ok(MaskOutcome::Nothing);
     }
     std::fs::write(&path, text)?;
-    Ok(MaskOutcome::Masked(shown))
+    Ok(MaskOutcome::Masked(done))
+}
+
+/// Rewrites, in the text of `project.yaml`, each `source:` value that is exactly one of
+/// `sources` into its masked form, keeping its quotes (a bare value becomes single-quoted: a
+/// masked `***@host` is not a bare YAML scalar). Nothing else is touched, a comment holding
+/// the token included. Returns the text and the masked sources it rewrote.
+fn mask_source_values(text: &str, sources: &[String]) -> (String, Vec<String>) {
+    let mut done = Vec::new();
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let flow = line.contains('{');
+        let mut rest = line;
+        while let Some(at) = rest.find("source:") {
+            let (head, tail) = rest.split_at(at + "source:".len());
+            out.push_str(head);
+            let key_ok = head[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| " \t-{,".contains(c));
+            let value = tail.trim_start_matches([' ', '\t']);
+            out.push_str(&tail[..tail.len() - value.len()]);
+            rest = value;
+            if !key_ok {
+                continue;
+            }
+            let (quote, body) = match value.chars().next() {
+                Some(q @ ('\'' | '"')) => match value[1..].find(q) {
+                    Some(end) => (Some(q), &value[1..1 + end]),
+                    None => continue,
+                },
+                _ => {
+                    let stop = value
+                        .find(" #")
+                        .or_else(|| flow.then(|| value.find([',', '}'])).flatten())
+                        .unwrap_or(value.trim_end().len());
+                    (None, value[..stop].trim_end())
+                }
+            };
+            if !sources.iter().any(|s| s == body) {
+                continue;
+            }
+            let masked = source::recorded(body);
+            let (new, len) = match quote {
+                Some('"') => (format!("\"{masked}\""), body.len() + 2),
+                Some(_) => (format!("'{}'", masked.replace('\'', "''")), body.len() + 2),
+                None => (format!("'{}'", masked.replace('\'', "''")), body.len()),
+            };
+            out.push_str(&new);
+            rest = &value[len..];
+            if !done.contains(&masked) {
+                done.push(masked);
+            }
+        }
+        out.push_str(rest);
+    }
+    (out, done)
 }
 
 /// A lock written before the fragment was masked may hold a secret in clear: `pack sync`, an
@@ -724,6 +774,26 @@ fn write_all(dir: &Path, files: &[(PathBuf, Vec<u8>, bool)]) -> anyhow::Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SHORT: &str = "https://example.com/packs.tar.gz#TOKENFRAG";
+    const LONG: &str = "https://example.com/packs.tar.gz#TOKENFRAGXX";
+
+    #[test]
+    fn mask_source_values_rewrites_whole_values_only() {
+        let text = format!(
+            "# was {LONG} before\npack: {{ name: demo, source: '{SHORT}', version: '^1' }}\nstandards:\n  - name: other\n    source: \"{LONG}\"\n    version: '^1'\n  - name: bare\n    source: {SHORT} # note\n  - name: kept\n    source: git@example.com:org/p.git\n"
+        );
+        let sources = vec![SHORT.to_string(), LONG.to_string()];
+        let (out, done) = mask_source_values(&text, &sources);
+        assert_eq!(
+            out,
+            "# was https://example.com/packs.tar.gz#TOKENFRAGXX before\npack: { name: demo, source: 'https://example.com/packs.tar.gz#***', version: '^1' }\nstandards:\n  - name: other\n    source: \"https://example.com/packs.tar.gz#***\"\n    version: '^1'\n  - name: bare\n    source: 'https://example.com/packs.tar.gz#***' # note\n  - name: kept\n    source: git@example.com:org/p.git\n"
+        );
+        assert_eq!(
+            done,
+            vec!["https://example.com/packs.tar.gz#***".to_string()]
+        );
+    }
 
     #[test]
     fn a_failed_write_removes_the_folders_it_created_and_only_those() {
