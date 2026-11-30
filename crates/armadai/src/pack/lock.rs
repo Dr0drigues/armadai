@@ -547,7 +547,12 @@ mod tests {
             ],
             &String::from_utf8_lossy(&out.stderr),
         );
-        assert!(want.contains("not a git repository"), "{want}");
+        // git answers in the language of the environment: compare with its own words
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && !said.trim().is_empty() && want.contains(said.trim()),
+            "{want}"
+        );
         let got = tag_moved(tmp.path(), "demo", &resolved).unwrap_err();
         assert_eq!(got.to_string(), want);
     }
