@@ -1,5 +1,16 @@
 ## Unreleased
 
+### Security
+
+- `rustix` 1.1.6 (RUSTSEC-2026-0486) (#561).
+- `chrono` is replaced by `jiff`, which settles RUSTSEC-2026-0543. Nothing changes for you: dates keep the same forms, and a `grant` state written by rc.15 is read back. On Windows, the local time zone is now read from an embedded time zone database. Limit: a state whose end is absurd (year `+13434`) is no longer read; delete the file, as the message says (#576).
+- The token in the fragment of a source URL (`#…`) is masked as `#***`, like a query, in the lock, in messages and in the name of the cache folder. For a source with a fragment, the cache folder therefore changes name (same hash, no token in the readable part), so the first `pack sync` or `pack update` fetches the source again. The old folder, whose name holds the token, is neither deleted nor reused: it stays in the `packs/` (or `starters/`) folder of the registry cache under your ArmadAI config folder, so delete it by hand (#544).
+- `pack sync` masks the secret that an earlier version left in clear in `.armadai/pack.lock` and in a `source:` of `.armadai/project.yaml` only when your `registries.yaml` gives the real URL back. Otherwise it changes nothing and prints a warning (`… shows a secret of <source> in clear that your registries.yaml does not give back …`: add the source with its credentials to your `registries.yaml`, then run `pack sync` again), without failing. For a form it does not rewrite in `project.yaml` (an anchor, an alias or a value on another line than its key), it prints `… in a form pack sync does not rewrite …`: replace that value yourself. Under a pin, it refuses and says to run `armadai pack unpin`, `armadai pack sync`, then `armadai pack pin` (#544).
+- `link` refuses a source file linked outside the resolved `.armadai` (`<link> points outside <.armadai>; link copies no file from outside .armadai: replace the link by the file, or point it inside .armadai`), and writes nothing. Links that stay inside `.armadai`, and a `.armadai` that is itself a link to a shared folder, keep working (#541).
+- `link` reports a pack variable left as is outside the files that are rendered (`<target>: file <path>: approximated ({{var.x}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`), only in a project that uses variables. Frontmatter is not covered yet (#583) (#547).
+- `skills sync` and `skills add` put `--` before the URL given to `git`, and refuse an invalid source before any `git` call (`Invalid source '<source>'. A source cannot start with '-'.`, or owner and repo outside letters, digits, `.`, `_` and `-`), with the source masked. `skills add` also names the three accepted forms (`owner/repo`, `owner/repo/skill-name` or a GitHub URL) (#543).
+- `grant`: a duration whose end is out of range now stops with `the end of grant <level> is out of range`.
+
 ### Changed
 
 - `armadai herdr watch` opens its pane to the right of the active pane (was below).
