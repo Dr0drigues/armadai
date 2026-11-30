@@ -132,12 +132,17 @@ fn sync(curl: &str, source: &str, dest: &Path) -> anyhow::Result<Synced> {
     })
 }
 
+/// The minute a catalog was fetched, in UTC whatever the system time zone.
+fn fetched_label(fetched_at: u64) -> String {
+    jiff::Timestamp::from_second(fetched_at as i64)
+        .map(|d| d.strftime("%Y-%m-%d %H:%M UTC").to_string())
+        .unwrap_or_default()
+}
+
 fn sync_command(source: &str) -> anyhow::Result<()> {
     let dest = armadai_core::config::config_dir().join(armadai_core::config::MODELS_CACHE_FILE);
     let s = sync("curl", source, &dest)?;
-    let when = jiff::Timestamp::from_second(s.fetched_at as i64)
-        .map(|d| d.strftime("%Y-%m-%d %H:%M UTC").to_string())
-        .unwrap_or_default();
+    let when = fetched_label(s.fetched_at);
     anstream::println!(
         "Synced {} providers, {} models from {} into {} (fetched {when}).",
         s.providers,
@@ -545,7 +550,13 @@ fn list() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{replace_model_values, rewrite_front, tiers_lines};
+    use super::{fetched_label, replace_model_values, rewrite_front, tiers_lines};
+
+    #[test]
+    fn fetched_label_is_the_utc_minute() {
+        // 2026-11-30 21:20:00 UTC, in the afternoon so that %I and %H differ
+        assert_eq!(fetched_label(1_796_073_600), "2026-11-30 21:20 UTC");
+    }
 
     #[cfg(unix)]
     const CATALOG: &str = r#"{"openai":{"id":"openai","models":{"a":{"id":"gpt-77-witness","name":"W","cost":{"input":1,"output":5},"limit":{"context":9}},"b":{"id":"gpt-77-witness-mini","cost":{"input":0.1,"output":0.5}},"d":{"id":"gpt-77-zitness","cost":{"input":2,"output":10}}}},"anthropic":{"id":"anthropic","models":{"c":{"id":"claude-witness-sonnet-9","cost":{"input":3,"output":15}}}},"empty":{"models":{}}}"#;

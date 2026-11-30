@@ -33,6 +33,9 @@ fn link(root: &Path, home: &Path, who: Option<&str>) -> std::process::Output {
     if let Some(w) = who {
         c.env("who", w);
     }
+    // 60 s: a normal link ends in about a second, a walk without a guard never ends;
+    // assert_cmd kills the child when it is exceeded (the output then has no exit code)
+    c.timeout(std::time::Duration::from_secs(60));
     c.output().unwrap()
 }
 
@@ -228,6 +231,10 @@ fn a_folder_link_cycle_inside_armadai_ends() {
     // two cycles: without a guard the walk fans out 2^40 times before the OS stops it
     symlink(".", root.join(".armadai/agents/loop2")).unwrap();
     let out = link(&root, &root.join("home"), None);
+    assert!(
+        out.status.code().is_some(),
+        "link was still walking the folder link cycle after 60 s and was killed"
+    );
     // the cycle is not a link out: whatever the loader says, the walk returned
     assert!(!String::from_utf8_lossy(&out.stderr).contains("points outside"));
 }
