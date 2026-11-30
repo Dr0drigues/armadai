@@ -540,6 +540,17 @@ starters:
     }
 
     #[test]
+    fn mask_url_secrets_masks_a_short_fragment() {
+        // git cites the URL without its credentials, so only the `#fragment` rewrite finds it.
+        let url = "https://u:p@example.com/p.git#SHORT";
+        let text = "fatal: unable to access 'https://example.com/p.git#SHORT/'";
+        assert_eq!(
+            mask_url_secrets(text, url),
+            "fatal: unable to access 'https://example.com/p.git#***/'"
+        );
+    }
+
+    #[test]
     fn cache_key_never_carries_the_fragment() {
         let key = cache_key("https://example.com/p.tar.gz#TOKEN");
         assert!(!key.contains("TOKEN"), "{key}");
