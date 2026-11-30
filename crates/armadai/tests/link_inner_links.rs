@@ -71,6 +71,16 @@ fn a_link_out_of_armadai_is_refused_by_link_for_each_kind() {
             "skills",
             "---\nname: s\ndescription: MARQUEUR-skills\n---\nBody\n".to_string(),
         ),
+        (
+            "automations/a.yaml",
+            "automations",
+            "event: after-tool\nrun: echo MARQUEUR-automations\n".to_string(),
+        ),
+        (
+            "project.yaml",
+            "project",
+            "schema_version: 1\nname: MARQUEUR-project\n".to_string(),
+        ),
     ];
     let mut rounds = 0;
     for (rel, kind, content) in cases {
@@ -80,6 +90,9 @@ fn a_link_out_of_armadai_is_refused_by_link_for_each_kind() {
         put(&outside, &content);
         let l = root.join(".armadai").join(rel);
         std::fs::create_dir_all(l.parent().unwrap()).unwrap();
+        if l.exists() {
+            std::fs::remove_file(&l).unwrap();
+        }
         symlink(&outside, &l).unwrap();
         let out = link(&root, &root.join("home"), None);
         let err = String::from_utf8_lossy(&out.stderr).to_string();
@@ -104,7 +117,7 @@ fn a_link_out_of_armadai_is_refused_by_link_for_each_kind() {
         }
         rounds += 1;
     }
-    assert_eq!(rounds, 5);
+    assert_eq!(rounds, 7);
 }
 
 #[test]
@@ -158,6 +171,83 @@ fn a_variable_project_still_refuses_any_link_with_the_old_message() {
     symlink(&outside, root.join(".armadai/agents/o.md")).unwrap();
     let out = link(&root, &root.join("home"), Some("x"));
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("is a symbolic link, refused"), "{err}");
+    let want = format!(
+        "Error: {}/.armadai/agents/o.md is a symbolic link, refused\n",
+        root.display()
+    );
+    assert_eq!(err, want);
     assert!(!err.contains("points outside"), "{err}");
+}
+
+/// `kind` is a linked folder inside `.armadai` whose file links out: the loader follows the
+/// folder link, so `link` must walk it too.
+fn linked_folder_case(kind: &str, file: &str, content: &str) {
+    let (_guard, root) = tmp();
+    project(&root);
+    let a = root.join(".armadai");
+    let outside = root.join("outside.md");
+    put(&outside, content);
+    let pool = a.join(format!("{kind}-pool"));
+    std::fs::create_dir_all(&pool).unwrap();
+    symlink(&outside, pool.join(file)).unwrap();
+    if kind == "agents" {
+        std::fs::remove_dir_all(a.join("agents")).unwrap();
+    }
+    symlink(format!("{kind}-pool"), a.join(kind)).unwrap();
+    if kind == "agents" {
+        // a lead agent is still needed by the project
+        put(&pool.join("lead.md"), AGENT);
+    }
+    let out = link(&root, &root.join("home"), None);
+    let err = String::from_utf8_lossy(&out.stderr).to_string();
+    assert_eq!(out.status.code(), Some(1), "{kind}: {err}");
+    let want = format!(
+        "Error: {} points outside {}; link copies no file from outside .armadai: replace the link by the file, or point it inside .armadai\n",
+        a.join(kind).join(file).display(),
+        a.display()
+    );
+    assert_eq!(err, want, "{kind}");
+    assert!(!root.join(".claude").exists(), "{kind}");
+}
+
+#[test]
+fn a_file_link_out_behind_a_linked_agents_folder_is_refused() {
+    linked_folder_case("agents", "x.md", "---\ndescription: D\n---\nMARQUEUR\n");
+}
+
+#[test]
+fn a_file_link_out_behind_a_linked_templates_folder_is_refused() {
+    linked_folder_case("templates", "t.md", "---\ndescription: D\n---\nMARQUEUR\n");
+}
+
+#[test]
+fn a_folder_link_cycle_inside_armadai_ends() {
+    let (_guard, root) = tmp();
+    project(&root);
+    symlink(".", root.join(".armadai/agents/loop")).unwrap();
+    // two cycles: without a guard the walk fans out 2^40 times before the OS stops it
+    symlink(".", root.join(".armadai/agents/loop2")).unwrap();
+    let out = link(&root, &root.join("home"), None);
+    // the cycle is not a link out: whatever the loader says, the walk returned
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("points outside"));
+}
+
+#[test]
+fn a_broken_link_among_the_files_the_loader_does_not_read_is_refused() {
+    let (_guard, root) = tmp();
+    project(&root);
+    put(
+        &root.join(".armadai/skills/s/SKILL.md"),
+        "---\nname: s\ndescription: D\n---\nBody\n",
+    );
+    let l = root.join(".armadai/skills/s/scripts/r.sh");
+    std::fs::create_dir_all(l.parent().unwrap()).unwrap();
+    symlink(root.join("missing.sh"), &l).unwrap();
+    let out = link(&root, &root.join("home"), None);
+    let err = String::from_utf8_lossy(&out.stderr).to_string();
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.starts_with(&format!("Error: {} points outside ", l.display())),
+        "{err}"
+    );
 }
