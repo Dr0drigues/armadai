@@ -44,11 +44,13 @@ warning: not updating lockfile due to dry run
 ```
 Seul `rustix` bouge (`linux-raw-sys 0.12.1` reste). Même résultat dans `frozen/armadai-audit` ; on n'y touche pas (brief : pas nécessaire, l'audit CI ne lit pas ce lock).
 
-**A2, `jiff`.** **Lu** (crates.io, 2026-11-20) : dernières versions `0.2.46` (2026-11-15), `1.0.0` (2026-11-15), `1.0.1` (2026-11-18). Décidé (Dimitri, 2026-11-20 : « 1.0.1 (Recommandé) ») : `jiff` 1.0.1, fonctionnalités `std`, `tz-system`, `tzdb-zoneinfo`, sans `serde`. Contrainte écrite `version = "1.0.1"` (caret, `^1.0.1`), comme les autres dépendances du dépôt : le lock fige 1.0.1, et une montée en 1.x passe par une PR (Dependabot) qui montre le diff du lock. Une contrainte `=1.0.1` bloquerait les correctifs de sécurité de la ligne 1.x. **Lu** (manifeste de 0.2.46) : `std = ["alloc", "jcore/std", …]`, `tz-system = ["std", "dep:windows-link"]` (`windows-link` sous `cfg(windows)`, déjà au lock), `tzdb-zoneinfo = ["std"]` (aucune dépendance), `serde = ["dep:serde_core"]`. Dépendances non optionnelles : `jiff-core` (`jcore`), `jiff-static` (sous `cfg(any())`, présent au lock quand même), `portable-atomic` et `portable-atomic-util` (sous `cfg(not(target_has_atomic = "ptr"))`).
+**A2, `jiff`.** **Lu** (crates.io, 2026-11-20) : dernières versions `0.2.46` (2026-11-15), `1.0.0` (2026-11-15), `1.0.1` (2026-11-18). Décidé (Dimitri, 2026-11-20 : « 1.0.1 (Recommandé) ») : `jiff` 1.0.1, fonctionnalités `std`, `tz-system`, `tzdb-zoneinfo`, sans `serde`. Contrainte écrite `version = "1.0.1"` (caret, `^1.0.1`), comme les autres dépendances du dépôt ; une montée en 1.x passe par une PR (Dependabot) qui montre le diff du lock. Une contrainte `=1.0.1` bloquerait les correctifs de sécurité de la ligne 1.x. **Lu** (manifeste de 0.2.46) : `std = ["alloc", "jcore/std", …]`, `tz-system = ["std", "dep:windows-link"]` (`windows-link` sous `cfg(windows)`, déjà au lock), `tzdb-zoneinfo = ["std"]` (aucune dépendance), `serde = ["dep:serde_core"]`. Dépendances non optionnelles : `jiff-core` (`jcore`), `jiff-static` (sous `cfg(any())`, présent au lock quand même), `portable-atomic` et `portable-atomic-util` (sous `cfg(not(target_has_atomic = "ptr"))`).
 
 **Mesuré** par `lead` (2026-11-20, `cargo metadata` sur une copie jetable, commande ci-dessous ; même résultat pour `=0.2.46` et `=1.0.1`, aux versions près), **validé par Dimitri le 2026-11-20** :
 - **Ajoutés (5)** : `jiff` 1.0.1, `jiff-core` 1.0.1, `jiff-static` 1.0.1, `portable-atomic` 1.15.0, `portable-atomic-util` 0.2.8.
 - **Retirés** (rapport de `lead` : « 24 » ; 23 noms listés) : `android_system_properties`, `bumpalo`, `cc`, `chrono`, `core-foundation-sys`, `find-msvc-tools`, `futures-core`, `futures-task`, `futures-util`, `iana-time-zone`, `iana-time-zone-haiku`, `js-sys`, `shlex`, `slab`, `wasm-bindgen`, `wasm-bindgen-macro`, `wasm-bindgen-macro-support`, `wasm-bindgen-shared`, `windows-core`, `windows-implement`, `windows-interface`, `windows-result`, `windows-strings`. T8 et T9 rapportent le diff réel et le comparent à ces listes ; l'écart entre 23 et 24 se lève à ce moment.
+
+**Versions verrouillées par T8** (diff du lock de T8) : `jiff` 1.0.3, `jiff-core` 1.0.2, `jiff-static` 1.0.3, `portable-atomic` 1.15.0, `portable-atomic-util` 0.2.8 : les mêmes cinq paquets, `jiff`, `jiff-core` et `jiff-static` à une version de correctif plus récente que celle mesurée le 2026-11-20. La contrainte reste le caret `version = "1.0.1"`, que 1.0.3 satisfait. Décidé (Dimitri, 2026-11-30 : « Garder 1.0.3 (Recommandé) »).
 
 Commande employée :
 ```bash
@@ -96,7 +98,7 @@ La doc ne donne aucun exemple d'un motif à plusieurs segments sous `//**/` ni d
 flowchart LR
   subgraph PR1["PR 1 : fix/v1a-security-defects"]
     T1["T1 cli : A1 rustix"]
-    T2["T2 schema : A8 redact_url #***"] --> T3["T3 cli : A8 carries_secret + pack sync réécrit le lock"]
+    T2["T2 schema : A8 redact_url #***"] --> T3["T3 cli : A8 carries_secret + pack sync réécrit le lock et project.yaml"]
     T4["T4 schema : A9 pack_vars::unrendered"] --> T5["T5 adapter : A9 lignes approximated"]
     T6["T6 cli : A5 liens hors .armadai"]
     T2 --> T7["T7 cli : A7 skills_registry"]
@@ -200,14 +202,20 @@ Dépend de T4. Fichiers : `crates/armadai/src/pack/effective.rs`, `crates/armada
 ### T6 (cli-specialist) — A5 : un lien qui sort de `.armadai` refusé par `link`
 
 Fichiers : `crates/armadai/src/cli/native_pack.rs`, `crates/armadai/src/cli/link.rs`, `crates/armadai/tests/link_outgoing_links.rs` (ou un fichier nouveau `tests/link_inner_links.rs`), `crates/armadai/src/pack/effective.rs` (le commentaire l.368-369 seulement), `docs/wiki/link.md`, `docs/wiki/project-format.md`.
-- [ ] `pub(crate) fn links_leaving(root: &Path) -> anyhow::Result<()>` dans `native_pack.rs` : base = `canonicalize(root/.armadai)` (le lien `.armadai` suivi est la base) ; parcourt la même liste que `read_listed` (`project.yaml`, `agents`, `templates`, `commands`, `skills` récursif, `flows`, `automations`) ; pour chaque entrée lien (`symlink_metadata`), `canonicalize` ; cible hors de la base, ou lien cassé : erreur S5 qui nomme le fichier (lien cassé : erreur S5 aussi, la cible n'est pas sous la base). Les liens qui restent sous la base passent.
+- [ ] `pub(crate) fn links_leaving(root: &Path) -> anyhow::Result<()>` dans `native_pack.rs` : base = `canonicalize(root/.armadai)` (le lien `.armadai` suivi est la base) ; parcourt la même liste que `read_listed` (`project.yaml`, `agents`, `templates`, `commands`, `skills` récursif, `flows`, `automations`) ; pour chaque entrée lien (`symlink_metadata`), `canonicalize` ; cible hors de la base, ou lien qui ne se résout pas : erreur S5 qui nomme le fichier. Les liens qui restent sous la base passent.
+- [ ] Un lien vers un **dossier** qui reste sous `.armadai` est parcouru lui aussi (le chargeur le suit) : `metadata` (qui suit le lien) dit si c'est un dossier, et un ensemble `seen` de chemins canoniques arrête un cycle (un dossier déjà vu n'est pas relu). Le chemin rapporté par S5 est celui que voit le chargeur, sous le lien de dossier (`.armadai/agents/x.md`, pas `.armadai/pool/x.md`). Ajouté en `b04966e` après le rejet de `guardian` sur `4ea0007` : `agents` lié vers `pool`, dont un fichier sort de `.armadai`, était copié.
+- Lien cassé : pour un fichier que lit le chargeur (un agent, par exemple), `load_project()` échoue d'abord ; `link` sort sur `error[invalid-yaml]: cannot read file…` puis `the project is invalid; nothing was written`, et rien n'est écrit. S5 ne sort que pour un fichier que le chargeur ne lit pas (`skills/s/scripts/r.sh` cassé, par exemple).
 - [ ] `link::execute` : appeler `links_leaving(&root)` **après** `load_project()` (un projet à pack ou variables a déjà refusé tout lien avec « is a symbolic link, refused », message inchangé) et **avant** `prepare` (rien n'est écrit). `validate`, `list`, `inspect`, `unlink` n'appellent pas la fonction.
 - [ ] Mettre à jour le commentaire d'`effective.rs:368-369` (un lien n'est plus « no reason to refuse it » pour `link`).
-- Tests (intégration, binaire) :
-  - `a_link_out_of_armadai_is_refused_by_link_for_each_kind` : boucle sur `agents/x.md`, `templates/t.md`, `commands/c.md`, `flows/f.yaml`, `skills/s/SKILL.md`, chacun dans un projet neuf, lié vers un fichier hors de `.armadai` contenant `MARQUEUR-<kind>` : `link --target claude` sort 1, stderr égale `Error: ` + S5 (chemin du lien), aucun fichier sous `.claude/` ni `link-manifest.yaml` n'est créé, aucun fichier écrit ne contient le marqueur. Le test vérifie qu'il a fait 5 tours (compteur). Mutation : `links_leaving` rend `Ok(())` → rouge ; mutation : ne parcourir que `agents` → rouge sur `templates` (la boucle nomme le cas en échec).
+- Tests (intégration, binaire, `tests/link_inner_links.rs`) :
+  - `a_link_out_of_armadai_is_refused_by_link_for_each_kind` : boucle sur `agents/x.md`, `templates/t.md`, `commands/c.md`, `flows/f.yaml`, `skills/s/SKILL.md`, `automations/a.yaml`, `project.yaml` (les deux derniers ajoutés en `b04966e` : sans eux, les mutations qui oubliaient ces sites restaient vertes), chacun dans un projet neuf, lié vers un fichier hors de `.armadai` contenant `MARQUEUR-<kind>` : `link --target claude` sort 1, stderr égale `Error: ` + S5 (chemin du lien), aucun fichier sous `.claude/` ni `link-manifest.yaml` n'est créé, aucun fichier écrit ne contient le marqueur. Le test vérifie qu'il a fait 7 tours (compteur). Mutation : `links_leaving` rend `Ok(())` → rouge ; mutation : ne parcourir que `agents` → rouge sur `templates` (la boucle nomme le cas en échec).
   - `a_link_inside_armadai_is_read` : `agents/x.md` → `../shared/x.md` sous `.armadai` : code 0, contenu compilé. Mutation : refuser tout lien → rouge.
   - `a_linked_armadai_folder_is_the_base` : `.armadai` lui-même lien vers un dossier partagé hors du checkout, `agents/x.md` lien vers un fichier de ce dossier partagé : code 0 (la note T10 existante reste). Mutation : base = `root/.armadai` non canonisé → rouge.
-  - `a_pack_project_still_refuses_any_link_with_the_old_message` : le test existant `a_plain_project_with_a_link_and_no_variable_is_read_in_place` (`effective.rs:1141`) et `the_executable_bit_is_kept_and_links_are_refused` restent verts sans changement ; ajouter, en intégration, un projet à variable avec un lien sortant : stderr contient `is a symbolic link, refused` et pas `points outside`. Mutation : appeler `links_leaving` avant `load_project` → rouge.
+  - `a_variable_project_still_refuses_any_link_with_the_old_message` : le test existant `a_plain_project_with_a_link_and_no_variable_is_read_in_place` (`effective.rs:1141`) et `the_executable_bit_is_kept_and_links_are_refused` restent verts sans changement ; en intégration, un projet à variable avec un lien sortant : stderr égale `Error: {root}/.armadai/agents/o.md is a symbolic link, refused` (égalité exacte depuis `b04966e`). Mutation : appeler `links_leaving` avant `load_project` → rouge.
+  - Ajoutés en `b04966e` (rejet de `guardian` sur `4ea0007`) :
+    - `a_file_link_out_behind_a_linked_agents_folder_is_refused` et `a_file_link_out_behind_a_linked_templates_folder_is_refused` : le dossier (`agents`, `templates`) est un lien vers un dossier sous `.armadai`, dont un fichier sort ; stderr égale `Error: ` + S5 avec le chemin sous le lien de dossier. Mutation : ne pas descendre dans un lien de dossier → rouge.
+    - `a_folder_link_cycle_inside_armadai_ends` : un lien de dossier qui pointe vers un ancêtre sous `.armadai` ; `link` se termine. Mutation : sans `seen` → le parcours ne finit pas.
+    - `a_broken_link_among_the_files_the_loader_does_not_read_is_refused` : `skills/s/scripts/r.sh` lien cassé → S5, rien d'écrit. Mutation : sauter un lien qui ne se résout pas → rouge.
 - Doc : `link.md` (refus, base résolue), `project-format.md` (fichiers liés).
 - Commit : `fix(link): refuse a source file linked outside .armadai (#541)`.
 
@@ -218,19 +226,24 @@ Dépend de T2 (masque du fragment). Fichiers : `crates/armadai/src/skills_regist
 - [ ] `clone` : `git clone --depth 1 -- <url> <dest>` ; `dest` par `path_arg` (pas de `to_str().unwrap_or`).
 - [ ] `sync_all` (l.70), `clone` (l.88, 91), `pull` (l.103) : source et erreur passent par `redact_url` / `mask_url_secrets`.
 - Tests (`tests/skills_sync.rs`, faux `git` sur `PATH` qui ajoute son argv à un journal et sort 1 pour `clone` ; `ARMADAI_CONFIG_DIR`, `HOME` jetables ; sources données par la configuration que lit `skills sync`, à repérer par le constructeur) :
-  - `skills_sync_passes_double_dash_before_the_url` : journal égal à `clone --depth 1 -- https://github.com/acme/tools.git <dest>` (ligne entière). Mutation : retirer `--` → rouge.
+  - `skills_sync_passes_double_dash_before_the_url` : journal égal à `clone --depth 1 -- https://github.com/acme/tools.git {cfg}/skills-registry/repos/acme/tools` (ligne entière comparée depuis `b7b41f3` : un argument ajouté ne passe plus). Mutation : retirer `--` → rouge.
   - `a_source_starting_with_a_dash_is_refused_before_git` : `--upload-pack=x/y` → stderr a la ligne S7a, journal vide. Mutation : supprimer le refus → rouge (journal non vide).
-  - `owner_and_repo_outside_the_alphabet_are_refused_before_git` : `../x`, `a/..`, `o$/r`, `o/-r` → une ligne S7b chacune (égalités), journal vide ; vérifier 4 tours. Mutation : retirer le test de `..` → rouge sur `../x`.
+  - `owner_and_repo_outside_the_alphabet_are_refused_before_git` : `../x`, `a/..`, `./x`, `o/.`, `o$/r`, `o/-r` → une ligne S7b chacune (égalités), journal vide ; vérifier chaque tour. Mutation : retirer le test de `..` → rouge sur `../x` ; retirer celui de `.` → rouge sur `./x` (`./x` et `o/.` ajoutés en `b7b41f3`, rejet de `guardian` sur `db3e1b7`).
+  - `skills_add_masks_a_refused_source` (`b7b41f3`) : `skills add 'a/b?sig=…'` → stderr égale `Error: Invalid source 'a/b?***'. Owner and repo take only letters, digits, '.', '_' and '-', cannot start with '-' and cannot be '.' or '..'.` Mutation : `check_source` affiche la source brute → rouge.
   - `a_failed_sync_masks_the_source` : source `https://github.com/o/r?sig=SECRETSECRET` → stderr ne contient pas `SECRETSECRET` et contient la ligne `  warn: failed to sync https://github.com/o/r?***: …` exacte. Mutation : `eprintln!("{source}")` brut → rouge.
   - Les tests unitaires existants de `parse_source` et `repo_dir` restent verts.
+- Message d'une source à un seul segment : `cmd_add` passe par `check_source`, donc « Invalid source '{source}'. Use owner/repo or a GitHub URL. » (source masquée) remplace l'ancien « Invalid source format. Use owner/repo or owner/repo/skill-name » de `skills add`, qui ne rappelle donc plus la forme `owner/repo/skill-name`. **Point à revoir à la relecture de la branche.**
 - Commit : `fix(skills): pass -- to git and refuse unsafe sources (#543)`.
 
 ### T8 (adapter-specialist) — A2, partie 1 : `jiff` au lock, `linked_at`
 
 Liste des paquets validée par Dimitri le 2026-11-20 (§ 0.3). Fichiers : `crates/armadai/Cargo.toml`, `Cargo.lock`, `crates/armadai/src/linker/manifest.rs`.
-- [ ] Ajouter `jiff = { version = "1.0.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }` à côté de `chrono` (retiré en T9). `git diff Cargo.lock` : les paquets ajoutés égalent exactement les 5 du § 0.3 (`jiff`, `jiff-core`, `jiff-static` 1.0.1, `portable-atomic` 1.15.0, `portable-atomic-util` 0.2.8) ; sinon s'arrêter et rapporter.
+- [ ] Ajouter `jiff = { version = "1.0.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }` à côté de `chrono` (retiré en T9). `git diff Cargo.lock` : les paquets ajoutés égalent exactement les 5 du § 0.3 ; sinon s'arrêter et rapporter. Fait : `jiff` 1.0.3, `jiff-core` 1.0.2, `jiff-static` 1.0.3, `portable-atomic` 1.15.0, `portable-atomic-util` 0.2.8 (§ 0.3 ; Dimitri, 2026-11-30 : « Garder 1.0.3 (Recommandé) »).
 - [ ] `manifest.rs:767` : `format!("{:.0}", jiff::Timestamp::now())`. Vérifier par test que la forme est `AAAA-MM-JJTHH:MM:SSZ` (pas de fraction, `Z`).
-- Test : `linked_at_has_the_seconds_form` (dans `manifest.rs`) : la valeur écrite a 20 caractères, finit par `Z`, se relit par `parse::<jiff::Timestamp>()`, et un manifeste existant (fixture `linked_at: 2026-11-20T08:00:00Z`) se relit à l'identique. Mutation : `{}` sans `.0` (fraction) → rouge.
+- Tests (dans `manifest.rs`) :
+  - `linked_at_has_the_seconds_form` : la valeur écrite a 20 caractères, finit par `Z`, sans fraction, et se relit par `parse::<jiff::Timestamp>()`. Mutation : `{}` sans `.0` (fraction) → rouge.
+  - `a_manifest_written_by_rc15_still_reads` : relit la fixture `crates/armadai/tests/fixtures/link-manifest/written-by-rc15.yaml`, générée par le vrai binaire rc.15 (pas écrite à la main), (`include_str!`) et retrouve son `linked_at`. Mutations : celles du constructeur, rejouées par `guardian` (deux, rouges ; journal du 2026-11-30).
+- Mesure de la revue : la forme écrite par jiff est identique à celle de chrono (`to_rfc3339_opts(Secs, true)`) sur 9 instants limites et sur 100 000 tirages.
 - Commit : `build(deps): add jiff and write linked_at with it (#576)`.
 
 ### T9 (cli-specialist) — A2, partie 2 : `grant`, état de `grant`, `journal`, `flow status`, `models` ; `chrono` retiré
@@ -411,5 +424,6 @@ Dépend de T2 (masque du fragment, déjà sur la branche). Fichiers : `crates/ar
 Décisions prises pendant les tâches :
 - 2026-11-20, variables non rendues d'une frontmatter ou de `project.yaml` : « Issue à part (Recommandé) » (issue #583, T5).
 - 2026-11-27, projet d'avant le correctif (jeton en clair dans `project.yaml` et le lock) : « (c) », `link` compare les formes masquées et `pack sync` masque aussi `project.yaml` (T3) ; textes S8c et S8d : « Validés ».
+- 2026-11-30, `jiff` verrouillé en 1.0.3 (`jiff-core` 1.0.2, `jiff-static` 1.0.3) au lieu de 1.0.1 mesuré au plan : « Garder 1.0.3 (Recommandé) » ; contrainte inchangée, caret `1.0.1` (§ 0.3, T8).
 
 Aucune question n'est ouverte.
