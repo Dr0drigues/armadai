@@ -137,29 +137,40 @@ Fichiers : `Cargo.lock` seulement.
 ### T2 (schema-specialist) — A8 : le fragment masqué dans `armadai-core`
 
 Fichiers : `crates/armadai-core/src/registries.rs`.
-- [ ] `redact_url(url: &str) -> String` (l.131) : après le masque de la requête, un fragment non vide devient `#***`. Ordre : `?` puis `#` ; `https://h/p?a=1#t` → `https://h/p?***` (la requête masquée avale le reste) ; `https://h/p#t` → `https://h/p#***` ; `https://h/p#` (fragment vide) inchangé.
+- [ ] `redact_url(url: &str) -> String` (l.131) : après le masque de la requête, un fragment non vide devient `#***`. Couper au premier `?` ou `#` : `?` en premier donne `?***`, `#` suivi d'au moins un caractère donne `#***`. `https://h/p?a=1#t` → `https://h/p?***` (la requête masquée avale le reste) ; `https://h/p#TOKEN12345?x` → `https://h/p#***` (le `?` dans le fragment ne compte pas) ; `https://h/p#t` → `https://h/p#***` ; `https://h/p#` (fragment vide) inchangé. (Corrigé en `931346e` après une revue : l'ordre « `?` puis `#` » laissait `#TOKEN12345` en clair devant un `?` du fragment.)
 - [ ] `mask_url_secrets(text, url) -> String` (l.154) : masque aussi le fragment de `url` (et de sa forme réécrite) dans `text`.
 - [ ] `cache_key(url) -> String` (l.201) : le préfixe lisible s'arrête avant `#` comme avant `?`. Clé d'une URL sans fragment inchangée.
 - [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
 - Tests (dans `registries.rs`) :
-  - `redact_url_masks_a_fragment_like_a_query` : égalités exactes sur `https://example.com/p.tar.gz#TOKEN` → `https://example.com/p.tar.gz#***`, `https://u:p@h/x#T` → `https://***@h/x#***`, `https://h/p?a=1#t` → `https://h/p?***`, `https://h/p#` → `https://h/p#`. Mutation : supprimer le traitement du `#` → rouge.
+  - `redact_url_masks_a_fragment_like_a_query` : égalités exactes sur `https://example.com/p.tar.gz#TOKEN` → `https://example.com/p.tar.gz#***`, `https://u:p@h/x#T` → `https://***@h/x#***`, `https://h/p?a=1#t` → `https://h/p?***`, `https://h/p#TOKEN12345?x` → `https://h/p#***`, `https://h/p#` → `https://h/p#`. Mutation : supprimer le traitement du `#` → rouge ; mutation : couper d'abord au `?` → rouge sur `#TOKEN12345?x`.
   - `mask_url_secrets_masks_a_fragment` : un message contenant l'URL à `#TOKEN` ne contient plus `TOKEN` et contient la forme `#***` (égalité de la ligne). Mutation : idem.
   - `cache_key_never_carries_the_fragment` : `cache_key("https://example.com/p.tar.gz#TOKEN")` ne contient pas `TOKEN` ; `cache_key_of_a_plain_url_is_unchanged` reste vert. Mutation : laisser `#` dans le préfixe → rouge.
 - Commit : `fix(core): mask the fragment of a source url (#544)`.
 
 ### T3 (cli-specialist) — A8 : le lock et l'enregistrement masqués, réécriture par `pack sync`
 
-Dépend de T2. Fichiers : `crates/armadai/src/pack/source.rs`, `crates/armadai/src/cli/pack.rs`, `crates/armadai/src/pack/lock.rs` (lecture seule de ses fonctions), `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`.
-- [ ] `carries_secret` (`pack/source.rs:15`) : un fragment non vide compte comme un secret (`recorded` écrit alors `redact_url`). Le test `only_what_carries_a_secret_is_masked` gagne le cas `#TOKEN`.
+Dépend de T2. Fichiers : `crates/armadai/src/pack/source.rs`, `crates/armadai/src/cli/pack.rs`, `crates/armadai/src/pack/lock.rs` (lecture seule de ses fonctions), `crates/armadai/src/pack/effective.rs`, `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`.
+
+**Projet d'avant le correctif** (jeton en clair dans `project.yaml` **et** dans le lock). Le rejet de `guardian` sur `6bdb1ed` a montré qu'après un `pack sync` qui masque le lock, `link` échouait (« lock is for …#*** but project.yaml references …#TOKENFRAG », `effective.rs:296`). Décidé (Dimitri, 2026-11-27 : « (c) ») :
+- `link` compare la source de `project.yaml` et celle du lock sous leur forme masquée (`source::recorded`), sans rien écrire ;
+- `pack sync` masque aussi la valeur entière de `source:` dans `project.yaml` (sous `pack:` et `standards:`), par `mask_source_values(text: &str, sources: &[String]) -> (String, Vec<String>)` (`cli/pack.rs`, appelée par `mask_project_secrets`), ligne S8c par source masquée ; sous un pin, il ne réécrit pas `project.yaml` non plus, ligne S8d, comptée comme un échec comme S8b.
+- `mask_source_values` ne remplace que des valeurs `source:` entières (`f62d2d1`). Raison : la première version (`5b21188`, `text.replace` sur toutes les occurrences, la plus courte d'abord) corrompait `project.yaml` et laissait une fin de jeton (`#***XX`) quand une source en préfixait une autre (rejet de `guardian` sur `5b21188`).
+- Limites annoncées (doc `starter-packs.md`) : une valeur `source:` derrière un commentaire, une ancre ou un alias YAML, ou écrite sur plusieurs lignes, n'est pas réécrite.
+
+- [ ] `carries_secret` (`pack/source.rs:15`) : `url.contains(['?', '#'])` ; un fragment compte comme un secret (`recorded` écrit alors `redact_url`). Le test `only_what_carries_a_secret_is_masked` gagne le cas `#TOKEN`. (Un cas « `#` vide » ne pouvait pas échouer, rejet de `guardian` sur `6bdb1ed` : `redact_url` laisse de toute façon un `#` vide inchangé.)
+- [ ] `lock_of` passe par `source::recorded` : `pack update` écrivait sinon la source en clair dans le lock.
+- [ ] `effective.rs` : la comparaison source de `project.yaml` / source du lock se fait sur les formes masquées ; les messages d'erreur qui citent la source de `project.yaml` (`effective.rs:306` et `:313` au moment du rejet) la masquent.
 - [ ] Affichage : toute ligne de `pack sync`, `pack status`, `pack update` qui affiche `PackLock::source` (lu depuis un lock d'avant le correctif, donc peut-être en clair) passe par `redact_url`. Inventaire à faire : `/usr/bin/grep -rn '\.source' crates/armadai/src/cli/pack.rs crates/armadai/src/pack/` ; rapporter la liste des sites.
 - [ ] `pack sync` (`cli/pack.rs::sync`, après `check_lock`) : `fn mask_lock_secrets(root: &Path) -> anyhow::Result<MaskOutcome>` avec `enum MaskOutcome { Nothing, Masked(Vec<String>), Pinned(Vec<String>) }` (les `String` sont les sources masquées). Lit `lock::read_committed(root)` ; pour chaque entrée dont `source::recorded(&e.source) != e.source`, remplace par la forme masquée. Si `lock::read_pin(root)` rend un pin : rien n'est écrit, `Pinned` (texte S8b, compté comme un échec de la synchronisation comme les autres avertissements). Sinon `lock::write(root, &lock)` puis texte S8a par source. Aucun autre lecteur n'écrit.
 - [ ] `real_url_in` retrouve l'entrée réécrite (`redact_url(registre) == "…#***"`) : vérifié par un test.
 - Tests :
   - `pack_cmd.rs` : `sync_masks_a_fragment_secret_left_in_the_lock` : un lock écrit à la main avec `source: file://…/origin#TOKENFRAG`, la même URL dans `registries.yaml` ; `pack sync` sort 0, la ligne S8a est sur la sortie (égalité de ligne), `.armadai/pack.lock` ne contient plus `TOKENFRAG` et contient `#***`, et un `link` qui suit réussit (retrouve la source). Mutation : ne pas appeler `mask_lock_secrets` → rouge ; mutation : `carries_secret` sans le cas `#` → rouge.
-  - `pack_cmd.rs` : `sync_under_a_pin_does_not_rewrite_the_lock_and_says_what_to_do` : même lock, `pack pin` d'abord ; `pack sync` a la ligne S8b, `.armadai/pack.lock` et le pin sont octet pour octet inchangés, code de sortie celui d'une synchronisation avec un échec (comme `sync_continues_after_a_failing_source`). Mutation : supprimer la garde du pin → rouge (et `lock::write` refuserait : le test vérifie la ligne S8b exacte, pas seulement l'échec).
+  - `pack_cmd.rs` : `sync_under_a_pin_does_not_rewrite_the_lock_and_says_what_to_do` : même lock, pin posé par la commande `armadai pack pin` (pas un fichier de pin écrit à la main) ; `pack sync` a la ligne S8b, `.armadai/pack.lock` et le pin sont octet pour octet inchangés, code de sortie celui d'une synchronisation avec un échec (comme `sync_continues_after_a_failing_source`). Mutation : supprimer la garde du pin → rouge (et `lock::write` refuserait : le test vérifie la ligne S8b exacte, pas seulement l'échec).
   - `pack_cmd.rs` : `add_records_a_fragment_secret_masked` : `pack add` d'une source à `#TOKENFRAG` ; ni `.armadai/pack.lock`, ni le nom du dossier `registry/starters/*`, ni la sortie ne contiennent `TOKENFRAG` (critère 9). Mutation : revenir à l'ancien `carries_secret` → rouge.
-  - Un lock sans secret : dans `sync_refreshes_and_reports`, la sortie entière (déjà comparée) n'a pas de ligne S8a. Mutation : traiter toute entrée comme masquée (afficher S8a pour chacune) → rouge.
-- Doc : `starter-packs.md`, paragraphe « secrets dans l'URL » : fragment masqué, réécriture par `pack sync`, refus sous pin.
+  - Un lock sans secret : dans `sync_signals_a_moved_tag`, la sortie entière (déjà comparée) n'a pas de ligne S8a. Mutation : traiter toute entrée comme masquée (afficher S8a pour chacune) → rouge.
+  - `cli/pack.rs` : `mask_source_values_rewrites_whole_values_only` : une source qui en préfixe une autre, et la même URL ailleurs dans le texte ; seules les valeurs `source:` entières sont réécrites, aucun reste de jeton. Mutation : revenir au `text.replace` de `5b21188` → rouge.
+  - Projet d'avant le correctif (décision (c)) : `pack sync` masque le lock et `project.yaml` (lignes S8a et S8c), puis `link` réussit ; sous un pin, lignes S8b et S8d, lock et `project.yaml` octet pour octet inchangés. Le constructeur rapporte les noms exacts de ces tests (`5b21188`, `f62d2d1`). Mutations : comparer les sources en clair dans `effective.rs` → rouge ; ne pas appeler `mask_project_secrets` → rouge.
+- Doc : `starter-packs.md`, paragraphe « secrets dans l'URL » : fragment masqué, réécriture du lock et de `project.yaml` par `pack sync`, refus sous pin, limites (commentaire, ancre, alias, valeur sur plusieurs lignes).
 - Commit : `fix(pack): mask a fragment secret in the lock and rewrite it on sync (#544)`.
 
 ### T4 (schema-specialist) — A9 : détection pure
@@ -182,6 +193,8 @@ Dépend de T4. Fichiers : `crates/armadai/src/pack/effective.rs`, `crates/armada
   - `an_escaped_or_agent_placeholder_is_not_reported` : `\{{var.x}}` et `{{name}}` → aucune ligne `file `. Mutation : `names` sans échappement → rouge.
   - `a_project_without_variables_gets_no_line` : projet simple sans `vars.yaml` ni `{{var.…}}` rendu, mais un script avec `{{var.x}}` → aucune ligne. Mutation : `uses_vars` toujours vrai → rouge.
   - `vars_yaml_alone_makes_a_project_use_variables` : `vars.yaml` présent, aucune variable rendue, un script avec `{{var.x}}` → la ligne. Mutation : ignorer `vars.yaml` → rouge.
+  - Ajoutés au rejet de `guardian` sur `ecd244a` (`ec154cb`) : `claude_reports_a_flow_and_an_automation_with_a_variable` (branche flows/automations de Claude dans `cli/link.rs`) et `vars_yaml_alone_makes_a_pack_project_use_variables` (`vars.yaml` sans variable rendue dans un projet à pack, chemin pack d'`effective.rs`). Mutations : retirer la branche flows/automations → rouge ; ignorer `vars.yaml` sur le chemin pack → rouge.
+- Limite (Dimitri, 2026-11-20 : « Issue à part (Recommandé) ») : une variable dans une frontmatter n'est pas signalée ; renvoyée à l'issue #583. `starter-packs.md` ne prétend plus le contraire (`ec154cb`).
 - Commit : `feat(link): report pack variables left outside the rendered files (#547)`.
 
 ### T6 (cli-specialist) — A5 : un lien qui sort de `.armadai` refusé par `link`
@@ -241,6 +254,12 @@ Dépend de T8. Fichiers : `crates/armadai/src/cli/grant.rs`, `crates/armadai/src
   - Journal : `tests/journal.rs` compare l'heure affichée à celle calculée par `jiff` dans le test ; mutation : `strftime` en UTC au lieu du fuseau système, avec `TZ=Europe/Paris` dans l'environnement du binaire de test → rouge (le constructeur ajoute ce `TZ` si le test n'en fixe pas).
 - [ ] Mesure finale : `cargo tree --locked` ne contient ni `chrono` ni `iana-time-zone` ; le diff du lock de T8 + T9 contre la base de la branche égale les listes du § 0.3 (5 ajoutés, les retirés listés) ; tout écart est rapporté.
 - Commit : `fix(deps): replace chrono with jiff (RUSTSEC-2026-0543, #576)`.
+
+### Tests hors des tâches prévues (ajoutés à la PR 1)
+
+Deux tests venus de `master` échouaient selon la charge ou la langue de la machine ; corrigés sur la branche de la PR 1, sans changer le code qu'ils protègent.
+- `cli::herdr::tests::rename_tab_gives_up_with_the_last_error` (`cli/herdr.rs`) : il bornait le temps écoulé et rougissait sous la charge d'une suite complète. `034935a` a d'abord relevé la borne au seuil du défaut (1,5 s), encore instable (2/5 suites complètes, rejet de `guardian` sur T3) ; `27890c2` injecte la pause (`rename_tab_with`) et compte les pauses demandées au lieu de lire l'horloge.
+- `pack::lock::tests::a_failing_git_reports_git_s_own_message` (`pack/lock.rs`) : il comparait le message anglais de git et rougissait sous une locale française. `dd2bc85` compare le message de git dans la langue où il répond ; 5 suites complètes vertes sous `fr_FR` (rapport du constructeur, journal du 2026-11-30).
 
 ## 3. PR 2 : tâches (branche `fix/v1a-robustness`, partie de la tête de PR 1)
 
@@ -372,6 +391,10 @@ Dépend de T2 (masque du fragment, déjà sur la branche). Fichiers : `crates/ar
   `  .armadai/pack.lock: the secret in the source {source} is now masked`
 - **S8b** (A8, `pack sync` sous un pin, avertissement, compté comme un échec) :
   `  warn: .armadai/pack.lock shows a secret of {source} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin`
+- **S8c** (A8, `pack sync`, information ; décision (c), Dimitri, 2026-11-27, texte « Validés ») :
+  `  .armadai/project.yaml: the secret in the source {source} is now masked`
+- **S8d** (A8, `pack sync` sous un pin, avertissement, compté comme un échec ; même décision, « Validés », 2026-11-27) :
+  `  warn: .armadai/project.yaml shows a secret of {source} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin`
 - **S9** (A9, ligne de rapport de `link`, texte et `--json`) :
   `{cible}: file {chemin sous .armadai}: approximated ({{var.x}}, {{var.y}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`
   Exemple : `claude: file skills/s/scripts/run.sh: approximated ({{var.x}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`
@@ -384,5 +407,9 @@ Dépend de T2 (masque du fragment, déjà sur la branche). Fichiers : `crates/ar
 - Packs installés par copie : « Les couvrir (Recommandé) » (T13).
 - Textes S3 à S9 : « Validés » (§ 5).
 - PR 2 : « Empilée sur la PR 1 (Recommandé) » (§ 1).
+
+Décisions prises pendant les tâches :
+- 2026-11-20, variables non rendues d'une frontmatter ou de `project.yaml` : « Issue à part (Recommandé) » (issue #583, T5).
+- 2026-11-27, projet d'avant le correctif (jeton en clair dans `project.yaml` et le lock) : « (c) », `link` compare les formes masquées et `pack sync` masque aussi `project.yaml` (T3) ; textes S8c et S8d : « Validés ».
 
 Aucune question n'est ouverte.
