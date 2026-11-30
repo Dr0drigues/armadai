@@ -55,6 +55,11 @@ semver = "1"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Windows has no zoneinfo directory: bundle the platform database so the
+# local time zone resolves (measured: Etc/Unknown without it, #576).
+[target.'cfg(windows)'.dependencies]
+jiff = { version = "1.0.1", default-features = false, features = ["tzdb-bundle-platform"] }
+
 [dev-dependencies]
 armadai-core = { path = "../armadai-core", features = ["test-support"] }
 assert_cmd = "2.2.2"
