@@ -1470,8 +1470,8 @@ fn the_grant_hook_allows_only_while_a_level_is_on() {
     assert_eq!(call(push), "", "no state");
     let state = env.root().join(".armadai/state/grants.yaml");
     std::fs::create_dir_all(state.parent().unwrap()).unwrap();
-    let until = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
-    let since = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+    let until = hours_from_now(1, true);
+    let since = hours_from_now(-1, false);
     std::fs::write(&state, format!("version: 1\nactive:\n  auto-until-mr:\n    since: \"{since}\"\n    expires_at: \"{until}\"\n")).unwrap();
     assert_eq!(
         call(push),
@@ -1480,12 +1480,25 @@ fn the_grant_hook_allows_only_while_a_level_is_on() {
     assert_eq!(call("git push origin main"), "");
     assert_eq!(call("git push origin feature/x && rm -rf x"), "");
     // the level is over
-    let past = (chrono::Utc::now() - chrono::Duration::minutes(1)).to_rfc3339();
+    let past = (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(1)).to_string();
     std::fs::write(&state, format!("version: 1\nactive:\n  auto-until-mr:\n    since: \"{since}\"\n    expires_at: \"{past}\"\n")).unwrap();
     assert_eq!(call(push), "");
     // a state that does not read
     std::fs::write(&state, "version: [\n").unwrap();
     assert_eq!(call(push), "");
+}
+
+/// An instant `hours` from now, as a state file may hold it: `Z` form, or the `+00:00`
+/// offset form that `chrono` wrote for the same instant.
+fn hours_from_now(hours: i64, offset_form: bool) -> String {
+    let t = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(hours);
+    if offset_form {
+        t.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .strftime("%Y-%m-%dT%H:%M:%S%:z")
+            .to_string()
+    } else {
+        t.to_string()
+    }
 }
 
 /// Two linked worktrees `a` and `b` of one repository, whose `.armadai` is a link to the
@@ -1510,8 +1523,8 @@ fn two_worktrees(env: &Env) -> (PathBuf, PathBuf) {
 
 #[cfg(unix)]
 fn active_level_state() -> String {
-    let until = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
-    let since = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+    let until = hours_from_now(1, true);
+    let since = hours_from_now(-1, false);
     format!(
         "version: 1\nactive:\n  auto-until-mr:\n    since: \"{since}\"\n    expires_at: \"{until}\"\n"
     )

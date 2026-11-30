@@ -39,7 +39,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = { workspace = true }
 
 # Utils
-chrono = { version = "0.4", features = ["serde"] }
 jiff = { version = "1.0.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 sha2 = { workspace = true }
 # migrate --dry-run validates in a scratch directory

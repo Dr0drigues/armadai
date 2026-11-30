@@ -85,8 +85,9 @@ fn run(r: &Run) -> Value {
 }
 
 fn rfc3339(ts: u64) -> Option<String> {
-    chrono::DateTime::from_timestamp(ts as i64, 0)
-        .map(|d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+    jiff::Timestamp::from_second(ts as i64)
+        .map(|d| d.strftime("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .ok()
 }
 
 #[cfg(test)]

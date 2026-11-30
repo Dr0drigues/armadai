@@ -135,8 +135,8 @@ fn sync(curl: &str, source: &str, dest: &Path) -> anyhow::Result<Synced> {
 fn sync_command(source: &str) -> anyhow::Result<()> {
     let dest = armadai_core::config::config_dir().join(armadai_core::config::MODELS_CACHE_FILE);
     let s = sync("curl", source, &dest)?;
-    let when = chrono::DateTime::from_timestamp(s.fetched_at as i64, 0)
-        .map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string())
+    let when = jiff::Timestamp::from_second(s.fetched_at as i64)
+        .map(|d| d.strftime("%Y-%m-%d %H:%M UTC").to_string())
         .unwrap_or_default();
     anstream::println!(
         "Synced {} providers, {} models from {} into {} (fetched {when}).",
