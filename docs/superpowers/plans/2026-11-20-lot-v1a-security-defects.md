@@ -156,11 +156,13 @@ Fichiers : `crates/armadai-core/src/registries.rs`.
 
 Dépend de T2. Fichiers : `crates/armadai/src/pack/source.rs`, `crates/armadai/src/cli/pack.rs`, `crates/armadai/src/pack/lock.rs` (lecture seule de ses fonctions), `crates/armadai/src/pack/effective.rs`, `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`.
 
+**Corrigé après la revue de branche (rejet du reviewer sur `f0cb6d8`, 2026-11-30) : voir C2.** Le masquage par `pack sync` décrit ci-dessous détruisait la seule copie d'une source à secret absente de `registries.yaml`. Décidé (Dimitri, 2026-11-30 : « Masquer si retrouvable (Recommandé) ») : `pack sync` ne masque une source, dans le lock comme dans `project.yaml`, que si `registries.yaml` redonne l'URL réelle ; sinon il ne réécrit rien et affiche S8e. Les puces ci-dessous gardent l'historique de la tâche ; là où elles diffèrent de C2, C2 prévaut.
+
 **Projet d'avant le correctif** (jeton en clair dans `project.yaml` **et** dans le lock). Le rejet de `guardian` sur `6bdb1ed` a montré qu'après un `pack sync` qui masque le lock, `link` échouait (« lock is for …#*** but project.yaml references …#TOKENFRAG », `effective.rs:296`). Décidé (Dimitri, 2026-11-27 : « (c) ») :
 - `link` compare la source de `project.yaml` et celle du lock sous leur forme masquée (`source::recorded`), sans rien écrire ;
-- `pack sync` masque aussi la valeur entière de `source:` dans `project.yaml` (sous `pack:` et `standards:`), par `mask_source_values(text: &str, sources: &[String]) -> (String, Vec<String>)` (`cli/pack.rs`, appelée par `mask_project_secrets`), ligne S8c par source masquée ; sous un pin, il ne réécrit pas `project.yaml` non plus, ligne S8d, comptée comme un échec comme S8b.
+- `pack sync` masque aussi la valeur entière de `source:` dans `project.yaml` (sous `pack:` et `standards:`), par `mask_source_values` (`cli/pack.rs`, appelée par `mask_project_secrets`), ligne S8c par source masquée ; sous un pin, il ne réécrit pas `project.yaml` non plus, ligne S8d, comptée comme un échec comme S8b. **Depuis C2 : seulement pour une source que `registries.yaml` redonne (`source::can_mask`).**
 - `mask_source_values` ne remplace que des valeurs `source:` entières (`f62d2d1`). Raison : la première version (`5b21188`, `text.replace` sur toutes les occurrences, la plus courte d'abord) corrompait `project.yaml` et laissait une fin de jeton (`#***XX`) quand une source en préfixait une autre (rejet de `guardian` sur `5b21188`).
-- Limites annoncées (doc `starter-packs.md`) : une valeur `source:` derrière un commentaire, une ancre ou un alias YAML, ou écrite sur plusieurs lignes, n'est pas réécrite.
+- Limites (corrigées en C2) : un texte `source: <source exacte>` dans un commentaire **est** réécrit. Mesure du reviewer : `# source: https://…#TOKENFRAG` devient `# source: '…#***'`. Une valeur derrière une ancre ou un alias YAML, ou écrite sur une autre ligne que sa clé, n'est pas réécrite et donne la ligne S8f.
 
 - [ ] `carries_secret` (`pack/source.rs:15`) : `url.contains(['?', '#'])` ; un fragment compte comme un secret (`recorded` écrit alors `redact_url`). Le test `only_what_carries_a_secret_is_masked` gagne le cas `#TOKEN`. (Un cas « `#` vide » ne pouvait pas échouer, rejet de `guardian` sur `6bdb1ed` : `redact_url` laisse de toute façon un `#` vide inchangé.)
 - [ ] `lock_of` passe par `source::recorded` : `pack update` écrivait sinon la source en clair dans le lock.
@@ -235,7 +237,7 @@ Dépend de T2 (masque du fragment). Fichiers : `crates/armadai/src/skills_regist
   - `skills_add_masks_a_refused_source` (`b7b41f3`) : `skills add 'a/b?sig=…'` → stderr égale `Error: Invalid source 'a/b?***'. Owner and repo take only letters, digits, '.', '_' and '-', cannot start with '-' and cannot be '.' or '..'.` Mutation : `check_source` affiche la source brute → rouge.
   - `a_failed_sync_masks_the_source` : source `https://github.com/o/r?sig=SECRETSECRET` → stderr ne contient pas `SECRETSECRET` et contient la ligne `  warn: failed to sync https://github.com/o/r?***: …` exacte. Mutation : `eprintln!("{source}")` brut → rouge.
   - Les tests unitaires existants de `parse_source` et `repo_dir` restent verts.
-- Message d'une source à un seul segment : `cmd_add` passe par `check_source`, donc « Invalid source '{source}'. Use owner/repo or a GitHub URL. » (source masquée) remplace l'ancien « Invalid source format. Use owner/repo or owner/repo/skill-name » de `skills add`, qui ne rappelle donc plus la forme `owner/repo/skill-name`. **Point à revoir à la relecture de la branche.**
+- Message d'une source à un seul segment : `cmd_add` passe par `check_source`, donc « Invalid source '{source}'. Use owner/repo or a GitHub URL. » (source masquée) remplace l'ancien « Invalid source format. Use owner/repo or owner/repo/skill-name » de `skills add`, qui ne rappelle donc plus la forme `owner/repo/skill-name`. Tranché à la revue de branche (Dimitri, 2026-11-30 : « Rappeler les 3 formes (Recommandé) ») : `skills add` seul dit `Invalid source '{source}'. Use owner/repo, owner/repo/skill-name or a GitHub URL.` (S7c, C3).
 - Commit : `fix(skills): pass -- to git and refuse unsafe sources (#543)`.
 
 ### T8 (adapter-specialist) — A2, partie 1 : `jiff` au lock, `linked_at`
@@ -274,9 +276,9 @@ Livré en `d1dedc0`, complété en `488570a` (rejet de `guardian` sur `d1dedc0`)
   - Journal : `tests/journal.rs`, sous `TZ=Europe/Paris`, compare l'heure affichée à celle calculée dans le test. Mutation : formater en UTC au lieu du fuseau système → rouge.
 - [x] Mesure finale (journal du 2026-11-30, constructeur de `d1dedc0`, et diff relu par `Explore`) : diff du lock de T9 = 23 noms retirés, aucun ajouté ; ce sont les 23 noms du § 0.3. Avec T8 : 5 ajoutés (§ 0.3). L'écart 23/24 du § 0.3 est levé : le « 24 » comptait aussi `rustix` 1.1.4 → 1.1.6 (T1), compté une fois de plus par version dans un diff contre `master`. `cargo audit` propre. Puis T9w (`d2baf3e`) : 2 ajoutés, `jiff-tzdb` 1.0.0 et `jiff-tzdb-platform` 1.0.0, compilés pour Windows seulement (décision de Dimitri du 2026-11-30, § 0.3).
 - Limites connues :
-  - Un état écrit par rc.15 dont l'échéance est absurde (an `+13434`, écrit par `--for 99999999h`) n'est plus relu : `grants.yaml does not read`, et le hook ne donne aucun avis (jamais d'`allow` sur un état illisible). Constat de `guardian` sur `d1dedc0` ; pas de correctif : l'utilisateur relance `armadai grant` ou `armadai revoke`.
+  - Un état écrit par rc.15 dont l'échéance est absurde (an `+13434`, écrit par `--for 99999999h`) n'est plus relu : `grants.yaml does not read`, et le hook ne donne aucun avis (jamais d'`allow` sur un état illisible). Constat de `guardian` sur `d1dedc0` ; pas de correctif. Tant que ce fichier est là, `grant`, `revoke <niveau>` et `revoke --all` sortent tous en 1 sur `grants.yaml does not read …; delete it and run the command again` (mesure du reviewer sur `f0cb6d8`). La seule issue est de supprimer le fichier d'état que nomme le message, puis de relancer la commande. (Corrigé le 2026-11-30 : la version précédente de cette ligne disait à tort qu'il suffisait de relancer `armadai grant` ou `armadai revoke`.)
   - `tests/journal.rs` (par `TimeZone::get("Europe/Paris")`) et `the_local_zone_is_read_under_tz_europe_paris` dépendent de `/usr/share/zoneinfo` de la machine de test ; les tests de `grant.rs` non (règle POSIX).
-  - Windows : `tzdb-zoneinfo` ne lit aucun dossier hors Unix ; un binaire Windows montrait ses heures en UTC (`Etc/Unknown`). Confirmé par la sonde de T9w, corrigé en `d2baf3e`. Limite qui reste : la CI du dépôt ne tourne pas sous Windows, donc rien n'empêche une régression future (par exemple la suppression de la section `cfg(windows)` de `crates/armadai/Cargo.toml`).
+  - Windows : `tzdb-zoneinfo` ne lit aucun dossier hors Unix ; un binaire Windows montrait ses heures en UTC (`Etc/Unknown`). Confirmé par la sonde de T9w, corrigé en `d2baf3e`. Limite qui reste : la CI du dépôt ne tourne pas sous Windows. Depuis C4, un test relit `crates/armadai/Cargo.toml` et exige la section `cfg(windows)` : sa suppression rougit. Un changement de comportement de `jiff` sous Windows, lui, n'est gardé par rien.
 - Commits : `fix(deps): replace chrono with jiff (RUSTSEC-2026-0543, #576)` (`d1dedc0`) ; `test(grant): cover the nine-digit instant form and the out-of-range end of a grant` (`488570a`).
 
 ### T9w (adapter-specialist) — A2 : fuseau horaire sous Windows
@@ -296,6 +298,140 @@ Décidé (Dimitri, 2026-11-30 : « Mesurer puis corriger (Recommandé) »). Cons
 Deux tests venus de `master` échouaient selon la charge ou la langue de la machine ; corrigés sur la branche de la PR 1, sans changer le code qu'ils protègent.
 - `cli::herdr::tests::rename_tab_gives_up_with_the_last_error` (`cli/herdr.rs`) : il bornait le temps écoulé et rougissait sous la charge d'une suite complète. `034935a` a d'abord relevé la borne au seuil du défaut (1,5 s), encore instable (2/5 suites complètes, rejet de `guardian` sur T3) ; `27890c2` injecte la pause (`rename_tab_with`) et compte les pauses demandées au lieu de lire l'horloge.
 - `pack::lock::tests::a_failing_git_reports_git_s_own_message` (`pack/lock.rs`) : il comparait le message anglais de git et rougissait sous une locale française. `dd2bc85` compare le message de git dans la langue où il répond ; 5 suites complètes vertes sous `fr_FR` (rapport du constructeur, journal du 2026-11-30).
+
+### Corrections après la revue de branche (2026-11-30)
+
+Le reviewer a rejeté la revue de la branche de la PR 1 sur `f0cb6d8` : rejets 1 à 6, plus des suggestions que `lead` a retenues. Les extraits de code viennent d'`Explore` (lecture seule, 2026-11-30). Les numéros de ligne sont ceux de `f0cb6d8`.
+
+**Tâches à refaire** :
+- T2, complétée par C1.
+- T3, par C2, et C5 pour le changelog.
+- T6, par C4 (test du cycle).
+- T7, par C3.
+- T9, par C4 (test de `models`). Sa ligne fausse des limites est déjà corrigée.
+- T9w, par C4 (test du `Cargo.toml`).
+
+T1, T4, T5 et T8 ne changent pas. L'ordre est C1, C2, C3, C4, puis C5 : un seul constructeur à la fois dans le worktree, et C5 vient après C2 parce qu'il annonce ses lignes. La PR 2 se rebase sur la nouvelle tête, comme prévu au § 1 (T13 touche `cli/pack.rs::sync`).
+
+**Décision de `pack sync`, source par source (C2) :**
+
+```mermaid
+flowchart TD
+  E["source en clair à secret<br/>(entrée du lock, ou source: de project.yaml)"] --> R{"source::can_mask(clair, effective_starter_sources())<br/>real_url_in(recorded(clair)) == clair ?"}
+  R -- "non (absente, ou plusieurs entrées)" --> K["rien d'écrit pour elle<br/>ligne S8e"]
+  R -- "oui" --> P{"pin de ce checkout ?"}
+  P -- "oui" --> B["rien d'écrit<br/>S8b (lock) / S8d (project.yaml), comptées comme échec"]
+  P -- "non" --> W["valeur réécrite masquée<br/>lock::write / mask_source_values"]
+  W --> V{"sources relues :<br/>encore en clair ?"}
+  V -- "non" --> A["S8a (lock) / S8c (project.yaml)"]
+  V -- "oui (ancre, alias, valeur sur une autre ligne)" --> F["S8f (project.yaml)"]
+```
+
+`pack sync` décide source par source, jamais pour le fichier entier : une source retrouvable est masquée même si une autre ne l'est pas. Une source non retrouvable donne S8e avant toute question de pin, car dépinner ne la rendrait pas masquable. S8a et S8c se déduisent des sources relues après l'écriture, pas de ce que `mask_source_values` croit avoir fait. Ainsi, un commentaire réécrit ne fait pas annoncer « is now masked » pour une valeur restée en clair.
+
+#### C1 (schema-specialist) — rejet 4 : le fragment court
+
+Complète T2. Fichiers : `crates/armadai-core/src/registries.rs` (tests seulement).
+- [ ] Test `mask_url_secrets_masks_a_short_fragment` : `url = "https://u:p@example.com/p.git#SHORT"`, `text = "fatal: unable to access 'https://example.com/p.git#SHORT/'"`. git cite l'URL sans identifiants : la première réécriture de `mask_url_secrets` (l'URL entière) ne la trouve donc pas. `assert_eq!(mask_url_secrets(text, url), "fatal: unable to access 'https://example.com/p.git#***/'")`, égalité de la ligne entière.
+- Mutation : supprimer `text = text.replace(&format!("#{fragment}"), "#***");` (l.176) → rouge : le fragment de 5 caractères reste, et la règle des 8 caractères ne le prend pas. Rejouer cette mutation sur toute la suite de `registries.rs` et rapporter quels tests rougissent.
+- [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
+- Commit : `test(core): cover the masking of a short fragment (#544)`.
+
+#### C2 (cli-specialist) — rejets 1, 2, 3 : ne masquer que ce qui se retrouve
+
+Remplace la partie « réécriture » de T3. Fichiers : `crates/armadai/src/pack/source.rs`, `crates/armadai/src/cli/pack.rs`, `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`.
+
+Code :
+- [ ] `pack/source.rs` : `pub fn can_mask(clear: &str, known: &[RegistrySource]) -> bool { real_url_in(&recorded(clear), known).is_ok_and(|u| u == clear) }`. Doc d'une ligne : masquer une source que `registries.yaml` ne redonne pas détruirait la seule copie de l'identifiant.
+- [ ] `cli/pack.rs` : `MaskOutcome` devient une structure de listes. Chaque liste porte les sources masquées par `recorded`.
+  ```rust
+  #[derive(Default)]
+  struct MaskOutcome {
+      masked: Vec<String>,      // S8a / S8c
+      pinned: Vec<String>,      // S8b / S8d, comptées comme échec
+      kept: Vec<String>,        // S8e : registries.yaml ne la redonne pas
+      unrewritten: Vec<String>, // S8f (project.yaml seulement)
+  }
+  ```
+  `report_masking(file, outcome)` imprime dans cet ordre : S8a/S8c (stdout), S8b/S8d (stderr, comptées), S8e (stderr), S8f (stderr). S8e et S8f ne comptent pas comme un échec (Dimitri, 2026-11-30 : « Non (Recommandé) ») : `report_masking` rend 0 pour eux, et un `pack sync` qui n'a pas d'autre échec sort en 0, comme en rc.15. S8b et S8d, et une erreur, restent comptés comme un échec : code de sortie 1.
+- [ ] `mask_lock_secrets(root: &Path, known: &[RegistrySource])` et `mask_project_secrets(root: &Path, known: &[RegistrySource])`. Dans `sync` (l.363-364), `known` est `effective_starter_sources()`, relu exprès. Ce n'est **pas** la variable `sources` de `sync` : celle-ci contient aussi les sources du projet, ajoutées comme non enregistrées (l.300-313), et avec elle `can_mask` serait toujours vrai, ce qui ramènerait le défaut. Le test `sync_leaves_a_source_registries_yaml_does_not_give_back` attrape cette confusion.
+- [ ] `mask_lock_secrets` traite chaque entrée dont `recorded(&l.source) != l.source` :
+  - `!can_mask` : l'entrée va dans `kept` et garde sa valeur ;
+  - sinon, sous un pin : `pinned` ;
+  - sinon : l'entrée est masquée et va dans `masked`.
+  `lock::write` seulement si `masked` est non vide et qu'aucun pin n'est posé.
+- [ ] `mask_project_secrets` fait le même partage avant d'écrire : `kept`, `pinned`, et les sources à masquer. Il les réécrit par `mask_source_values(text, &a_masquer) -> String` (la liste `done` sort de la signature) et n'écrit le fichier que si le texte change. Il relit ensuite les sources déclarées (`status::declared` et `standards_refs`, comme l.422-430). Une source à masquer qui n'est plus en clair va dans `masked`, une qui l'est encore dans `unrewritten`.
+- [ ] Doc de `mask_source_values` (l.451-454) : dire ce que la fonction fait vraiment. Elle réécrit tout texte `source: <source exacte>` dont la clé est précédée d'un blanc, d'un `-`, d'un `{` ou d'une `,`, **commentaire compris**. Elle ne réécrit pas une valeur derrière une ancre (`&a`) ou un alias (`*a`), ni une valeur écrite sur une autre ligne que sa clé ; `mask_project_secrets` signale ces cas par S8f.
+
+Tests (`pack_cmd.rs`, sauf mention) :
+- [ ] `sync_masks_the_secrets_of_a_source` (l.347) devient `sync_leaves_a_source_registries_yaml_does_not_give_back` (rejet 1, mesure 1).
+  - Même mise en place : `good` est dans `project.yaml` seulement. Copier d'abord les octets de `.armadai/pack.lock` et de `.armadai/project.yaml`.
+  - Premier `pack sync` : code 1, car la source `bad` échoue comme avant. `run.out` égale `Synced {shown}: 1 pack(s), 1 version(s)\n`. stderr contient les deux lignes S8e entières (`.armadai/pack.lock`, puis `.armadai/project.yaml`). Les deux fichiers restent octet pour octet inchangés.
+  - Second `pack sync` : les mêmes lignes S8e, aucune ligne `matches none of your sources`.
+  - `link --target claude` sort en 0.
+  - Mutations : `can_mask` rend toujours `true` → rouge (fichiers réécrits, et le `link` qui suit sort en 1) ; passer à `mask_*` la variable `sources` de `sync` → rouge.
+- [ ] Nouveau `sync_masks_nothing_when_registries_yaml_is_empty` (mesure 2). `fragment_lock()`, puis `env.registries(&[])`. `pack sync` sort en 0 (S8e ne compte pas comme un échec) et imprime les lignes S8e du lock et de `project.yaml` (égalité de ligne), aucune ligne S8a ni S8c ; les fichiers restent octet pour octet inchangés. `link --target claude` sort en 0 après comme avant. Mutation : `can_mask` toujours vrai → rouge.
+- [ ] Nouveau `sync_masks_each_source_it_can_give_back`. `fragment_lock()`, plus un pack de normes à fragment, mis en place comme dans `a_standards_pack_with_a_fragment_secret_is_masked_the_same_way` (l.3790). L'URL du pack de normes **n'est pas** dans `registries.yaml`, celle du pack y est.
+  - `pack sync` sort en 0 : S8a et S8c pour le pack, S8e (deux lignes) pour les normes.
+  - Le lock relu montre le pack masqué et les normes en clair.
+  - Mutation : décider pour le fichier entier (ne rien masquer dès qu'une source n'est pas retrouvable) → rouge ; compter S8e ou S8f comme un échec → rouge, ici et dans `sync_masks_nothing_when_registries_yaml_is_empty`, qui exigent le code 0.
+- [ ] Nouveau `sync_names_a_source_value_it_cannot_rewrite`. `fragment_lock()`, puis, dans `project.yaml`, la valeur de `source:` passe à la ligne suivante, indentée (un scalaire YAML ordinaire sur une autre ligne que sa clé).
+  - `pack sync` : S8a pour le lock, **pas** de S8c, la ligne S8f entière ; `project.yaml` reste inchangé.
+  - `link` sort en 0 : il compare les formes masquées.
+  - Mutation : ne pas relire les sources après la réécriture, et déduire S8c de ce que fait `mask_source_values` → rouge.
+- [ ] Tests existants, verts sans changement d'assertion, car leurs sources sont dans `registries.yaml` : `sync_masks_a_fragment_secret_left_in_the_lock` (l.3703), `a_standards_pack_with_a_fragment_secret_is_masked_the_same_way`, `a_masked_lock_matches_a_clear_source_of_project_yaml_and_update_keeps_it_masked` et les tests du pin (S8b, S8d). Le constructeur rapporte tout test dont il a dû changer une assertion, avec la raison.
+- [ ] `cli/pack.rs`, `mask_source_values_rewrites_whole_values_only` (l.782), rejets 2 et 3. Le test gagne trois lignes :
+  - `resource: <source exacte>`, qui reste intacte ;
+  - `# source: <source exacte>`, réécrite en `# source: '<masquée>'` ;
+  - `source: &a <source exacte>`, qui reste intacte.
+  Égalité du texte entier. Mutations : `.is_none_or(|_c| true)` (l.467) → rouge sur `resource:` ; sauter les lignes de commentaire → rouge sur le commentaire. Le test fixe ainsi le comportement que la doc décrit.
+- [ ] `pack/source.rs` : `can_mask_needs_the_real_url_back`, trois cas :
+  - URL présente dans `known` → vrai ;
+  - URL absente → faux ;
+  - deux entrées qui ne diffèrent que par leurs identifiants → faux.
+  Mutation : rendre `true` → rouge sur le deuxième cas.
+
+Doc (`docs/wiki/starter-packs.md`, paragraphe « A project added before… », l.515-534) :
+- [ ] Dire que `pack sync` ne masque une source que si `registries.yaml` redonne son URL réelle, avec ses identifiants. Sinon il laisse les deux fichiers tels quels et imprime S8e, parce que masquer détruirait la seule copie de l'identifiant.
+- [ ] Remplacer « a comment that holds the token is not rewritten » : un texte `source: <source>` dans un commentaire est réécrit lui aussi, les autres commentaires ne le sont pas.
+- [ ] Nommer les limites : une valeur derrière une ancre ou un alias, ou écrite sur une autre ligne que sa clé, n'est pas réécrite, et S8f le dit.
+- [ ] Ajouter les blocs de S8e et S8f à côté de ceux de S8a à S8d.
+- Commit : `fix(pack): mask a source on sync only when registries.yaml gives it back (#544)`.
+
+#### C3 (cli-specialist) — rejet 5 et suggestions sur `skills`
+
+Complète T7. Fichiers : `crates/armadai/src/cli/skills.rs`, `crates/armadai/src/skills_registry/cache.rs`, `crates/armadai/tests/skills_sync.rs`.
+- [ ] `cmd_add` (l.272) : avant `check_source`, une source qui ne commence pas par `-` et que `parse_source` ne lit pas (`None`) → `anyhow::bail!("Invalid source '{}'. Use owner/repo, owner/repo/skill-name or a GitHub URL.", redact_url(source))` (S7c, texte de Dimitri). `check_source` garde son texte pour `skills sync`.
+- [ ] `build_index` (`cache.rs:43`) et `cmd_info` (`skills.rs:385`) : `check_source(source).ok()` au lieu de `parse_source(source)`. Une source refusée est ignorée sans message : `skills sync` l'a déjà signalée.
+- Tests :
+  - [ ] Une aide `fake_git(dir) -> (PathBuf, PathBuf)` (dossier du faux `git`, journal), extraite de `sync` (`skills_sync.rs:11-51`) et employée par `sync` comme par les tests de `skills add`.
+  - [ ] `skills_add_masks_a_refused_source` (l.114) : `PATH` mène au faux `git`. En plus de l'égalité existante, le journal reste vide. Mutations : `check_source` affiche la source brute → rouge ; retirer l'appel à `check_source` de `cmd_add` → rouge par le journal, sans réseau.
+  - [ ] Nouveau `skills_add_names_the_three_forms` : `skills add 'foo?sig=SECRETSECRET'` sous le faux `git`. Une ligne de stderr égale `Error: Invalid source 'foo?***'. Use owner/repo, owner/repo/skill-name or a GitHub URL.`, `SECRETSECRET` est absent, le journal est vide. Mutation : retirer la garde de `cmd_add` (on retombe sur le texte à deux formes) → rouge.
+  - [ ] Nouveau `a_refused_source_is_left_out_of_the_index`, dans `cache.rs`, sous `env_lock()` avec un `ARMADAI_CONFIG_DIR` jetable. Mise en place : un `SKILL.md` sous `repo_dir("o", "r$")`, un autre sous `repo_dir("o", "r")`. `build_index(&["o/r$".into(), "o/r".into()])` ne rend que l'entrée de `o/r`, comparée par égalité des chemins ; `o/r` sert de témoin positif. Mutation : revenir à `parse_source` → rouge.
+  - [ ] `cmd_info` : le constructeur écrit un test par le binaire si `skills info` lit un index qu'on peut poser à la main. Sinon, il rapporte pourquoi ce site reste sans test, et dit que sa mutation n'est alors gardée par rien.
+- Commit : `fix(skills): name the three source forms in skills add and skip refused sources (#543)`.
+
+#### C4 (cli-specialist) — suggestions : tests bornés et fixés
+
+Fichiers : `crates/armadai/tests/link_inner_links.rs`, `crates/armadai/tests/cargo_manifest.rs` (nouveau), `crates/armadai/src/cli/models.rs`.
+- [ ] `a_folder_link_cycle_inside_armadai_ends` (l.224) : borner le lancement de `link` à 60 s.
+  - Si `Command` vient d'`assert_cmd` : `.timeout(Duration::from_secs(60))`, comme `tests/journal.rs:50`. Sinon : le motif `try_wait` + `kill` de `tests/flow_status_cli.rs:722-732`.
+  - Un dépassement fait échouer le test, avec un message qui le dit.
+  - La borne suit le seuil du défaut : sans garde, le parcours ne finit pas (2^40 branches), alors qu'un `link` normal finit bien en dessous de 60 s.
+  - Mutation : retirer l'ensemble `seen` → le test **rougit** en 60 s au plus, au lieu de bloquer. 5 passes du fichier.
+- [ ] `cargo_manifest.rs`, test `the_windows_build_reads_the_bundled_time_zones` : lit `concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")` et exige que la ligne qui suit `[target.'cfg(windows)'.dependencies]` égale `jiff = { version = "1.0.1", default-features = false, features = ["tzdb-bundle-platform"] }`, la ligne 61 telle quelle. L'égalité entière est voulue : tout changement de cette ligne passe par une revue. Mutations : supprimer la section → rouge ; retirer `tzdb-bundle-platform` → rouge.
+- [ ] `models.rs` : extraire `fn fetched_label(fetched_at: u64) -> String` des lignes 138-140, sans changer le comportement. Test `fetched_label_is_the_utc_minute` : `fetched_label(1_796_073_600) == "2026-11-30 21:20 UTC"`. L'instant tombe l'après-midi, pour qu'une heure sur 12 diffère. Mutations : `%I` au lieu de `%H` → rouge ; formater dans le fuseau du système → rouge sous `TZ=Europe/Paris`. Le constructeur lance ce test une fois sous `TZ=Europe/Paris` et le rapporte.
+- Commit : `test: bound the link cycle test and pin the Windows time zone feature and the models date`.
+
+#### C5 (cli-specialist) — `CHANGELOG.md`
+
+Après C2. Fichier : `CHANGELOG.md`, section `## Unreleased` (aujourd'hui une seule entrée, sous `### Changed`).
+- [ ] Ajouter une section `### Security` avec trois entrées. Le texte ci-dessous est un point de départ ; le constructeur l'ajuste à ce que le code fait vraiment.
+  - `` `link` refuses a source file of `.armadai/` linked outside `.armadai/`: it would copy a foreign file into the compiled files. A link that stays inside `.armadai/` is still read. ``
+  - `` A token in the fragment of a pack source URL (`#…`) is masked like a query (`#***`) in the lock, in messages and in the name of the cache directory, so a source with a fragment gets a new cache directory. ``
+  - `` `pack sync` masks a secret that an earlier version left in clear in `.armadai/pack.lock` and in a `source:` of `.armadai/project.yaml`, but only when your `registries.yaml` gives the real URL back; otherwise it changes nothing and says to add the source there. ``
+- [ ] Le constructeur mesure ce que devient l'ancien dossier de cache, celui dont le nom contient le jeton, et le rapporte. S'il reste sur le disque, la deuxième entrée le dit : l'utilisateur doit savoir qu'un nom de dossier porte encore le jeton.
+- Commit : `docs: announce the v1-a security fixes in the changelog`.
 
 ## 3. PR 2 : tâches (branche `fix/v1a-robustness`, partie de la tête de PR 1)
 
@@ -431,6 +567,13 @@ Dépend de T2 (masque du fragment, déjà sur la branche). Fichiers : `crates/ar
   `  .armadai/project.yaml: the secret in the source {source} is now masked`
 - **S8d** (A8, `pack sync` sous un pin, avertissement, compté comme un échec ; même décision, « Validés », 2026-11-27) :
   `  warn: .armadai/project.yaml shows a secret of {source} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin`
+- **S8e** (A8, C2, `pack sync`, avertissement ; une ligne par fichier et par source ; non compté comme un échec ; validé par Dimitri le 2026-11-30 : « Validés », et « Non (Recommandé) » pour le compte des échecs) :
+  `  warn: {file} shows a secret of {source} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again`
+  (`{file}` : `.armadai/pack.lock` ou `.armadai/project.yaml`. « once » couvre aussi le cas où plusieurs entrées ne diffèrent que par leurs identifiants.)
+- **S8f** (A8, C2, `pack sync`, avertissement ; `project.yaml` seulement ; non compté comme un échec ; validé par Dimitri le 2026-11-30 : « Validés », et « Non (Recommandé) » pour le compte des échecs) :
+  `  warn: .armadai/project.yaml shows a secret of {source} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '{source}' yourself`
+- **S7c** (A7, C3, `skills add` seulement, erreur, préfixe `Error: ` ; texte de Dimitri, 2026-11-30 : « Rappeler les 3 formes (Recommandé) ») :
+  `Invalid source '{source}'. Use owner/repo, owner/repo/skill-name or a GitHub URL.`
 - **S9** (A9, ligne de rapport de `link`, texte et `--json`) :
   `{cible}: file {chemin sous .armadai}: approximated ({{var.x}}, {{var.y}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`
   Exemple : `claude: file skills/s/scripts/run.sh: approximated ({{var.x}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`
@@ -453,5 +596,8 @@ Décisions prises pendant les tâches :
 - 2026-11-30, `jiff` verrouillé en 1.0.3 (`jiff-core` 1.0.2, `jiff-static` 1.0.3) au lieu de 1.0.1 mesuré au plan : « Garder 1.0.3 (Recommandé) » ; contrainte inchangée, caret `1.0.1` (§ 0.3, T8).
 - 2026-11-30, texte `the end of grant {level} is out of range` : « Validé » (S10, § 5 ; T9).
 - 2026-11-30, fuseau horaire sous Windows : « Mesurer puis corriger (Recommandé) » ; sonde sur un runner Windows de la CI, `tzdb-bundle-platform` pour Windows seulement si UTC est confirmé, `jiff-tzdb-platform` et `jiff-tzdb` acceptés au lock dans ce cas (T9w).
+- 2026-11-30, revue de branche de la PR 1 rejetée sur `f0cb6d8` : `pack sync` détruisait la seule copie d'une source à secret absente de `registries.yaml` → « Masquer si retrouvable (Recommandé) » (C2, T3) ; message de `skills add` → « Rappeler les 3 formes (Recommandé) » (S7c, C3).
+- 2026-11-30, textes S8e et S8f : « Validés » (§ 5).
+- 2026-11-30, S8e et S8f ne comptent pas comme un échec de `pack sync` : « Non (Recommandé) ». `pack sync` sort en 0 comme en rc.15 ; S8b et S8d restent comptés comme un échec (C2).
 
 Aucune question n'est ouverte.
