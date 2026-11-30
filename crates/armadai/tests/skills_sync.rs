@@ -135,6 +135,8 @@ fn add(source: &str) -> (String, Vec<String>) {
         .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(!out.status.success(), "{stderr}");
+    // The refusal comes before the `Syncing ...` line: nothing reaches stdout.
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{stderr}");
     (stderr, read_lines(&journal))
 }
 
@@ -194,5 +196,9 @@ fn skills_info_ignores_the_repo_of_a_refused_source() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     assert!(info("good").lines().any(|l| l.trim() == "MARK-good"));
-    assert!(!info("bad").contains("MARK-bad"));
+    let bad = info("bad");
+    assert!(
+        !bad.contains("MARK-bad") && !bad.contains("--- SKILL.md ---"),
+        "{bad}"
+    );
 }
