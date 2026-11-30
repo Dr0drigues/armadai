@@ -515,10 +515,27 @@ sources (registries.yaml): add it there, with its credentials` otherwise). An SS
 A project added before the fragment was masked may still hold a token in clear, in
 `.armadai/pack.lock` and in the `source:` of `.armadai/project.yaml` (`pack:` or `standards:`).
 No reader rewrites them (`link`, the gate and the `grant` hook only mask what they show, and
-`link` compares the two sources in their masked form): `pack sync` does. In `project.yaml` it
-rewrites only the whole value of a `source:` key, keeping its quotes, and leaves the rest of
-the file as it is; a comment that holds the token is not rewritten. It says what it did, one
-line per file and source:
+`link` compares the two sources in their masked form): `pack sync` does, source by source, and
+only for a source whose real URL, with its credentials, your `registries.yaml` gives back.
+Masking any other would destroy the only copy of the credentials. For that source `pack sync`
+leaves both files as they are and warns (a warning, not a failure: the exit code is not
+changed):
+
+```
+  warn: <file> shows a secret of <masked source> in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again
+```
+
+In `project.yaml` it works on the text, not on the YAML: it rewrites the whole value of a
+`source:` key, keeping its quotes, and leaves the rest of the file as it is. A `source: <source>`
+inside a comment is rewritten too. A value behind an anchor (`&a`) or an alias (`*a`), or
+written on another line than its key, is not rewritten, and `pack sync` says so (again a
+warning, not a failure):
+
+```
+  warn: .armadai/project.yaml shows a secret of <masked source> in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '<masked source>' yourself
+```
+
+When it masks, it says what it did, one line per file and source:
 
 ```
   .armadai/pack.lock: the secret in the source <masked source> is now masked

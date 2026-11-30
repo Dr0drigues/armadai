@@ -360,8 +360,11 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
         failed += check_lock(root, registry, &sources, &synced);
     }
     if let Some(root) = root {
-        failed += report_masking(".armadai/pack.lock", mask_lock_secrets(root));
-        failed += report_masking(".armadai/project.yaml", mask_project_secrets(root));
+        // the user's entries as `registries.yaml` gives them, not `sources` (which also holds the
+        // project's own): with `sources`, every source could be "given back"
+        let known = effective_starter_sources();
+        failed += report_masking(".armadai/pack.lock", mask_lock_secrets(root, &known));
+        failed += report_masking(".armadai/project.yaml", mask_project_secrets(root, &known));
     }
     // a source that failed keeps its old `versions.yaml` (already warned about): no
     // signal read from it, one from a source that just synced stays
@@ -382,31 +385,44 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
     Ok(())
 }
 
-enum MaskOutcome {
-    Nothing,
-    /// the sources now written masked
-    Masked(Vec<String>),
-    /// the sources left in clear because this checkout pins its pack
-    Pinned(Vec<String>),
+/// What masking one file did, source by source (each shown masked).
+#[derive(Default)]
+struct MaskOutcome {
+    /// now written masked
+    masked: Vec<String>,
+    /// left in clear because this checkout pins its pack (counted as a failure)
+    pinned: Vec<String>,
+    /// left in clear because `registries.yaml` does not give the real URL back: masking it
+    /// would destroy the only copy of the credentials
+    kept: Vec<String>,
+    /// still in clear after the rewrite (an anchor, an alias, a value on another line)
+    unrewritten: Vec<String>,
 }
 
-/// Says what masking `file` did; returns the number of failures (a refusal under a pin, an error).
+/// Says what masking `file` did; returns the number of failures (a refusal under a pin, an
+/// error). A source kept or not rewritten is a warning, not a failure.
 fn report_masking(file: &str, outcome: anyhow::Result<MaskOutcome>) -> usize {
     match outcome {
-        Ok(MaskOutcome::Nothing) => 0,
-        Ok(MaskOutcome::Masked(shown)) => {
-            for s in shown {
+        Ok(o) => {
+            for s in &o.masked {
                 println!("  {file}: the secret in the source {s} is now masked");
             }
-            0
-        }
-        Ok(MaskOutcome::Pinned(shown)) => {
-            for s in &shown {
+            for s in &o.pinned {
                 eprintln!(
                     "  warn: {file} shows a secret of {s} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
                 );
             }
-            shown.len()
+            for s in &o.kept {
+                eprintln!(
+                    "  warn: {file} shows a secret of {s} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again"
+                );
+            }
+            for s in &o.unrewritten {
+                eprintln!(
+                    "  warn: {file} shows a secret of {s} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '{s}' yourself"
+                );
+            }
+            o.pinned.len()
         }
         Err(e) => {
             eprintln!("  warn: {e}");
@@ -415,10 +431,34 @@ fn report_masking(file: &str, outcome: anyhow::Result<MaskOutcome>) -> usize {
     }
 }
 
-/// `project.yaml`, the user's versioned file, may name a source with a secret in clear (a
-/// project added before the fragment was masked): `pack sync` rewrites that text, masked, and
-/// leaves the rest of the file as it is; under a pin it writes nothing.
-fn mask_project_secrets(root: &Path) -> anyhow::Result<MaskOutcome> {
+/// Splits the clear sources that carry a secret: those `registries.yaml` does not give back
+/// go to `out.kept`, those under a pin to `out.pinned`; the rest is returned, to be masked.
+fn sort_for_masking(
+    root: &Path,
+    clear: Vec<String>,
+    known: &[RegistrySource],
+    out: &mut MaskOutcome,
+) -> anyhow::Result<Vec<String>> {
+    if clear.is_empty() {
+        return Ok(clear);
+    }
+    let pin = lock::read_pin(root)?.is_some();
+    let mut to_mask = Vec::new();
+    for s in clear {
+        let shown = source::recorded(&s);
+        if !source::can_mask(&s, known) {
+            out.kept.push(shown);
+        } else if pin {
+            out.pinned.push(shown);
+        } else {
+            to_mask.push(s);
+        }
+    }
+    Ok(to_mask)
+}
+
+/// The sources `project.yaml` declares (pack and standards), deduplicated.
+fn declared_sources(root: &Path) -> Vec<String> {
     let mut sources: Vec<String> = status::declared(root)
         .map(|d| d.source)
         .into_iter()
@@ -430,30 +470,48 @@ fn mask_project_secrets(root: &Path) -> anyhow::Result<MaskOutcome> {
     );
     sources.sort();
     sources.dedup();
-    sources.retain(|s| source::recorded(s) != *s);
-    if sources.is_empty() {
-        return Ok(MaskOutcome::Nothing);
-    }
-    if lock::read_pin(root)?.is_some() {
-        return Ok(MaskOutcome::Pinned(
-            sources.iter().map(|s| source::recorded(s)).collect(),
-        ));
+    sources
+}
+
+/// `project.yaml`, the user's versioned file, may name a source with a secret in clear (a
+/// project added before the fragment was masked): `pack sync` rewrites that text, masked,
+/// only when `known` (the user's `registries.yaml`) gives the real URL back, and leaves the
+/// rest of the file as it is; under a pin it writes nothing.
+fn mask_project_secrets(root: &Path, known: &[RegistrySource]) -> anyhow::Result<MaskOutcome> {
+    let mut out = MaskOutcome::default();
+    let mut clear = declared_sources(root);
+    clear.retain(|s| source::recorded(s) != *s);
+    let to_mask = sort_for_masking(root, clear, known, &mut out)?;
+    if to_mask.is_empty() {
+        return Ok(out);
     }
     let path = root.join(".armadai/project.yaml");
-    let (text, done) = mask_source_values(&std::fs::read_to_string(&path)?, &sources);
-    if done.is_empty() {
-        return Ok(MaskOutcome::Nothing);
+    let before = std::fs::read_to_string(&path)?;
+    let text = mask_source_values(&before, &to_mask);
+    if text != before {
+        std::fs::write(&path, text)?;
     }
-    std::fs::write(&path, text)?;
-    Ok(MaskOutcome::Masked(done))
+    // what is said follows what the file now holds, not what the rewrite believes it did
+    let left = declared_sources(root);
+    for s in to_mask {
+        let shown = source::recorded(&s);
+        if left.contains(&s) {
+            out.unrewritten.push(shown);
+        } else {
+            out.masked.push(shown);
+        }
+    }
+    Ok(out)
 }
 
 /// Rewrites, in the text of `project.yaml`, each `source:` value that is exactly one of
 /// `sources` into its masked form, keeping its quotes (a bare value becomes single-quoted: a
-/// masked `***@host` is not a bare YAML scalar). Nothing else is touched, a comment holding
-/// the token included. Returns the text and the masked sources it rewrote.
-fn mask_source_values(text: &str, sources: &[String]) -> (String, Vec<String>) {
-    let mut done = Vec::new();
+/// masked `***@host` is not a bare YAML scalar). It works on text, not on YAML: any
+/// `source: <source>` whose key follows a blank, a `-`, a `{` or a `,` is rewritten, a
+/// comment included (`# source: <source>`). Other text is untouched. A value behind an
+/// anchor (`&a`) or an alias (`*a`), or written on another line than its key, is not
+/// rewritten: `mask_project_secrets` reports those (S8f).
+fn mask_source_values(text: &str, sources: &[String]) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         let flow = line.contains('{');
@@ -495,39 +553,42 @@ fn mask_source_values(text: &str, sources: &[String]) -> (String, Vec<String>) {
             };
             out.push_str(&new);
             rest = &value[len..];
-            if !done.contains(&masked) {
-                done.push(masked);
-            }
         }
         out.push_str(rest);
     }
-    (out, done)
+    out
 }
 
 /// A lock written before the fragment was masked may hold a secret in clear: `pack sync`, an
-/// explicit command, rewrites `.armadai/pack.lock` masked (no reader ever writes), and under a
-/// pin writes nothing.
-fn mask_lock_secrets(root: &Path) -> anyhow::Result<MaskOutcome> {
+/// explicit command, rewrites `.armadai/pack.lock` masked (no reader ever writes) only for a
+/// source `known` (the user's `registries.yaml`) gives back, and under a pin writes nothing.
+fn mask_lock_secrets(root: &Path, known: &[RegistrySource]) -> anyhow::Result<MaskOutcome> {
     // an unreadable lock is already warned about by `check_lock`
     let Ok(Some(mut file)) = lock::read_committed(root) else {
-        return Ok(MaskOutcome::Nothing);
+        return Ok(MaskOutcome::default());
     };
-    let mut shown = Vec::new();
+    let mut out = MaskOutcome::default();
+    let mut clear: Vec<String> = file
+        .team
+        .iter()
+        .chain(file.standards.iter())
+        .map(|l| l.source.clone())
+        .filter(|s| source::recorded(s) != *s)
+        .collect();
+    clear.sort();
+    clear.dedup();
+    let to_mask = sort_for_masking(root, clear, known, &mut out)?;
+    if to_mask.is_empty() {
+        return Ok(out);
+    }
     for l in file.team.iter_mut().chain(file.standards.iter_mut()) {
-        let masked = source::recorded(&l.source);
-        if masked != l.source {
-            l.source = masked.clone();
-            shown.push(masked);
+        if to_mask.contains(&l.source) {
+            l.source = source::recorded(&l.source);
         }
     }
-    if shown.is_empty() {
-        return Ok(MaskOutcome::Nothing);
-    }
-    if lock::read_pin(root)?.is_some() {
-        return Ok(MaskOutcome::Pinned(shown));
-    }
+    out.masked = to_mask.iter().map(|s| source::recorded(s)).collect();
     lock::write(root, &file)?;
-    Ok(MaskOutcome::Masked(shown))
+    Ok(out)
 }
 
 /// The locked snapshot (M5c's cure) and the lock's tag (M3, M3b) of the team pack and of each
@@ -781,18 +842,77 @@ mod tests {
     #[test]
     fn mask_source_values_rewrites_whole_values_only() {
         let text = format!(
-            "# was {LONG} before\npack: {{ name: demo, source: '{SHORT}', version: '^1' }}\nstandards:\n  - name: other\n    source: \"{LONG}\"\n    version: '^1'\n  - name: bare\n    source: {SHORT} # note\n  - name: kept\n    source: git@example.com:org/p.git\n"
+            "# was {LONG} before\npack: {{ name: demo, source: '{SHORT}', version: '^1' }}\nstandards:\n  - name: other\n    source: \"{LONG}\"\n    version: '^1'\n  - name: bare\n    source: {SHORT} # note\n  - name: kept\n    source: git@example.com:org/p.git\n  - resource: {SHORT}\n# source: {SHORT}\n  - source: &a {SHORT}\n"
         );
         let sources = vec![SHORT.to_string(), LONG.to_string()];
-        let (out, done) = mask_source_values(&text, &sources);
+        let out = mask_source_values(&text, &sources);
         assert_eq!(
             out,
-            "# was https://example.com/packs.tar.gz#TOKENFRAGXX before\npack: { name: demo, source: 'https://example.com/packs.tar.gz#***', version: '^1' }\nstandards:\n  - name: other\n    source: \"https://example.com/packs.tar.gz#***\"\n    version: '^1'\n  - name: bare\n    source: 'https://example.com/packs.tar.gz#***' # note\n  - name: kept\n    source: git@example.com:org/p.git\n"
+            "# was https://example.com/packs.tar.gz#TOKENFRAGXX before\npack: { name: demo, source: 'https://example.com/packs.tar.gz#***', version: '^1' }\nstandards:\n  - name: other\n    source: \"https://example.com/packs.tar.gz#***\"\n    version: '^1'\n  - name: bare\n    source: 'https://example.com/packs.tar.gz#***' # note\n  - name: kept\n    source: git@example.com:org/p.git\n  - resource: @SHORT@\n# source: 'https://example.com/packs.tar.gz#***'\n  - source: &a @SHORT@\n"
+                .replace("@SHORT@", SHORT)
         );
-        assert_eq!(
-            done,
-            vec!["https://example.com/packs.tar.gz#***".to_string()]
+    }
+
+    /// Each source is decided on its own: the one `registries.yaml` gives back is masked, the
+    /// other keeps its value in both files, whichever comes first.
+    #[test]
+    fn masking_is_decided_source_by_source() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path();
+        let (a, b) = (
+            "https://example.com/a.tar.gz#TOKENAAAA",
+            "https://example.com/b.tar.gz#TOKENBBBB",
         );
+        let (ma, mb) = (source::recorded(a), source::recorded(b));
+        std::fs::create_dir_all(root.join(".armadai")).unwrap();
+        let project = format!(
+            "schema_version: 1\npack: {{ name: demo, source: '{a}', version: '^1' }}\nstandards:\n  - name: rules\n    source: '{b}'\n    version: '^1'\n"
+        );
+        std::fs::write(root.join(".armadai/project.yaml"), &project).unwrap();
+        let entry = |p: &str, s: &str| {
+            format!(
+                "  pack: {p}\n  source: '{s}'\n  resolved:\n    version: 1.0.0\n    tag: {p}-v1.0.0\n    commit: '0000000000000000000000000000000000000000'\n"
+            )
+        };
+        let lock = format!(
+            "format: 1\npack: demo\nsource: '{a}'\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: '0000000000000000000000000000000000000000'\nstandards:\n- {}",
+            entry("rules", b).trim_start()
+        );
+        std::fs::write(root.join(".armadai/pack.lock"), &lock).unwrap();
+        for known in [
+            vec![RegistrySource {
+                url: a.into(),
+                kind: None,
+            }],
+            vec![RegistrySource {
+                url: b.into(),
+                kind: None,
+            }],
+        ] {
+            let (given, kept) = if known[0].url == a {
+                (&ma, &mb)
+            } else {
+                (&mb, &ma)
+            };
+            std::fs::write(root.join(".armadai/project.yaml"), &project).unwrap();
+            std::fs::write(root.join(".armadai/pack.lock"), &lock).unwrap();
+            let l = mask_lock_secrets(root, &known).unwrap();
+            let p = mask_project_secrets(root, &known).unwrap();
+            for o in [&l, &p] {
+                assert_eq!(o.masked, vec![given.clone()]);
+                assert_eq!(o.kept, vec![kept.clone()]);
+                assert!(o.pinned.is_empty() && o.unrewritten.is_empty());
+            }
+            let (lock_now, project_now) = (
+                std::fs::read_to_string(root.join(".armadai/pack.lock")).unwrap(),
+                std::fs::read_to_string(root.join(".armadai/project.yaml")).unwrap(),
+            );
+            let (clear_kept, clear_given) = if known[0].url == a { (b, a) } else { (a, b) };
+            for text in [&lock_now, &project_now] {
+                assert!(text.contains(clear_kept), "{text}");
+                assert!(!text.contains(clear_given), "{text}");
+            }
+        }
     }
 
     #[test]

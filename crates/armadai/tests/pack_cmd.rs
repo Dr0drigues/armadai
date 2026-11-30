@@ -343,8 +343,15 @@ fn fake_git(dir: &Path, body: &str) -> String {
     format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
 }
 
+/// The S8e lines for `file`: `registries.yaml` does not give `shown`'s real URL back.
+fn kept_line(file: &str, shown: &str) -> String {
+    format!(
+        "  warn: {file} shows a secret of {shown} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again"
+    )
+}
+
 #[test]
-fn sync_masks_the_secrets_of_a_source() {
+fn sync_leaves_a_source_registries_yaml_does_not_give_back() {
     let env = Env::new();
     let c1 = env.publish("1.0.0");
     git(&env.origin(), &["tag", "demo-v1.0.0"]);
@@ -369,35 +376,41 @@ done
 exec "$REAL" "$@""#,
     );
     let origin = env.url();
-    let run = env.run(&["pack", "sync"], &[("PATH", &path), ("ORIGIN", &origin)]);
-    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let envs = [("PATH", path.as_str()), ("ORIGIN", origin.as_str())];
+    let lock_before = env.lock_bytes();
+    let project_before = std::fs::read(env.root().join(".armadai/project.yaml")).unwrap();
     let shown = armadai_core::registries::redact_url(good);
-    // the lock and project.yaml of the fixture hold the secret in clear: `pack sync` masks both
-    assert_eq!(
-        run.out,
-        format!(
-            "Synced {shown}: 1 pack(s), 1 version(s)\n  .armadai/pack.lock: the secret in the source {shown} is now masked\n  .armadai/project.yaml: the secret in the source {shown} is now masked\n"
-        )
-    );
-    let m2 = format!(
-        "note: {shown} comes from .armadai/project.yaml (pack demo), not from your registries.yaml"
-    );
-    assert!(run.err_has(&m2), "{}", run.err);
-    for secret in ["s3cret", "QSECRET"] {
-        assert!(
-            !run.out.contains(secret) && !run.err.contains(secret),
-            "{}{}",
+    for pass in 1..=2 {
+        let run = env.run(&["pack", "sync"], &envs);
+        // `bad` fails as before: that, and only that, is the failure
+        assert_eq!(run.code, Some(1), "pass {pass}: {}{}", run.out, run.err);
+        assert_eq!(
             run.out,
+            format!("Synced {shown}: 1 pack(s), 1 version(s)\n"),
+            "pass {pass}"
+        );
+        for file in [".armadai/pack.lock", ".armadai/project.yaml"] {
+            assert!(
+                run.err_has(&kept_line(file, &shown)),
+                "pass {pass}: {}",
+                run.err
+            );
+        }
+        assert!(
+            !run.err.contains("matches none"),
+            "pass {pass}: {}",
             run.err
         );
+        // the only copy of the credentials is still there
+        assert_eq!(env.lock_bytes(), lock_before, "pass {pass}");
+        assert_eq!(
+            std::fs::read(env.root().join(".armadai/project.yaml")).unwrap(),
+            project_before,
+            "pass {pass}"
+        );
+        let link = env.run(&["link", "--target", "claude"], &envs);
+        assert_eq!(link.code, Some(0), "pass {pass}: {}{}", link.out, link.err);
     }
-    assert!(
-        run.err
-            .lines()
-            .any(|l| l.starts_with("  warn: failed to sync starter source ")),
-        "{}",
-        run.err
-    );
 }
 
 #[test]
@@ -3727,6 +3740,62 @@ fn sync_masks_a_fragment_secret_left_in_the_lock() {
     assert!(!lock.contains("TOKENFRAG"), "{lock}");
     assert!(lock.contains(&format!("source: {masked}")), "{lock}");
     // the masked source still finds its entry of registries.yaml
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn sync_masks_nothing_when_registries_yaml_is_empty() {
+    let (env, path, _clear, masked) = fragment_lock();
+    env.registries(&[]);
+    let lock_before = env.lock_bytes();
+    let project_before = env.text(".armadai/project.yaml");
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    // S8e is a warning, not a failure: the exit code is rc.15's
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    for file in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(run.err_has(&kept_line(file, &masked)), "{}", run.err);
+    }
+    assert!(!run.out.contains("is now masked"), "{}", run.out);
+    assert_eq!(env.lock_bytes(), lock_before);
+    assert_eq!(env.text(".armadai/project.yaml"), project_before);
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn sync_names_a_source_value_it_cannot_rewrite() {
+    let (env, path, clear, masked) = fragment_lock();
+    // the value of `source:` on the next line, indented: a plain YAML scalar the text rewrite misses
+    let project = env.text(".armadai/project.yaml");
+    let moved = project.replace(
+        &format!("source: '{clear}'"),
+        &format!("source:\n    '{clear}'"),
+    );
+    assert_ne!(moved, project, "{project}");
+    put(&env.root(), ".armadai/project.yaml", &moved);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(
+        run.out_has(&format!(
+            "  .armadai/pack.lock: the secret in the source {masked} is now masked"
+        )),
+        "{}",
+        run.out
+    );
+    assert!(
+        !run.out.contains(".armadai/project.yaml: the secret"),
+        "{}",
+        run.out
+    );
+    assert!(
+        run.err_has(&format!(
+            "  warn: .armadai/project.yaml shows a secret of {masked} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '{masked}' yourself"
+        )),
+        "{}",
+        run.err
+    );
+    assert_eq!(env.text(".armadai/project.yaml"), moved);
     let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
     assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
 }
