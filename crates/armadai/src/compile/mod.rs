@@ -401,7 +401,7 @@ pub fn find_project(cwd: &Path) -> anyhow::Result<PathBuf> {
                 d.display()
             );
         }
-        if d.join(".git").exists() {
+        if crate::worktree::has_dot_git(d) {
             break;
         }
         dir = d.parent();
@@ -462,6 +462,21 @@ mod tests {
         );
         write(dir, ".armadai/skills/s/scripts/run.sh", "#!/bin/sh\n");
         armadai_model::load_checked(dir).unwrap().0
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_project_stops_at_a_dangling_dot_git_link() {
+        let t = tempfile::tempdir().unwrap();
+        write(t.path(), ".armadai/project.yaml", "schema_version: 1\n");
+        let child = t.path().join("child");
+        std::fs::create_dir_all(&child).unwrap();
+        std::os::unix::fs::symlink(t.path().join("nowhere"), child.join(".git")).unwrap();
+        let err = find_project(&child).unwrap_err().to_string();
+        assert!(err.starts_with("no ArmadAI project found"), "{err}");
+        // control: without the link, the project above is found
+        std::fs::remove_file(child.join(".git")).unwrap();
+        assert_eq!(find_project(&child).unwrap(), t.path());
     }
 
     #[test]

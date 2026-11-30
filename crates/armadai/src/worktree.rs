@@ -31,21 +31,10 @@ fn gitdir_of_file(d: &Path, dot_git: &Path) -> Option<PathBuf> {
     Some(clean(&base.join(gitdir)))
 }
 
-/// The git directory of the checkout holding `dir`: `<d>/.git` when it is a folder,
-/// the `gitdir:` value of `<d>/.git` resolved against `<d>` when it is a file
-/// (git writes it relative with `worktree.useRelativePaths`). `d` is `dir` or its
-/// nearest ancestor holding a `.git`.
-pub(crate) fn git_dir_of(dir: &Path) -> Option<PathBuf> {
-    for d in dir.ancestors() {
-        let dot_git = d.join(".git");
-        if dot_git.is_dir() {
-            return Some(dot_git);
-        }
-        if dot_git.is_file() {
-            return gitdir_of_file(d, &dot_git);
-        }
-    }
-    None
+/// Whether `d` holds a `.git` entry of any kind (folder, file, dangling link): the one test
+/// every upward walk uses to stop at the nearest checkout.
+pub(crate) fn has_dot_git(d: &Path) -> bool {
+    d.join(".git").symlink_metadata().is_ok()
 }
 
 /// For a caller that must not guess: the nearest ancestor of `dir` with a `.git` (of any
@@ -56,8 +45,8 @@ pub(crate) fn git_dir_of(dir: &Path) -> Option<PathBuf> {
 pub(crate) fn git_dir_checked(dir: &Path) -> Result<Option<PathBuf>, PathBuf> {
     let Some((d, dot_git)) = dir
         .ancestors()
+        .find(|d| has_dot_git(d))
         .map(|d| (d, d.join(".git")))
-        .find(|(_, g)| g.symlink_metadata().is_ok())
     else {
         return Ok(None);
     };
@@ -74,7 +63,7 @@ pub(crate) fn git_dir_checked(dir: &Path) -> Result<Option<PathBuf>, PathBuf> {
 /// The main checkout behind a linked worktree; `None` in a main checkout, in a
 /// submodule or outside git. A worktree's git dir is `<repo>/.git/worktrees/<name>`.
 pub(crate) fn main_checkout_of(dir: &Path) -> Option<PathBuf> {
-    let gd = git_dir_of(dir)?;
+    let gd = git_dir_checked(dir).ok().flatten()?;
     let parts: Vec<_> = gd.components().collect();
     let i = parts.len().checked_sub(3)?;
     if parts[i].as_os_str() != ".git" || parts[i + 1].as_os_str() != "worktrees" {
@@ -98,8 +87,8 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         fs::create_dir_all(t.path().join("m/.git")).unwrap();
         assert_eq!(
-            git_dir_of(&t.path().join("m")),
-            Some(t.path().join("m/.git"))
+            git_dir_checked(&t.path().join("m")),
+            Ok(Some(t.path().join("m/.git")))
         );
         assert_eq!(main_checkout_of(&t.path().join("m")), None);
     }
@@ -181,8 +170,8 @@ mod tests {
     fn an_absolute_gitdir_file_gives_the_main_checkout() {
         let t = tempfile::tempdir().unwrap();
         let gd = t.path().join("main/.git/worktrees/wt");
+        fs::create_dir_all(&gd).unwrap();
         dotgit(&t.path().join("wt"), &format!("gitdir: {}\n", gd.display()));
-        assert_eq!(git_dir_of(&t.path().join("wt")), Some(gd));
         assert_eq!(
             main_checkout_of(&t.path().join("wt")),
             Some(t.path().join("main"))
@@ -193,13 +182,10 @@ mod tests {
     fn a_relative_gitdir_is_resolved_against_the_dir_of_the_dot_git_file() {
         let t = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(t.path()).unwrap();
+        fs::create_dir_all(root.join("main/.git/worktrees/wt-rel")).unwrap();
         dotgit(
             &root.join("wt-rel"),
             "gitdir: ../main/.git/worktrees/wt-rel\n",
-        );
-        assert_eq!(
-            git_dir_of(&root.join("wt-rel")),
-            Some(root.join("main/.git/worktrees/wt-rel"))
         );
         assert_eq!(
             main_checkout_of(&root.join("wt-rel")),
@@ -216,13 +202,10 @@ mod tests {
             &root.join("real/x/wt-rel"),
             "gitdir: ../main/.git/worktrees/wt-rel\n",
         );
+        fs::create_dir_all(root.join("real/x/main/.git/worktrees/wt-rel")).unwrap();
         fs::create_dir_all(root.join("other")).unwrap();
         std::os::unix::fs::symlink(root.join("real/x/wt-rel"), root.join("other/wt-link")).unwrap();
         let via_link = root.join("other/wt-link");
-        assert_eq!(
-            git_dir_of(&via_link),
-            Some(root.join("real/x/main/.git/worktrees/wt-rel"))
-        );
         assert_eq!(main_checkout_of(&via_link), Some(root.join("real/x/main")));
     }
 
@@ -230,10 +213,10 @@ mod tests {
     fn a_subfolder_finds_the_checkout_above() {
         let t = tempfile::tempdir().unwrap();
         let gd = t.path().join("main/.git/worktrees/wt");
+        fs::create_dir_all(&gd).unwrap();
         dotgit(&t.path().join("wt"), &format!("gitdir: {}\n", gd.display()));
         let sub = t.path().join("wt/a/b");
         fs::create_dir_all(&sub).unwrap();
-        assert_eq!(git_dir_of(&sub), Some(gd));
         assert_eq!(main_checkout_of(&sub), Some(t.path().join("main")));
     }
 
@@ -241,7 +224,6 @@ mod tests {
     fn outside_git_there_is_nothing() {
         let t = tempfile::tempdir().unwrap();
         assert!(t.path().ancestors().all(|a| !a.join(".git").exists()));
-        assert_eq!(git_dir_of(t.path()), None);
         assert_eq!(main_checkout_of(t.path()), None);
     }
 
@@ -249,11 +231,23 @@ mod tests {
     fn a_submodule_is_not_a_worktree() {
         let t = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(t.path()).unwrap();
+        fs::create_dir_all(root.join("main/.git/modules/msub")).unwrap();
         dotgit(&root.join("main/msub"), "gitdir: ../.git/modules/msub\n");
-        assert_eq!(
-            git_dir_of(&root.join("main/msub")),
-            Some(root.join("main/.git/modules/msub"))
-        );
         assert_eq!(main_checkout_of(&root.join("main/msub")), None);
+    }
+
+    #[test]
+    fn main_checkout_of_is_none_behind_a_gitdir_that_leads_nowhere() {
+        let t = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(t.path()).unwrap();
+        // shaped like a worktree's, but the folder is gone
+        dotgit(
+            &root.join("w"),
+            &format!(
+                "gitdir: {}\n",
+                root.join("absent/.git/worktrees/w").display()
+            ),
+        );
+        assert_eq!(main_checkout_of(&root.join("w")), None);
     }
 }

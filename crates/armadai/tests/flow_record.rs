@@ -96,6 +96,7 @@ fn a_worktree_session_logs_into_the_main_checkout() {
     project(&main);
     let wt = root.path().join("wt");
     std::fs::create_dir_all(&wt).unwrap();
+    std::fs::create_dir_all(main.join(".git/worktrees/wt")).unwrap();
     std::fs::write(
         wt.join(".git"),
         format!("gitdir: {}/.git/worktrees/wt\n", main.to_string_lossy()),

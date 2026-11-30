@@ -143,8 +143,8 @@ in that view, so the gate cannot tell whether it was `strict`: a project that wa
 `strict` and then lost its snapshot would otherwise silently lose its gate. A view that opens but
 whose merged project has errors is still "no opinion" (the invalid-project case above).
 
-The gate finds the project from the session's directory upwards (without crossing a `.git`
-boundary), and from a git worktree falls back to the main checkout when the worktree has no
+The gate finds the project from the session's directory upwards (the nearest `.git`, of any kind, a
+link that leads nowhere included, ends the climb), and from a git worktree falls back to the main checkout when the worktree has no
 `.armadai/` of its own. Inside a git submodule there is no such fallback to the superproject.
 
 The gate and the `grant` hook decide on the lock of the checkout they resolve the project in, so a checkout that has

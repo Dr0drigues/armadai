@@ -812,6 +812,8 @@ mod tests {
         write_project(&main, STRICT);
         let wt = root.path().join("wt");
         std::fs::create_dir_all(&wt).unwrap();
+        // the git directory exists: a `gitdir:` that leads nowhere is no worktree
+        std::fs::create_dir_all(main.join(".git/worktrees/wt")).unwrap();
         std::fs::write(
             wt.join(".git"),
             format!("gitdir: {}/.git/worktrees/wt\n", main.to_string_lossy()),

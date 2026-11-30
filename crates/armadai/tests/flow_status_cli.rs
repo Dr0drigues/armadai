@@ -216,6 +216,7 @@ fn a_worktree_reads_the_logs_of_its_main_checkout() {
     looping(&env, "s1", T0);
     let wt = env.dir.path().join("wt");
     std::fs::create_dir_all(&wt).unwrap();
+    std::fs::create_dir_all(env.root().join(".git/worktrees/wt")).unwrap();
     std::fs::write(
         wt.join(".git"),
         format!(
