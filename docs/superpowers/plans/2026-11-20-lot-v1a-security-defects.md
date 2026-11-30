@@ -52,6 +52,8 @@ Seul `rustix` bouge (`linux-raw-sys 0.12.1` reste). Même résultat dans `frozen
 
 **Versions verrouillées par T8** (diff du lock de T8) : `jiff` 1.0.3, `jiff-core` 1.0.2, `jiff-static` 1.0.3, `portable-atomic` 1.15.0, `portable-atomic-util` 0.2.8 : les mêmes cinq paquets, `jiff`, `jiff-core` et `jiff-static` à une version de correctif plus récente que celle mesurée le 2026-11-20. La contrainte reste le caret `version = "1.0.1"`, que 1.0.3 satisfait. Décidé (Dimitri, 2026-11-30 : « Garder 1.0.3 (Recommandé) »).
 
+**Ajoutés par T9w** (`d2baf3e`, compilés pour Windows seulement) : `jiff-tzdb` 1.0.0 et `jiff-tzdb-platform` 1.0.0, acceptés au lock par la décision de Dimitri du 2026-11-30 (« Mesurer puis corriger (Recommandé) », § 6). Sous macOS, `cargo tree -i jiff-tzdb` ne rend rien. `cargo audit` propre (129 paquets).
+
 Commande employée :
 ```bash
 d=$(bash <worktree>/.claude/skills/armadai-rules/scripts/scratch.sh new jifflock)
@@ -103,7 +105,7 @@ flowchart LR
     T6["T6 cli : A5 liens hors .armadai"]
     T2 --> T7["T7 cli : A7 skills_registry"]
     T8["T8 adapter : A2 jiff + linked_at"] --> T9["T9 cli : A2 grant, journal, flow status, models"]
-    T9 -->|"sonde Windows"| T9w["T9w cli : A2 fuseau sous Windows (conditionnel)"]
+    T9 -->|"sonde Windows"| T9w["T9w adapter : A2 fuseau sous Windows"]
   end
   subgraph PR2["PR 2 : fix/v1a-robustness (part de PR 1)"]
     T10["T10 cli : A3 worktree, find_project, journal"] --> T11["T11 adapter : A3 gate"]
@@ -270,23 +272,24 @@ Livré en `d1dedc0`, complété en `488570a` (rejet de `guardian` sur `d1dedc0`)
   - Nouveau `a_span_past_the_end_of_time_is_refused` (`grant.rs`, `488570a`) : `span` de 99 999 999 h sur `read-logs` → `plan_grant` rend exactement `the end of grant read-logs is out of range`. Mutation : `checked_add(..).unwrap()` → panique, rouge.
   - `the_state_reads_back_and_a_bad_one_reads_as_none` : vert sans changement (littéral `Z` et `since: nope`).
   - Journal : `tests/journal.rs`, sous `TZ=Europe/Paris`, compare l'heure affichée à celle calculée dans le test. Mutation : formater en UTC au lieu du fuseau système → rouge.
-- [x] Mesure finale (journal du 2026-11-30, constructeur de `d1dedc0`, et diff relu par `Explore`) : diff du lock de T9 = 23 noms retirés, aucun ajouté ; ce sont les 23 noms du § 0.3. Avec T8 : 5 ajoutés (§ 0.3). L'écart 23/24 du § 0.3 est levé : le « 24 » comptait aussi `rustix` 1.1.4 → 1.1.6 (T1), compté une fois de plus par version dans un diff contre `master`. `cargo audit` propre.
+- [x] Mesure finale (journal du 2026-11-30, constructeur de `d1dedc0`, et diff relu par `Explore`) : diff du lock de T9 = 23 noms retirés, aucun ajouté ; ce sont les 23 noms du § 0.3. Avec T8 : 5 ajoutés (§ 0.3). L'écart 23/24 du § 0.3 est levé : le « 24 » comptait aussi `rustix` 1.1.4 → 1.1.6 (T1), compté une fois de plus par version dans un diff contre `master`. `cargo audit` propre. Puis T9w (`d2baf3e`) : 2 ajoutés, `jiff-tzdb` 1.0.0 et `jiff-tzdb-platform` 1.0.0, compilés pour Windows seulement (décision de Dimitri du 2026-11-30, § 0.3).
 - Limites connues :
   - Un état écrit par rc.15 dont l'échéance est absurde (an `+13434`, écrit par `--for 99999999h`) n'est plus relu : `grants.yaml does not read`, et le hook ne donne aucun avis (jamais d'`allow` sur un état illisible). Constat de `guardian` sur `d1dedc0` ; pas de correctif : l'utilisateur relance `armadai grant` ou `armadai revoke`.
   - `tests/journal.rs` (par `TimeZone::get("Europe/Paris")`) et `the_local_zone_is_read_under_tz_europe_paris` dépendent de `/usr/share/zoneinfo` de la machine de test ; les tests de `grant.rs` non (règle POSIX).
-  - Windows : `tzdb-zoneinfo` ne lit aucun dossier hors Unix ; un binaire Windows montrerait peut-être ses heures en UTC. Voir T9w.
+  - Windows : `tzdb-zoneinfo` ne lit aucun dossier hors Unix ; un binaire Windows montrait ses heures en UTC (`Etc/Unknown`). Confirmé par la sonde de T9w, corrigé en `d2baf3e`. Limite qui reste : la CI du dépôt ne tourne pas sous Windows, donc rien n'empêche une régression future (par exemple la suppression de la section `cfg(windows)` de `crates/armadai/Cargo.toml`).
 - Commits : `fix(deps): replace chrono with jiff (RUSTSEC-2026-0543, #576)` (`d1dedc0`) ; `test(grant): cover the nine-digit instant form and the out-of-range end of a grant` (`488570a`).
 
-### T9w (cli-specialist) — A2 : fuseau horaire sous Windows
+### T9w (adapter-specialist) — A2 : fuseau horaire sous Windows
 
-Décidé (Dimitri, 2026-11-30 : « Mesurer puis corriger (Recommandé) »). Constat de `guardian` sur `d1dedc0` (**déduit**, non mesuré) : `tzdb-zoneinfo` n'a aucune base à lire hors Unix, donc sous Windows les heures (`grant --until`, `journal show`) seraient en UTC. Résultat de la sonde **pas encore connu** : la suite est conditionnelle.
+Décidé (Dimitri, 2026-11-30 : « Mesurer puis corriger (Recommandé) »). Constat de `guardian` sur `d1dedc0` (**déduit** alors, non mesuré) : `tzdb-zoneinfo` n'a aucune base à lire hors Unix, donc sous Windows les heures (`grant --until`, `journal show`) seraient en UTC. **Mesuré** par la sonde, run 46389393672 (`windows-latest`, fuseau `Romance Standard Time`) : sans la fonctionnalité, `iana_name = None` et `local_now = 2026-11-30T09:20:53.7494332Z[Etc/Unknown]` ; avec `--features jiff/tzdb-bundle-platform`, `iana_name = Some("Europe/Paris")` et `local_now = 2026-11-30T10:20:58.4778593+01:00[Europe/Paris]`. Le constat est confirmé et corrigé en `d2baf3e`. Tâche construite par `adapter-specialist`.
 
-- [ ] Sonde (branche jetable `probe/jiff-windows-tz`, jamais fusionnée) : un job sur un runner Windows de la CI, fuseau du runner réglé sur une zone non UTC (par exemple `tzutil /s "Romance Standard Time"`), qui imprime `jiff::tz::TimeZone::system()` et une heure locale connue. Deux passes : sans, puis avec la fonctionnalité `tzdb-bundle-platform`. Rapport : sortie des deux passes, diff du lock de la seconde.
-- [ ] **Si** la première passe montre UTC (ou `Etc/Unknown`) et la seconde l'heure locale : `crates/armadai/Cargo.toml` gagne une section `[target.'cfg(windows)'.dependencies]` qui ajoute `tzdb-bundle-platform` aux fonctionnalités de `jiff` pour Windows seulement (Unix garde `tzdb-zoneinfo`). Paquets nouveaux au lock : `jiff-tzdb-platform` et `jiff-tzdb`, acceptés par la décision du 2026-11-30 ; tout autre paquet : s'arrêter et rapporter. `cargo audit` propre, barrière complète.
-- [ ] **Si** la première passe montre déjà l'heure locale : rien à changer ; la limite Windows de T9 est retirée du plan, avec la sortie de la sonde.
-- [ ] Autre résultat (seconde passe aussi en UTC, ou échec du job) : s'arrêter et rendre la sortie à `lead`.
-- Test : la sonde elle-même, sortie citée dans le rapport. Aucun test du dépôt ne peut changer le fuseau de Windows, et la CI du dépôt ne tourne pas sous Windows.
-- Commit (si correctif) : `fix(deps): bundle the time zone database for jiff on Windows (#576)`.
+- [x] Sonde (branche jetable `probe/jiff-windows-tz`, jamais fusionnée) : un job sur un runner Windows de la CI, fuseau du runner réglé par `tzutil /s "Romance Standard Time"`, qui imprime `jiff::tz::TimeZone::system()` et l'heure locale. Deux passes, sorties citées ci-dessus (run 46389393672) : sans la fonctionnalité, `Etc/Unknown` (UTC) ; avec `tzdb-bundle-platform`, `Europe/Paris` en `+01:00`.
+- [x] **Si** la première passe montre UTC (ou `Etc/Unknown`) et la seconde l'heure locale (cas mesuré) : `crates/armadai/Cargo.toml` gagne une section `[target.'cfg(windows)'.dependencies]` qui ajoute `tzdb-bundle-platform` aux fonctionnalités de `jiff` pour Windows seulement (Unix garde `tzdb-zoneinfo`). Fait en `d2baf3e`. Paquets nouveaux au lock : `jiff-tzdb` 1.0.0 et `jiff-tzdb-platform` 1.0.0, acceptés par la décision du 2026-11-30, aucun autre. `cargo audit` propre (129 paquets), barrière complète. Sous macOS, `jiff-tzdb` n'est pas compilé (`cargo tree -i jiff-tzdb` ne rend rien).
+- [x] Preuve finale : run 46390113988 sur `59638c0`, enfant direct de `d2baf3e` qui n'ajoute que la sonde, lancé avec `--locked` et sans option en plus : `iana_name = Some("Europe/Paris")`. La section `cfg(windows)` suffit, sans fonctionnalité passée à la main.
+- Non applicable : « **Si** la première passe montre déjà l'heure locale » (elle montrait `Etc/Unknown`).
+- Non applicable : « Autre résultat (seconde passe aussi en UTC, ou échec du job) » (la seconde passe et la preuve finale montrent `Europe/Paris`).
+- Test : la sonde elle-même, sorties citées ci-dessus. Aucun test du dépôt ne peut changer le fuseau de Windows, et la CI du dépôt ne tourne pas sous Windows (limite reprise en T9).
+- Commit : `fix(deps): read the Windows time zone with jiff's bundled database (#576)` (`d2baf3e`).
 
 ### Tests hors des tâches prévues (ajoutés à la PR 1)
 
@@ -451,4 +454,4 @@ Décisions prises pendant les tâches :
 - 2026-11-30, texte `the end of grant {level} is out of range` : « Validé » (S10, § 5 ; T9).
 - 2026-11-30, fuseau horaire sous Windows : « Mesurer puis corriger (Recommandé) » ; sonde sur un runner Windows de la CI, `tzdb-bundle-platform` pour Windows seulement si UTC est confirmé, `jiff-tzdb-platform` et `jiff-tzdb` acceptés au lock dans ce cas (T9w).
 
-Aucune question n'est ouverte ; le résultat de la sonde de T9w est attendu.
+Aucune question n'est ouverte.
