@@ -382,7 +382,8 @@ exec "$REAL" "$@""#,
     let shown = armadai_core::registries::redact_url(good);
     for pass in 1..=2 {
         let run = env.run(&["pack", "sync"], &envs);
-        // `bad` fails as before: that, and only that, is the failure
+        // The code 1 comes from `bad` alone. That S8e is not a failure is kept by
+        // `sync_masks_nothing_when_registries_yaml_is_empty`, which exits 0.
         assert_eq!(run.code, Some(1), "pass {pass}: {}{}", run.out, run.err);
         assert_eq!(
             run.out,
@@ -3761,6 +3762,77 @@ fn sync_masks_nothing_when_registries_yaml_is_empty() {
     assert_eq!(env.text(".armadai/project.yaml"), project_before);
     let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
     assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+}
+
+#[test]
+fn sync_masks_each_source_it_can_give_back() {
+    let env = Env::new();
+    // one archive, two packs: the fake curl serves it whatever the URL
+    let two = "format: 1\npacks:\n  - name: demo\n    path: demo\n    version: 1.0.0\n  - name: rules\n    path: rules\n    version: 1.0.0\n";
+    let path = archive_of(
+        &env,
+        &[
+            ("armadai-packs.yaml", two),
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            (
+                "rules/pack.yaml",
+                "format: 1\nname: rules\nkind: standards\ndescription: d\n",
+            ),
+            (
+                "rules/skills/rules-rule/SKILL.md",
+                "---\nname: rules-rule\ndescription: d\nmetadata:\n  armadai-slot: code-standards\n---\nrule\n",
+            ),
+        ],
+    );
+    let (a, b) = (
+        "https://example.com/packs.tar.gz#TOKENAAAA",
+        "https://example.com/std.tar.gz#TOKENBBBB",
+    );
+    let (ma, mb) = (
+        "https://example.com/packs.tar.gz#***",
+        "https://example.com/std.tar.gz#***",
+    );
+    env.registries(&[a, b]);
+    ok(&env.run(&["pack", "add", "demo", "--source", a], &[("PATH", &path)]));
+    put(&env.root(), ".armadai/agents/dev.md", DEV_SLOT);
+    ok(&env.run(
+        &["pack", "add", "rules", "--standards", "--source", b],
+        &[("PATH", &path)],
+    ));
+    for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        let text = env.text(f);
+        assert!(text.contains(ma) && text.contains(mb), "{f}: {text}");
+        put(&env.root(), f, &text.replace(ma, a).replace(mb, b));
+    }
+    // only A is given back
+    env.registries(&[a]);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    for f in [".armadai/pack.lock", ".armadai/project.yaml"] {
+        assert!(
+            run.out_has(&format!(
+                "  {f}: the secret in the source {ma} is now masked"
+            )),
+            "{}",
+            run.out
+        );
+        assert!(run.err_has(&kept_line(f, mb)), "{}", run.err);
+        let text = env.text(f);
+        assert!(
+            text.contains(ma) && !text.contains("TOKENAAAA"),
+            "{f}: {text}"
+        );
+        assert!(text.contains(b), "{f}: {text}");
+    }
+    let link = env.run(&["link", "--target", "claude"], &[("PATH", &path)]);
+    assert_eq!(link.code, Some(0), "{}{}", link.out, link.err);
+    let again = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(again.code, Some(0), "{}{}", again.out, again.err);
 }
 
 #[test]
