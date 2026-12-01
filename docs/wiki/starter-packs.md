@@ -104,6 +104,11 @@ every tag, so any version can be extracted) or downloads each archive, and write
 `<key>/<pack>/<commit>/` and never rewritten; its files are read-only. `link` and the other
 commands read the cache without the network or `git`. A snapshot missing from the cache is
 ``pack demo 1.3.0 (0123456789ab) is not in the local cache: run `armadai pack sync` ``.
+`pack sync` also keeps a reference `refs/armadai/locked/<commit>` in the clone to the commit of each
+locked entry and of each pack installed by copy, so a tag deleted at the source or a `git gc` cannot
+drop it. When a commit is already gone from the clone and its snapshot too, `pack sync` says so
+(`  warn: pack demo 1.3.0: commit 0123456789ab is no longer in the cache of <source> and its snapshot
+is gone; run armadai pack update to lock a version the source still has`) and exits non-zero.
 
 **The overlay.** The project the commands read is the pack's snapshot with your files laid over
 it: a file of yours replaces the pack's file **at the same path**, and your other files are added.

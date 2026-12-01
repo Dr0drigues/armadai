@@ -357,6 +357,37 @@ pub fn tag_moved(
     }
 }
 
+/// Pins `commit` in the cache clone with `refs/armadai/locked/<commit>`, so that neither a
+/// deleted tag nor `git gc` can drop it; `Ok(false)` when the clone no longer has it. The
+/// only reference touched is that one (`update-ref` is idempotent). `pack sync` only.
+pub fn keep_commit(clone: &Path, commit: &str) -> anyhow::Result<bool> {
+    // a commit becomes a `git` argument and a ref name: only a hex id passes
+    anyhow::ensure!(
+        crate::pack::cache::valid_id(commit) && !commit.starts_with("sha256-"),
+        "invalid commit id: {commit}"
+    );
+    let dir = path_arg(clone)?;
+    let rev = format!("{commit}^{{commit}}");
+    let args = [
+        "-C",
+        dir,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        &rev,
+    ];
+    let out = std::process::Command::new("git").args(args).output()?;
+    match out.status.code() {
+        Some(0) => {}
+        Some(1) => return Ok(false),
+        _ => anyhow::bail!(git_failure(&args, &String::from_utf8_lossy(&out.stderr))),
+    }
+    let name = format!("refs/armadai/locked/{commit}");
+    crate::starters_registry::git_output(&["-C", dir, "update-ref", &name, commit])?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

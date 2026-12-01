@@ -4019,3 +4019,120 @@ fn a_masked_lock_matches_a_clear_source_of_project_yaml_and_update_keeps_it_mask
     );
     assert!(!env.text(".armadai/pack.lock").contains("TOKENFRAG"));
 }
+
+// `refs/armadai/locked/<commit>`: a locked or copied commit outlives the tag and `gc` (#540)
+
+impl Env {
+    fn clone_dir(&self) -> PathBuf {
+        self.config()
+            .join("registry/starters")
+            .join(armadai_core::registries::cache_key(&self.url()))
+    }
+
+    fn locked_refs(&self) -> String {
+        git(
+            &self.clone_dir(),
+            &["for-each-ref", "--format=%(refname)", "refs/armadai/locked"],
+        )
+    }
+
+    /// Cuts every way the cache clone could still reach a commit but `refs/armadai/`
+    /// (branch, remote branches, tags, reflog), then collects.
+    fn gc_clone(&self, back_to: &str) {
+        let c = self.clone_dir();
+        git(&c, &["reset", "-q", "--hard", back_to]);
+        for r in git(&c, &["for-each-ref", "--format=%(refname)"]).lines() {
+            if !r.starts_with("refs/armadai/") && r != git(&c, &["symbolic-ref", "HEAD"]) {
+                git(&c, &["update-ref", "-d", r]);
+            }
+        }
+        git(&c, &["reflog", "expire", "--expire=now", "--all"]);
+        git(&c, &["gc", "-q", "--prune=now"]);
+    }
+
+    fn installed_by_copy(&self, version: &str, commit: &str) {
+        put(&self.root(), ".armadai/project.yaml", "schema_version: 1\n");
+        put(
+            &self.root(),
+            ".armadai/link-manifest.yaml",
+            &format!(
+                "version: 1\npacks:\n  demo:\n    source: '{}'\n    version: {version}\n    id: '{commit}'\n",
+                self.url()
+            ),
+        );
+    }
+}
+
+fn lost_line(what: &str, version: &str, commit: &str, url: &str) -> String {
+    format!(
+        "  warn: {what} demo {version}: commit {} is no longer in the cache of {url} and its snapshot is gone; run armadai pack update to lock a version the source still has",
+        id12(commit)
+    )
+}
+
+#[test]
+fn sync_keeps_a_ref_to_each_locked_commit_and_survives_a_gc() {
+    let (env, c1, c2) = released();
+    ok(&env.run(&["pack", "add", "demo@^1.0"], &[]));
+    ok(&env.run(&["pack", "sync"], &[]));
+    assert_eq!(env.locked_refs(), format!("refs/armadai/locked/{c2}"));
+
+    git(&env.origin(), &["tag", "-d", "demo-v1.1.0"]);
+    env.gc_clone(&c1);
+    git(&env.clone_dir(), &["cat-file", "-e", &c2]);
+    let snapshot = env
+        .config()
+        .join("registry/packs")
+        .join(armadai_core::registries::cache_key(&env.url()))
+        .join("demo")
+        .join(&c2);
+    std::fs::remove_dir_all(&snapshot).unwrap();
+
+    let r = env.run(&["pack", "sync"], &[]);
+    ok(&r);
+    assert!(!r.err.contains("is no longer in the cache"), "{}", r.err);
+    assert_eq!(env.locked_refs(), format!("refs/armadai/locked/{c2}"));
+    git(&env.clone_dir(), &["cat-file", "-e", &c2]);
+    assert!(snapshot.join("marker").is_file());
+    ok(&env.run(&["link"], &[]));
+}
+
+#[test]
+fn sync_names_a_locked_commit_already_lost() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    env.registries(&[&env.url()]);
+    env.reference(&env.url(), "^1", LOCK_C);
+    let r = env.run(&["pack", "sync"], &[("LC_ALL", "C")]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    let line = lost_line("pack", "1.0.0", LOCK_C, &env.url());
+    assert!(r.err_has(&line), "{}", r.err);
+    // `git archive` is not run on the lost commit: no `git -C ...` failure, whatever the locale
+    assert!(!r.err.contains("git -C"), "{}", r.err);
+    assert!(!r.err.contains("not a valid object name"), "{}", r.err);
+}
+
+#[test]
+fn sync_keeps_a_ref_to_the_commit_of_a_copied_pack() {
+    let (env, c1, c2) = released();
+    env.installed_by_copy("1.1.0", &c2);
+    ok(&env.run(&["pack", "sync"], &[]));
+    assert_eq!(env.locked_refs(), format!("refs/armadai/locked/{c2}"));
+
+    git(&env.origin(), &["tag", "-d", "demo-v1.1.0"]);
+    env.gc_clone(&c1);
+    git(&env.clone_dir(), &["cat-file", "-e", &c2]);
+    assert_eq!(env.locked_refs(), format!("refs/armadai/locked/{c2}"));
+}
+
+#[test]
+fn sync_names_a_copied_pack_whose_commit_is_lost() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    env.registries(&[&env.url()]);
+    env.installed_by_copy("1.0.0", LOCK_C);
+    let r = env.run(&["pack", "sync"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    let line = lost_line("pack", "1.0.0", LOCK_C, &env.url());
+    assert_eq!(r.err.lines().filter(|l| *l == line).count(), 1, "{}", r.err);
+}

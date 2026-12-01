@@ -335,6 +335,8 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
 
     let mut synced = BTreeSet::new();
     let mut unsynced = BTreeSet::new();
+    // (source, commit) already reported lost: a commit both locked and copied is said once
+    let mut lost = BTreeSet::new();
     for s in &sources {
         match cache::sync_source_in(registry, s) {
             Ok(v) => {
@@ -357,7 +359,10 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
     if let Some(root) = root
         && entries.iter().any(|e| e.real.is_some())
     {
-        failed += check_lock(root, registry, &sources, &synced);
+        failed += check_lock(root, registry, &sources, &synced, &mut lost);
+    }
+    if let Some(root) = root {
+        failed += check_copies(root, registry, &sources, &synced, &mut lost);
     }
     if let Some(root) = root {
         // the user's entries as `registries.yaml` gives them, not `sources` (which also holds the
@@ -599,6 +604,7 @@ fn check_lock(
     registry: &Path,
     sources: &[RegistrySource],
     synced: &BTreeSet<String>,
+    lost: &mut BTreeSet<(String, String)>,
 ) -> usize {
     let file = match lock::read(root) {
         Ok(Some(file)) => file,
@@ -613,14 +619,66 @@ fn check_lock(
     let entries = (file.team.iter().map(|l| ("pack", l)))
         .chain(file.standards.iter().map(|l| ("standards", l)));
     entries
-        .map(|(what, l)| check_entry(registry, sources, synced, what, l, pinned))
+        .map(|(what, l)| check_entry(registry, sources, synced, lost, what, l, pinned))
         .sum()
+}
+
+/// The S4 warning: the cache no longer has `commit` and nothing else holds the pack.
+fn lost_commit_warning(what: &str, pack: &str, version: &str, commit: &str, url: &str) -> String {
+    format!(
+        "  warn: {what} {pack} {version}: commit {} is no longer in the cache of {} and its snapshot is gone; run armadai pack update to lock a version the source still has",
+        status::id12(commit),
+        source::recorded(url)
+    )
+}
+
+/// Keeps a reference to the commit of each pack installed by copy (the manifest's record), so
+/// that `pack update` can still diff against it. Nothing is written but the cache's refs.
+fn check_copies(
+    root: &Path,
+    registry: &Path,
+    sources: &[RegistrySource],
+    synced: &BTreeSet<String>,
+    lost: &mut BTreeSet<(String, String)>,
+) -> usize {
+    let mut failed = 0;
+    for (name, p) in crate::linker::manifest::installed_packs(root) {
+        let Some(commit) = p.id.as_deref().filter(|i| !i.starts_with("sha256:")) else {
+            continue;
+        };
+        let Ok(real) = source::real_url_in(&p.source, sources) else {
+            continue;
+        };
+        if !synced.contains(&real) {
+            continue;
+        }
+        let clone = registry.join("starters").join(cache_key(&real));
+        match lock::keep_commit(&clone, commit) {
+            Ok(true) => {}
+            Ok(false) => {
+                if lost.insert((real.clone(), commit.to_string())) {
+                    let version = p.version.as_deref().unwrap_or_default();
+                    eprintln!(
+                        "{}",
+                        lost_commit_warning("pack", &name, version, commit, &real)
+                    );
+                    failed += 1;
+                }
+            }
+            Err(e) => {
+                eprintln!("  warn: {e}");
+                failed += 1;
+            }
+        }
+    }
+    failed
 }
 
 fn check_entry(
     registry: &Path,
     sources: &[RegistrySource],
     synced: &BTreeSet<String>,
+    lost: &mut BTreeSet<(String, String)>,
     what: &str,
     lock: &lock::PackLock,
     pinned: bool,
@@ -636,9 +694,35 @@ fn check_entry(
     }
     let r = &lock.resolved;
     let mut failed = 0;
+    let clone = registry.join("starters").join(cache_key(&source.url));
+    // keep the commit alive first; when it is gone and no snapshot holds it, say so rather
+    // than let `git archive` fail on it
+    let mut gone = false;
+    if let Some(commit) = &r.commit {
+        match lock::keep_commit(&clone, commit) {
+            Ok(true) => {}
+            Ok(false) => {
+                let snapshot = cache::snapshot_dir_in(registry, &source.url, &lock.pack, &r.id());
+                if !snapshot.is_dir() {
+                    gone = true;
+                    if lost.insert((source.url.clone(), commit.clone())) {
+                        eprintln!(
+                            "{}",
+                            lost_commit_warning(what, &lock.pack, &r.version, commit, &source.url)
+                        );
+                    }
+                    failed += 1;
+                }
+            }
+            Err(e) => {
+                eprintln!("  warn: {e}");
+                failed += 1;
+            }
+        }
+    }
     let path = (cache::versions_in(registry, &source.url))
         .and_then(|v| v.packs.get(&lock.pack).map(|p| p.path.clone()));
-    if let Some(path) = path {
+    if let Some(path) = path.filter(|_| !gone) {
         let at = Available {
             version: r.version.clone(),
             tag: r.tag.clone(),
@@ -650,7 +734,6 @@ fn check_entry(
             failed += 1;
         }
     }
-    let clone = registry.join("starters").join(cache_key(&source.url));
     let (says, keeps) = if pinned {
         ("the pack pin of this checkout says", "the pin is kept")
     } else {
