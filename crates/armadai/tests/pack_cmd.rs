@@ -4138,6 +4138,20 @@ fn sync_names_a_copied_pack_whose_commit_is_lost() {
 }
 
 #[test]
+fn sync_says_once_a_commit_both_locked_and_copied() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    env.registries(&[&env.url()]);
+    // the copy's record first: `reference` then writes the project's own pack and lock
+    env.installed_by_copy("1.0.0", LOCK_C);
+    env.reference(&env.url(), "^1", LOCK_C);
+    let r = env.run(&["pack", "sync"], &[("LC_ALL", "C")]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    let line = lost_line("pack", "1.0.0", LOCK_C, &env.url());
+    assert_eq!(r.err.lines().filter(|l| *l == line).count(), 1, "{}", r.err);
+}
+
+#[test]
 fn sync_recovers_from_a_rewritten_history() {
     let (env, _c1, c2) = released();
     ok(&env.run(&["pack", "add", "demo@^1.0"], &[]));
