@@ -923,6 +923,20 @@ mod tests {
     const LONG: &str = "https://example.com/packs.tar.gz#TOKENFRAGXX";
 
     #[test]
+    fn lost_commit_warning_masks_the_source() {
+        assert_eq!(
+            lost_commit_warning(
+                "standards",
+                "rules",
+                "1.2.0",
+                "0123456789abcdef0123456789abcdef01234567",
+                "https://u:TOKUSER71@h.invalid/x?sig=SIGSECRET72#FRAGSECRET73",
+            ),
+            "  warn: standards rules 1.2.0: commit 0123456789ab is no longer in the cache of https://***@h.invalid/x?*** and its snapshot is gone; run armadai pack update to lock a version the source still has"
+        );
+    }
+
+    #[test]
     fn mask_source_values_rewrites_whole_values_only() {
         let text = format!(
             "# was {LONG} before\npack: {{ name: demo, source: '{SHORT}', version: '^1' }}\nstandards:\n  - name: other\n    source: \"{LONG}\"\n    version: '^1'\n  - name: bare\n    source: {SHORT} # note\n  - name: kept\n    source: git@example.com:org/p.git\n  - resource: {SHORT}\n# source: {SHORT}\n  - source: &a {SHORT}\n"
