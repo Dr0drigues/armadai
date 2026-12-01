@@ -89,3 +89,49 @@ fn link_and_unlink_stop_at_a_dangling_dot_git() {
         assert_eq!(snapshot(&parent), before, "{args:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn the_gate_says_nothing_under_a_dangling_dot_git() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = dir.path().canonicalize().unwrap();
+    let parent = env.join("parent");
+    let a = parent.join(".armadai");
+    std::fs::create_dir_all(a.join("agents")).unwrap();
+    std::fs::create_dir_all(parent.join(".git")).unwrap();
+    std::fs::write(
+        a.join("project.yaml"),
+        "schema_version: 1\ncoordinator: lead\npolicy:\n  delegation: strict\n",
+    )
+    .unwrap();
+    std::fs::write(a.join("agents/lead.md"), "---\ndescription: d\n---\nB\n").unwrap();
+    let child = parent.join("child");
+    std::fs::create_dir_all(&child).unwrap();
+    std::os::unix::fs::symlink(env.join("nowhere"), child.join(".git")).unwrap();
+    let payload = |cwd: &Path| {
+        serde_json::json!({"cwd": cwd.to_string_lossy(), "tool_name": "Agent",
+            "tool_input": {"description": "x", "prompt": "y", "subagent_type": "doc"}})
+        .to_string()
+    };
+    let gate = |cwd: &Path| {
+        let out = Command::cargo_bin("armadai")
+            .unwrap()
+            .current_dir(cwd)
+            .env("ARMADAI_CONFIG_DIR", env.join("config"))
+            .env("HOME", &env)
+            .env("CLAUDE_CONFIG_DIR", env.join("claude"))
+            .arg("__claude-policy-gate")
+            .write_stdin(payload(cwd))
+            .timeout(std::time::Duration::from_secs(30))
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let (code, out) = gate(&parent);
+    assert_eq!(code, Some(0));
+    assert!(out.contains("\"deny\""), "the parent is policed: {out}");
+    assert_eq!(gate(&child), (Some(0), String::new()));
+}

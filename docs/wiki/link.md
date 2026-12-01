@@ -261,6 +261,9 @@ rules it added (yours are kept) and, for the `claude` target, deletes the state 
 where it runs, which switches every level off there; the file of the versions before this one
 (`.armadai/state/grants.yaml`) is not touched.
 
+The `Edit(/.armadai/state/grants.yaml)` guard covers the state of a project outside git only when that
+project is the root of the Claude Code session; it is a convenience guard, not a boundary.
+
 **What a level covers, and what it does not.**
 
 - A level answers **`Bash` commands only**. A rule on another tool (`Edit(...)`, `Read`, an MCP
