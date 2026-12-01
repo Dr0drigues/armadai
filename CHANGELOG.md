@@ -15,6 +15,18 @@
 
 - `armadai herdr watch` opens its pane to the right of the active pane (was below).
 
+### Fixed
+
+- A project is no longer found above a `.git` that leads nowhere (a broken link, or a `gitdir:` to a missing folder): from a folder under such a `.git` with no `.armadai` of its own, every project command stops with `no ArmadAI project found` instead of acting on the project of a parent folder, and the delegation gate gives no opinion there. A project under a `.git` being repaired is therefore not found from such a subfolder until the `.git` is repaired (`git worktree repair`) (#573).
+- `journal add` and `journal show` refuse a checkout whose `.git` leads nowhere, even when `sessions.journal_dir` names the folder (`journal refused: <path>/.git does not lead to a git directory, where this checkout keeps its journal; repair it (git worktree repair) and run the command again`), and write nothing in the main checkout (#573).
+- `pack sync` keeps a reference, `refs/armadai/locked/<commit>`, to the commit of each entry of the lock of the checkout and of each pack installed by copy, in the clone of the pack cache: a tag deleted at the source no longer lets a `git gc` take that commit away (#540).
+- When such a commit is already gone (taken by a `git gc` before this version), for a lock entry whose snapshot is missing or for a pack installed by copy, `pack sync` names it (`warn: <pack or standards> <name> <version>: commit <12 characters> is no longer in the cache of <source> and its snapshot is gone; run armadai pack update to lock a version the source still has`) instead of printing git's error, and exits non-zero. A lost commit stays lost (#540).
+- A git source whose history was rewritten at the origin (amend, forced branch) is followed: `pack sync` resets its cache to the origin and warns once (`warn: the history of <source> was rewritten at the source; its cache was reset to it`), the source masked, instead of failing at every run. A network failure is still an error (#542).
+
+### Known limits
+
+- The `refs/armadai/locked/<commit>` references pile up in the clone of the pack cache, one per locked commit, and nothing deletes them (#540).
+
 ## v1.0.0-rc.15 (2026-11-19)
 
 Fifteenth release candidate. ArmadAI now works with the Herdr.app desktop app (0.1.16), behind a new `herdr` project setting: `link --target claude` writes a session link that uses `hc send` in a Herdr terminal, a marked delegation labels the Herdr terminal of the session that makes it with the flow and step, and two new commands open things in the app, `armadai herdr watch` and `armadai herdr open-team`. Without `herdr`, nothing changes and no new `link` is needed. Also: `update` and `install.sh` say clearly when a release has no binary for your platform. Moving from rc.14: add `herdr: true` (or a `herdr:` map with `sessions`) to `.armadai/project.yaml` to use Herdr, then, for a flow with `session_link`, run `armadai link` again; `hc` and `herdr-app` must be in `PATH`; an older binary refuses a project with `herdr:`. See [Herdr.app](docs/wiki/herdr.md).
