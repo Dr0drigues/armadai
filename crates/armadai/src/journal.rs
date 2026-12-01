@@ -62,9 +62,11 @@ fn check_git_dir(root: &Path) -> anyhow::Result<()> {
 /// `.armadai/state/` of the project of `root` in the main checkout, when `root` is in a
 /// linked worktree and that project (the same path relative to the worktree) holds
 /// `.armadai/project.yaml`, else of `root`.
+///
 /// A `.git` that leads nowhere is refused (`check_git_dir`).
 pub fn state_dir(root: &Path) -> anyhow::Result<PathBuf> {
     let own = root.join(".armadai/state");
+    // `journal_dir` checks too: `state_dir` is public and may be called alone, and a second check costs one read of `.git`
     check_git_dir(root)?;
     let Some(main) = crate::worktree::main_checkout_of(root) else {
         return Ok(own);
