@@ -432,3 +432,37 @@ fn journal_add_refuses_a_gitdir_that_leads_nowhere() {
     assert!(!e.main().join(".armadai/state").exists());
     assert!(!e.wt().join(".armadai/state").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_named_journal_dir_is_refused_too_under_a_gitdir_that_leads_nowhere() {
+    let e = Env::new();
+    // the worktree shares the main checkout's `.armadai`, which names a folder
+    let named = e.main().join("jdir");
+    std::fs::create_dir_all(&named).unwrap();
+    std::fs::write(
+        e.main().join(".armadai/project.yaml"),
+        "schema_version: 1\nsessions:\n  journal_dir: jdir\n",
+    )
+    .unwrap();
+    std::fs::remove_dir_all(e.wt().join(".armadai")).unwrap();
+    std::os::unix::fs::symlink(e.main().join(".armadai"), e.wt().join(".armadai")).unwrap();
+    std::fs::remove_dir(e.main().join(".git/worktrees/wt")).unwrap();
+    let want = format!(
+        "Error: journal refused: {}/.git does not lead to a git directory, where this checkout keeps its journal; repair it (git worktree repair) and run the command again\n",
+        e.wt().canonicalize().unwrap().display()
+    );
+    for args in [
+        &["journal", "add", "--lot", "x", "hello"][..],
+        &["journal", "show"][..],
+    ] {
+        let (code, out, err) = e.run(&e.wt(), args);
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (Some(1), "", want.as_str()),
+            "{args:?}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(&named).unwrap().count(), 0);
+    assert!(!e.main().join(".armadai/state").exists());
+}

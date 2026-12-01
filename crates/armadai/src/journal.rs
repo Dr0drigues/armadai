@@ -46,14 +46,9 @@ impl Kind {
     }
 }
 
-/// `.armadai/state/` of the project of `root` in the main checkout, when `root` is in a
-/// linked worktree and that project (the same path relative to the worktree) holds
-/// `.armadai/project.yaml`, else of `root`.
-///
 /// A nearest `.git` that leads nowhere is refused: the journal is kept under the git
 /// directory's main checkout, and guessing would write it in the wrong checkout.
-pub fn state_dir(root: &Path) -> anyhow::Result<PathBuf> {
-    let own = root.join(".armadai/state");
+fn check_git_dir(root: &Path) -> anyhow::Result<()> {
     if let Err(dot_git) = crate::worktree::git_dir_checked(root) {
         bail!(
             "journal refused: {} does not lead to a git directory, where this checkout keeps its \
@@ -61,6 +56,16 @@ pub fn state_dir(root: &Path) -> anyhow::Result<PathBuf> {
             dot_git.display()
         );
     }
+    Ok(())
+}
+
+/// `.armadai/state/` of the project of `root` in the main checkout, when `root` is in a
+/// linked worktree and that project (the same path relative to the worktree) holds
+/// `.armadai/project.yaml`, else of `root`.
+/// A `.git` that leads nowhere is refused (`check_git_dir`).
+pub fn state_dir(root: &Path) -> anyhow::Result<PathBuf> {
+    let own = root.join(".armadai/state");
+    check_git_dir(root)?;
     let Some(main) = crate::worktree::main_checkout_of(root) else {
         return Ok(own);
     };
@@ -91,6 +96,8 @@ enum JournalDir {
 /// A file that does not read, or a `sessions` of another shape, means the default folder; a
 /// `journal_dir` that `validate` refuses (bad text, a list, a map) is `Invalid`.
 fn journal_dir(root: &Path) -> anyhow::Result<JournalDir> {
+    // before the named folder is read: a checkout whose `.git` leads nowhere writes nothing
+    check_git_dir(root)?;
     /// Only the key: read as the model reads it (a number is its text), whatever else is wrong.
     #[derive(Deserialize)]
     struct Key {
