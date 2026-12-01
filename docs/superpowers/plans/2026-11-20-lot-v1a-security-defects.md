@@ -619,7 +619,7 @@ Complète T14. Fichier : `crates/armadai/src/starters_registry/mod.rs` (tests se
 
 **Lu** : la ligne S6 est aux l.84-87 (`eprintln!("  warn: the history of {} was rewritten at the source; …", redact_url(url))`), et non 94-97 comme le dit le rejet. `GitFetcher::fetch` ne passe `url` qu'aux messages : `git -C <dest> fetch --force -q` (l.56) prend le remote `origin` du clone. Les tests de S6 existants (`sync_recovers_from_a_rewritten_history`, `pack_cmd.rs`) emploient une source sans secret : la mutation `redact_url(url)` → `url` reste verte.
 
-- [ ] Nouveau test `a_rewritten_history_warning_masks_the_source`, dans le module de tests de `mod.rs` (à côté de `a_cache_cloned_empty_follows_its_origin`, mêmes aides `git_in`, `write`, `fetch_in_child`) :
+- [x] Nouveau test `a_rewritten_history_warning_masks_the_source`, dans le module de tests de `mod.rs` (à côté de `a_cache_cloned_empty_follows_its_origin`, mêmes aides `git_in`, `write`, `fetch_in_child`) :
   - origine locale `origin` (`git init -q`, un commit `a`) ; `url_clair = format!("file://{}", origin.display())` ; `GitFetcher.fetch(&url_clair, &dest)` clone le cache, dont `origin` est donc `url_clair` ;
   - réécriture à l'origine : `commit --amend -qm a2` (contenu changé avant, pour un autre arbre) ;
   - `fetch_in_child(SECRET_S6, &dest)` avec `const SECRET_S6: &str = "https://u:TOKUSER61@h.invalid/x?sig=SIGSECRET62#FRAGSECRET63";` : trois secrets distincts deux à deux, aucun n'est sous-chaîne d'un autre ;
@@ -630,6 +630,7 @@ Complète T14. Fichier : `crates/armadai/src/starters_registry/mod.rs` (tests se
   - retirer l'`eprintln!` de la branche `Some(1)` → rouge (aucune ligne) : le test voit le cas où le signal doit apparaître, pas seulement l'absence du secret.
   Le constructeur rapporte, pour chaque mutation, le test qui rougit et la sortie vue ; restauration par `touch`.
 - Commit : `test(pack): check that the rewritten-history warning masks its source (#542)`.
+- Livré : `547430e`. Forme masquée `https://***@h.invalid/x?***` confirmée par le test. Mutations `redact_url(url)` → `url` et `eprintln!` retiré : rouges, vues par le constructeur et rejouées par `guardian` à `df79219`.
 
 #### C7 (cli-specialist) — rejet 2 : aucun test ne voit le masquage de S4
 
@@ -637,7 +638,7 @@ Complète T13. Fichier : `crates/armadai/src/cli/pack.rs` (tests seulement).
 
 **Lu** : `lost_commit_warning` est aux l.626-633 (`source::recorded(url)` l.631), et non 151-157 comme le dit le rejet. `source::recorded` ne masque qu'une source qui porte un secret (`carries_secret`, `pack/source.rs:15`) : les tests S4 existants (`pack_cmd.rs`, sources `file://` sans secret) ne distinguent pas `recorded(url)` de `url`.
 
-- [ ] Nouveau test unitaire `lost_commit_warning_masks_the_source`, dans le module de tests de `cli/pack.rs` :
+- [x] Nouveau test unitaire `lost_commit_warning_masks_the_source`, dans le module de tests de `cli/pack.rs` :
   ```rust
   assert_eq!(
       lost_commit_warning(
@@ -653,6 +654,7 @@ Complète T13. Fichier : `crates/armadai/src/cli/pack.rs` (tests seulement).
   Valeurs distinctes deux à deux (`standards` et non `pack`, pour qu'une permutation de `what` et `pack` rougisse). Même réserve qu'en C6 sur la forme masquée : vérifiée sur `redact_url`, écart rapporté.
 - Mutations : `source::recorded(url)` → `url` (l.631) → rouge ; `status::id12(commit)` → `commit` → rouge ; `{what} {pack}` permutés → rouge.
 - Commit : `test(pack): check that the lost-commit warning masks its source (#540)`.
+- Livré : `5ad5961`. Mutations `source::recorded(url)` → `url`, `id12` retiré, `{what} {pack}` permutés : rouges, vues par le constructeur et rejouées par `guardian` à `df79219`.
 
 #### C8 (cli-specialist) — rejet 3 : le CHANGELOG n'annonce pas la PR 2
 
@@ -670,25 +672,27 @@ Spec § 6 : A3 (et A5, déjà annoncé par la PR 1) « à annoncer dans les note
 
 **Décidé : A** (forme des versions publiées, rc.14 et rc.15 ; aucune règle ne fixe autre chose). `### Fixed` après `### Changed`, `### Known limits` en dernier. Le texte ci-dessous est un point de départ, en anglais ; le constructeur l'ajuste à ce que le code fait vraiment (code de sortie, messages tels que les tests les fixent), et rapporte chaque écart.
 
-- [ ] `### Fixed` :
+- [x] `### Fixed` :
   - `` A project is no longer found above a `.git` that leads nowhere (a broken link, or a `gitdir:` to a missing folder): from a folder under such a `.git` with no `.armadai` of its own, every project command stops with `no ArmadAI project found` instead of acting on the project of a parent folder, and the delegation gate gives no opinion there. A project under a `.git` being repaired is therefore not found from such a subfolder until the `.git` is repaired (`git worktree repair`) (#573). ``
   - `` `journal add` and `journal show` refuse a checkout whose `.git` leads nowhere, even when `sessions.journal_dir` names the folder (`journal refused: <path>/.git does not lead to a git directory, where this checkout keeps its journal; repair it (git worktree repair) and run the command again`), and write nothing in the main checkout (#573). ``
   - `` `pack sync` keeps a reference, `refs/armadai/locked/<commit>`, to the commit of each entry of the lock of the checkout and of each pack installed by copy, in the clone of the pack cache: a tag deleted at the source no longer lets a `git gc` take that commit away (#540). ``
   - `` When such a commit is already gone (taken by a `git gc` before this version), for a lock entry whose snapshot is missing or for a pack installed by copy, `pack sync` names it (`warn: pack <name> <version>: commit <12 characters> is no longer in the cache of <source> and its snapshot is gone; run armadai pack update to lock a version the source still has`) instead of printing git's error, and exits non-zero. A lost commit stays lost (#540). ``
   - `` A git source whose history was rewritten at the origin (amend, forced branch) is followed: `pack sync` resets its cache to the origin and warns once (`warn: the history of <source> was rewritten at the source; its cache was reset to it`), the source masked, instead of failing at every run. A network failure is still an error (#542). ``
-- [ ] `### Known limits` :
+- [x] `### Known limits` :
   - `` The `refs/armadai/locked/<commit>` references pile up in the clone of the pack cache, one per locked commit, and nothing deletes them (#540). ``
-- [ ] Vérifications du constructeur, rapportées : le code de sortie de `pack sync` sur S4 (1, `sync_names_a_locked_commit_already_lost`) ; l'absence de S6 au second `pack sync` (`sync_recovers_from_a_rewritten_history`) ; que la mention du gate tient (`the_gate_says_nothing_under_a_dangling_dot_git`, sortie vide). Rien de privé, aucun chemin de machine.
+- [x] Vérifications du constructeur, rapportées : le code de sortie de `pack sync` sur S4 (1, `sync_names_a_locked_commit_already_lost`) ; l'absence de S6 au second `pack sync` (`sync_recovers_from_a_rewritten_history`) ; que la mention du gate tient (`the_gate_says_nothing_under_a_dangling_dot_git`, sortie vide). Rien de privé, aucun chemin de machine.
 - Commit : `docs(changelog): announce the v1-a robustness fixes`.
+- Livré : `5109758`. Écart : l'entrée S4 écrit `<pack or standards>` (mot réel de `{what}`, § 5). Entrées relues contre le code par `guardian` à `df79219`.
 
 #### C9 (cli-specialist) — suggestions : commentaires de `journal.rs`, doc de S4
 
 Fichiers : `crates/armadai/src/journal.rs`, `docs/wiki/starter-packs.md`. (Partie plan, déjà faite par l'architecte : le nœud G du diagramme A3, voir sous le diagramme.)
-- [ ] `journal.rs`, doc-comment de `state_dir` (l.62-65) : une ligne `///` vide entre la phrase de la l.64 et « A `.git` that leads nowhere is refused (`check_git_dir`). » (l.65), pour qu'elle forme son propre paragraphe.
-- [ ] `journal.rs`, sur le chemin par défaut `check_git_dir` est appelé deux fois (`journal_dir`, l.100, puis `state_dir`, l.68) : un commentaire d'une ligne au second appel, qui dit pourquoi on le garde (`state_dir` est public et peut être appelé seul ; le double appel ne coûte qu'une lecture de `.git`). Pas de changement de code : retirer l'un des deux appels ouvrirait l'un des deux chemins, et les tests de T10 ne le verraient qu'en partie.
-- [ ] `docs/wiki/starter-packs.md`, paragraphe « The cache. » (l.101-114, **lu**) : la l.109 dit « When a commit is already gone from the clone and its snapshot too », ce qui ne couvre pas une copie (la l.107-108 ne la nomme que pour la référence). Ajouter qu'un pack installé par copie n'a pas de snapshot : dès que son commit manque au clone, il reçoit la même ligne (mot `pack`, version de l'enregistrement du manifeste), et `pack sync` sort aussi non nul.
+- [x] `journal.rs`, doc-comment de `state_dir` (l.62-65) : une ligne `///` vide entre la phrase de la l.64 et « A `.git` that leads nowhere is refused (`check_git_dir`). » (l.65), pour qu'elle forme son propre paragraphe.
+- [x] `journal.rs`, sur le chemin par défaut `check_git_dir` est appelé deux fois (`journal_dir`, l.100, puis `state_dir`, l.68) : un commentaire d'une ligne au second appel, qui dit pourquoi on le garde (`state_dir` est public et peut être appelé seul ; le double appel ne coûte qu'une lecture de `.git`). Pas de changement de code : retirer l'un des deux appels ouvrirait l'un des deux chemins, et les tests de T10 ne le verraient qu'en partie.
+- [x] `docs/wiki/starter-packs.md`, paragraphe « The cache. » (l.101-114, **lu**) : la l.109 dit « When a commit is already gone from the clone and its snapshot too », ce qui ne couvre pas une copie (la l.107-108 ne la nomme que pour la référence). Ajouter qu'un pack installé par copie n'a pas de snapshot : dès que son commit manque au clone, il reçoit la même ligne (mot `pack`, version de l'enregistrement du manifeste), et `pack sync` sort aussi non nul.
 - Test : aucun (commentaires et doc). `cargo fmt --all -- --check` et `cargo clippy --all-targets -- -D warnings` suffisent pour `journal.rs` ; le constructeur les lance et lit leur code retour.
 - Commit : `docs: say S4 covers copied packs and comment the journal git dir check`.
+- Livré : `df79219`, sans changement de comportement. Barrière complète verte à `df79219` (2291 tests), mesurée par `guardian`.
 
 ## 4. Essai réel (préparé par `validator`)
 
