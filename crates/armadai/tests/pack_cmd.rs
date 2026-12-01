@@ -4136,3 +4136,31 @@ fn sync_names_a_copied_pack_whose_commit_is_lost() {
     let line = lost_line("pack", "1.0.0", LOCK_C, &env.url());
     assert_eq!(r.err.lines().filter(|l| *l == line).count(), 1, "{}", r.err);
 }
+
+#[test]
+fn sync_recovers_from_a_rewritten_history() {
+    let (env, _c1, c2) = released();
+    ok(&env.run(&["pack", "add", "demo@^1.0"], &[]));
+    ok(&env.run(&["pack", "sync"], &[]));
+
+    git(
+        &env.origin(),
+        &["commit", "-q", "--amend", "-m", "rewritten"],
+    );
+    let head = git(&env.origin(), &["rev-parse", "HEAD"]);
+    let line = format!(
+        "  warn: the history of {} was rewritten at the source; its cache was reset to it",
+        env.url()
+    );
+
+    let r = env.run(&["pack", "sync"], &[("LC_ALL", "C")]);
+    ok(&r);
+    assert!(r.err_has(&line), "{}", r.err);
+    assert_eq!(git(&env.clone_dir(), &["rev-parse", "HEAD"]), head);
+    // the reset leaves the ref that keeps a locked commit alive
+    assert_eq!(env.locked_refs(), format!("refs/armadai/locked/{c2}"));
+
+    let again = env.run(&["pack", "sync"], &[("LC_ALL", "C")]);
+    ok(&again);
+    assert!(!again.err.contains("was rewritten"), "{}", again.err);
+}
