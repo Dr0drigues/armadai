@@ -64,12 +64,22 @@ impl StarterFetcher for GitFetcher {
                 "HEAD",
                 "FETCH_HEAD",
             ];
-            match std::process::Command::new("git")
-                .args(args)
+            // A cache cloned from an empty origin has no HEAD yet: nothing to compare.
+            let has_head = std::process::Command::new("git")
+                .args(["-C", dir, "rev-parse", "--verify", "-q", "HEAD"])
                 .output()?
                 .status
-                .code()
-            {
+                .success();
+            let code = if has_head {
+                std::process::Command::new("git")
+                    .args(args)
+                    .output()?
+                    .status
+                    .code()
+            } else {
+                Some(0)
+            };
+            match code {
                 Some(0) => {}
                 Some(1) => eprintln!(
                     "  warn: the history of {} was rewritten at the source; its cache was reset to it",
@@ -1019,6 +1029,7 @@ pub(crate) mod archive_tests {
         clone_with_failing_origin(tmp.path());
         let err = GitFetcher.fetch(SECRET_URL, tmp.path()).unwrap_err();
         assert!(!err.to_string().contains("QUERYSECRET123"), "{err}");
+        assert!(err.to_string().contains(" fetch --force"), "{err}");
     }
 
     fn git_in(dir: &Path, args: &[&str]) -> String {
@@ -1037,6 +1048,74 @@ pub(crate) mod archive_tests {
             .unwrap();
         assert!(out.status.success(), "git {args:?}: {out:?}");
         String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// Runs `GitFetcher.fetch` in a child process: the warning goes to stderr, which the
+    /// test harness cannot capture in-process.
+    fn fetch_in_child(url: &str, dest: &Path) -> std::process::Output {
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "starters_registry::archive_tests::fast_forward_child",
+                "--nocapture",
+            ])
+            .env("ARMADAI_FF_URL", url)
+            .env("ARMADAI_FF_DEST", dest)
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_cache_cloned_empty_follows_its_origin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        let url = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&url, &dest).unwrap();
+
+        write(&origin.join("a"), "a");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "a"]);
+        let out = fetch_in_child(&url, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        assert!(!err.contains("was rewritten"), "{err}");
+        assert_eq!(
+            git_in(&dest, &["rev-parse", "HEAD"]),
+            git_in(&origin, &["rev-parse", "HEAD"])
+        );
+    }
+
+    #[test]
+    fn a_fetch_without_a_branch_is_an_error_not_a_rewrite() {
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        write(&origin.join("a"), "a");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "a"]);
+        let url = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&url, &dest).unwrap();
+
+        git_in(
+            &dest,
+            &[
+                "config",
+                "remote.origin.fetch",
+                "+refs/heads/*:refs/remotes/origin/*",
+            ],
+        );
+        let branch = git_in(&origin, &["rev-parse", "--abbrev-ref", "HEAD"]);
+        git_in(&origin, &["checkout", "-q", "--detach"]);
+        git_in(&origin, &["branch", "-q", "-D", &branch]);
+        let out = fetch_in_child(&url, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{err}");
+        assert!(!err.contains("was rewritten"), "{err}");
     }
 
     #[test]
@@ -1058,18 +1137,7 @@ pub(crate) mod archive_tests {
         write(&origin.join("c"), "c");
         git_in(&origin, &["add", "-A"]);
         git_in(&origin, &["commit", "-qm", "c"]);
-        // the warning goes to stderr of this process: probe through a child run
-        let exe = std::env::current_exe().unwrap();
-        let out = std::process::Command::new(exe)
-            .args([
-                "--exact",
-                "starters_registry::archive_tests::fast_forward_child",
-                "--nocapture",
-            ])
-            .env("ARMADAI_FF_URL", &url)
-            .env("ARMADAI_FF_DEST", &dest)
-            .output()
-            .unwrap();
+        let out = fetch_in_child(&url, &dest);
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{err}");
         assert!(!err.contains("was rewritten"), "{err}");
