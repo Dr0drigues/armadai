@@ -135,3 +135,37 @@ fn the_gate_says_nothing_under_a_dangling_dot_git() {
     assert!(out.contains("\"deny\""), "the parent is policed: {out}");
     assert_eq!(gate(&child), (Some(0), String::new()));
 }
+
+#[cfg(unix)]
+#[test]
+fn the_gate_does_not_warn_about_a_legacy_project_above_a_dangling_dot_git() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = dir.path().canonicalize().unwrap();
+    let parent = env.join("parent");
+    std::fs::create_dir_all(parent.join(".git")).unwrap();
+    std::fs::write(parent.join("armadai.yaml"), "agents: []\n").unwrap();
+    let child = parent.join("child");
+    std::fs::create_dir_all(&child).unwrap();
+    std::os::unix::fs::symlink(env.join("nowhere"), child.join(".git")).unwrap();
+    let gate_stderr = |cwd: &Path| {
+        let payload = serde_json::json!({"cwd": cwd.to_string_lossy(), "tool_name": "Agent",
+            "tool_input": {"description": "x", "prompt": "y", "subagent_type": "doc"}})
+        .to_string();
+        let out = Command::cargo_bin("armadai")
+            .unwrap()
+            .current_dir(cwd)
+            .env("ARMADAI_CONFIG_DIR", env.join("config"))
+            .env("HOME", &env)
+            .env("CLAUDE_CONFIG_DIR", env.join("claude"))
+            .arg("__claude-policy-gate")
+            .write_stdin(payload)
+            .timeout(std::time::Duration::from_secs(30))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0));
+        assert!(out.stdout.is_empty());
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    assert!(gate_stderr(&parent).contains("uses the legacy format"));
+    assert_eq!(gate_stderr(&child), "");
+}
