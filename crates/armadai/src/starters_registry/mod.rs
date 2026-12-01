@@ -1089,6 +1089,39 @@ pub(crate) mod archive_tests {
     }
 
     #[test]
+    fn a_rewritten_history_warning_masks_the_source() {
+        const SECRET_S6: &str = "https://u:TOKUSER61@h.invalid/x?sig=SIGSECRET62#FRAGSECRET63";
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        write(&origin.join("a"), "a");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "a"]);
+        let clear = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&clear, &dest).unwrap();
+
+        // The origin rewrites its history: another tree under another message.
+        write(&origin.join("a"), "changed");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "--amend", "-qm", "a2"]);
+        // The URL only reaches the messages: the fetch itself goes through `origin`.
+        let out = fetch_in_child(SECRET_S6, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        let expected = "  warn: the history of https://***@h.invalid/x?*** was rewritten at the source; its cache was reset to it";
+        assert_eq!(err.lines().filter(|l| *l == expected).count(), 1, "{err}");
+        for secret in ["TOKUSER61", "SIGSECRET62", "FRAGSECRET63"] {
+            assert!(!err.contains(secret), "{err}");
+        }
+        assert_eq!(
+            git_in(&dest, &["rev-parse", "HEAD"]),
+            git_in(&origin, &["rev-parse", "HEAD"])
+        );
+    }
+
+    #[test]
     fn a_fetch_without_a_branch_is_an_error_not_a_rewrite() {
         let tmp = tempfile::tempdir().unwrap();
         let origin = tmp.path().join("origin");
