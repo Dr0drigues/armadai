@@ -102,12 +102,10 @@ by every command that reads the project (`link`, `list`, `inspect`, `graph`, `fl
 every tag, so any version can be extracted) or downloads each archive, and writes
 `~/.config/armadai/registry/packs/<key>/versions.yaml`. Each version used is extracted once into
 `<key>/<pack>/<commit>/` and never rewritten; its files are read-only. `link` and the other
-commands read the cache without the network or `git`. A snapshot missing from the cache is
+commands read the cache without the network or `git`. A source's folder keeps a readable name; a
+URL that contains an uppercase letter gets a name followed by a long digest, so that two sources
+that differ only by case never share a folder on a case-insensitive disk. A snapshot missing from the cache is
 ``pack demo 1.3.0 (0123456789ab) is not in the local cache: run `armadai pack sync` ``.
-
-A source's folder keeps a readable name; a URL that contains an uppercase letter gets a name
-followed by a long digest, so that two sources that differ only by case never share a folder on a
-case-insensitive disk.
 `pack sync` also keeps a reference `refs/armadai/locked/<commit>` in the clone to the commit of each
 locked entry and of each pack installed by copy, so a tag deleted at the source or a `git gc` cannot
 drop it. When a commit is already gone from the clone and its snapshot too, `pack sync` says so

@@ -611,6 +611,11 @@ starters:
                 "https://example.com/org/repo",
             ),
             ("https://github.com/A/b", "https://github.com/a/b"),
+            // Forged: both gave `-831ece12` before, one folder on APFS (#492).
+            (
+                "https://files.example.com/U/aLIce/StarTERpack.Tar.gz",
+                "https://files.example.com/U/ALICE/StaRTerpAck.Tar.gz",
+            ),
         ] {
             let (ka, kb) = (cache_key(a), cache_key(b));
             assert_ne!(ka.to_lowercase(), kb.to_lowercase());
