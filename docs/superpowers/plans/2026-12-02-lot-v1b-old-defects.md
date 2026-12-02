@@ -18,6 +18,9 @@ Les faits de ce plan ont été relevés par des agents `Explore` en lecture seul
 - Règles de test : un test de concurrence est répété 5 fois et muté en retirant le verrou ; un nom de dossier de cache est comparé sans égard à la casse.
 - Mandat : fusion sur CI verte après revue et validation. L'essai réel passe par un script (`essai.sh`) que prépare `validator` (§ 4).
 - Décision de `lead` sous mandat (journal, 2026-12-02) : la PR 2 `fix/v1b-archives-messages` part de `master` après la fusion de la PR 1 (option A du § 1).
+- Q2 du plan, B6 hors du chemin de synchronisation : « Issue de suite (Recommandé) ». Les messages de `link`, `pack update`, `pack pin` et `models sync` relevés à la fin de T7 vont à l'issue #594, hors de ce lot.
+
+Ordre des réponses au journal (2026-12-02) : spec Q1 #479, Q2 #492, Q3 #501 (16:30) ; règle outil tiers, règles de test, cadre Q1 B3 verrou et Q2 B6 sortie des outils (16:32) ; plan Q1 B6 « À chaque source » (16:50) ; plan Q2 B6 « Issue de suite » (17:04).
 
 ### 0.2 Règles applicables (armadai-rules)
 
@@ -58,7 +61,7 @@ Les faits de ce plan ont été relevés par des agents `Explore` en lecture seul
 
 **B4 (`cache_key`, `armadai-core/src/registries.rs:213-260`).**
 - **Lu** : `is_plain_url` accepte les majuscules dans le chemin (`is_ascii_alphanumeric`).
-- **Lu** : `cache_key_of_a_plain_url_is_unchanged` (`:587`) fige `https___github.com_Dr0drigues_armadai-starters-7d70fef7` ; cette URL a une majuscule et change de clé.
+- **Lu** (avant T3) : `cache_key_of_a_plain_url_is_unchanged` (`:587`) figeait `https___github.com_Dr0drigues_armadai-starters-7d70fef7` ; cette URL a une majuscule et change de clé. Ce n'est qu'une donnée de test : **il n'y a pas de source de starters par défaut** (relevé `Explore` du 2026-12-02 : `effective_starter_sources`, `starters_registry/mod.rs:28`, ne prend que les sources de l'utilisateur et du projet ; les seules sources par défaut codées en dur sont celles des skills, `skills_registry/sync.rs:10-15`).
 - **Lu** : `cache_key_keeps_forged_collisions_apart_by_construction` (`:438`) garde `-<8 hex>` pour `https://github.com/github/awesome-copilot.git` et `https://example.com/a-b/c.tar.gz`, toutes deux en minuscules, et attend déjà la clé longue pour `HTTPS://example.com/a`.
 - **Lu** : la clé n'est écrite dans **aucun document**. Les sources sont :
   - `pack.lock` (`pack/lock.rs:14-30`) porte la source, pas la clé ;
@@ -122,18 +125,27 @@ Les flèches portent la dépendance : une fonction dont la tâche suivante a bes
 
 ## 2. PR 1 : tâches
 
+**État (2026-12-02, tête `1b4b445`).** T1 approuvée par `guardian` (`358d424`) ; T2 approuvée (`f7b2a90`) ; T3 en ré-revue (`b9c3ca7` + `1b4b445`, après un rejet). Suite : revue de la branche de la PR 1 par `reviewer`, puis validation (dont la sonde Windows de T1).
+
 ### T1 (adapter-specialist) — B1 : `resolve_real` suit un `..` après une composante absente (#367)
+
+**Livré** (`08641dc` + `358d424`, approuvée par `guardian` à `358d424`).
+- **Gravité mesurée : faille réelle.** Sur `master`, `link` (suppression d'un fichier périmé) **et** `unlink` supprimaient un fichier hors du projet à partir d'une entrée de manifeste forgée (`.claude/x/../link/f`, `x` absent, `link` vers un dossier extérieur), code de sortie 0. `guardian` a mesuré 21 variantes ; toutes sont refusées après le correctif. D'où la ligne `### Security` du CHANGELOG (`CHANGELOG.md:13`) : elle nomme `link` et `unlink` et dit la classe du cas, sans recette (exigence du premier rejet de `guardian`).
+- `resolve_real` : `crates/armadai/src/linker/manifest.rs:386` ; boucle sur les composantes l.401-422 ; `real.extend(pending)` l.425. `Prefix`/`RootDir` font `real.push(component.as_os_str())` (l.404), pas une affectation : sous Windows, `C:\p` donne un `Prefix` puis un `RootDir`, et l'affectation perdait le préfixe (régression relevée par `guardian`, corrigée à `358d424`).
+- **Non mesuré, à faire à la validation : Windows.** Le `push` est corrigé par raisonnement ; la CI (ubuntu) ne peut pas le tester, alors que la release livre un binaire Windows. `validator` lance une sonde Windows, comme pour v1-a : racine `C:\…`, racine verbatim `\\?\…`, entrées de manifeste écrites avec `/`.
+- Tests : `resolve_real_normalizes_a_parent_escape_through_a_missing_intermediate` (`manifest.rs:2091`), `resolve_real_follows_a_link_reached_after_a_missing_component_is_cancelled` (`manifest.rs:2108`) ; intégration, `crates/armadai/tests/link_manifest.rs` : `unlink_refuses_an_entry_that_reaches_a_link_through_a_cancelled_missing_component` (l.1064), `link_does_not_remove_a_stale_entry_that_reaches_a_link_through_a_cancelled_missing_component` (l.1119, ajouté à `358d424` pour le côté `link`, mutation rouge vue par `guardian`), `unlink_names_the_root_for_a_created_dir_spelled_through_an_alias_and_a_cancelled_component` (l.1173).
+- Hors lot : le message `stale file left in place: edited since link wrote it`, trompeur pour une entrée refusée de cette façon, va à l'issue #595.
 
 Fichiers :
 - `crates/armadai/src/linker/manifest.rs` (`resolve_real` et ses tests) ;
-- le fichier de tests d'intégration de `unlink` qui forge déjà des manifestes (à trouver par `/usr/bin/grep -ln created_dirs crates/armadai/tests`) ;
+- `crates/armadai/tests/link_manifest.rs` ;
 - `CHANGELOG.md`.
 
 **Étape de mesure (avant tout code) : gravité.**
-- [ ] Écrire d'abord le test d'intégration du critère 2 (ci-dessous) sur le code de `master` et le lancer.
-- [ ] Rapporter la sortie entière de `unlink`, son code de retour, et si `<outside>/f` existe encore.
-- [ ] Rejouer la même chose depuis la racine non canonique, pour dire si l'alias cache le défaut.
-- [ ] Faire de même avec `link` (suppression d'un fichier périmé, `cli/link.rs:540-544`) si un cas se forge simplement ; sinon le dire.
+- [x] Écrire d'abord le test d'intégration du critère 2 (ci-dessous) sur le code de `master` et le lancer.
+- [x] Rapporter la sortie entière de `unlink`, son code de retour, et si `<outside>/f` existe encore.
+- [x] Rejouer la même chose depuis la racine non canonique, pour dire si l'alias cache le défaut.
+- [x] Faire de même avec `link` (suppression d'un fichier périmé, `cli/link.rs:540-544`) : `link` supprimait lui aussi le fichier extérieur.
 
 La gravité mesurée décide la section du CHANGELOG : `### Security` si un fichier hors du projet est supprimé, `### Fixed` sinon.
 
@@ -154,42 +166,52 @@ stateDiagram-v2
   Absent --> [*]: real + pending
 ```
 
-- [ ] Signature inchangée : `pub fn resolve_real(project_root: &Path, field: &Path) -> PathBuf`.
-- [ ] Les composantes de `joined` sont parcourues une à une, avec `real: PathBuf` (canonique) et `pending: Vec<OsString>` (la queue absente) :
-  - `Prefix`/`RootDir` : `real` = cette racine ;
+- [x] Signature inchangée : `pub fn resolve_real(project_root: &Path, field: &Path) -> PathBuf`.
+- [x] Les composantes de `joined` sont parcourues une à une, avec `real: PathBuf` (canonique) et `pending: Vec<OsString>` (la queue absente) :
+  - `Prefix`/`RootDir` : `real.push(component.as_os_str())` (un `push`, pas une affectation : sous Windows, `C:\p` est un `Prefix` puis un `RootDir`) ;
   - `CurDir` : sautée ;
   - `ParentDir` : si `pending` n'est pas vide, `pending.pop()` (une composante absente n'est pas un lien) ; sinon `real = real.parent()` (sur un chemin canonique, c'est le parent physique, comme le noyau) ;
   - `Normal(n)` : si `pending` n'est pas vide, `pending.push(n)`. Sinon, si `real.join(n).exists()`, `real = canonicalize(real.join(n))` ; un échec de cette canonicalisation (droits) déclenche le repli `resolve(project_root, field)`, comme le dit la doc actuelle. Si le chemin n'existe pas (absent, lien pendant, `ENOTDIR`), `pending.push(n)`.
-- [ ] Un `joined` relatif (`project_root` relatif) rend `resolve(project_root, field)`, comme le repli actuel.
-- [ ] Mettre à jour la doc de la fonction : la reprise de la résolution réelle quand `pending` se vide, et la raison (#367).
-- [ ] Compatibilité (spec § 3). Sans `..` après une composante absente, le résultat est celui d'aujourd'hui :
+- [x] Un `joined` relatif (`project_root` relatif) rend `resolve(project_root, field)`, comme le repli actuel.
+- [x] Mettre à jour la doc de la fonction : la reprise de la résolution réelle quand `pending` se vide, et la raison (#367).
+- [x] Compatibilité (spec § 3). Sans `..` après une composante absente, le résultat est celui d'aujourd'hui :
   - préfixe existant canonicalisé, puis queue ajoutée ;
   - `link/..` dans le préfixe existant résolu physiquement, comme `canonicalize` le faisait.
 
-  Les tests existants de `resolve_real`, `is_trusted`, `root_confirmed`, `decide_created_dir` et de `unlink` restent verts, sans retouche, sauf celui de la ligne 2076 ci-dessous.
+  Les tests existants de `resolve_real`, `is_trusted`, `root_confirmed`, `decide_created_dir` et de `unlink` restent verts, sans retouche, sauf celui de la ligne 2091 ci-dessous (2076 avant T1).
 
 Tests :
-- `resolve_real_normalizes_a_parent_escape_through_a_missing_intermediate` (`manifest.rs:2076`) : l'attente devient `std::fs::canonicalize(root).unwrap().join("b")` (§ 0.3, macOS). Mutation : retirer le `pending.pop()` du `ParentDir` → rouge.
-- `resolve_real_follows_a_link_reached_after_a_missing_component_is_cancelled` (unitaire, `#[cfg(unix)]`) : `root/link` → `<tmp>/outside` ; `resolve_real(root, "x/../link/f")` == `canonicalize(outside).join("f")` (égalité). Mutations :
+- `resolve_real_normalizes_a_parent_escape_through_a_missing_intermediate` (`manifest.rs:2091`) : l'attente devient `std::fs::canonicalize(root).unwrap().join("b")` (§ 0.3, macOS). Mutation : retirer le `pending.pop()` du `ParentDir` → rouge.
+- `resolve_real_follows_a_link_reached_after_a_missing_component_is_cancelled` (unitaire, `#[cfg(unix)]`, `manifest.rs:2108`) : `root/link` → `<tmp>/outside` ; `resolve_real(root, "x/../link/f")` == `canonicalize(outside).join("f")` (égalité). Mutations :
   - l'algorithme de la spec (lexical sans reprise après la première absence) → rouge ;
   - l'ancienne fonction → rouge.
-- Critère 2, intégration `unlink_refuses_an_entry_that_reaches_a_link_through_a_cancelled_missing_component` (`#[cfg(unix)]`) :
+- Critère 2, intégration `unlink_refuses_an_entry_that_reaches_a_link_through_a_cancelled_missing_component` (`#[cfg(unix)]`, `link_manifest.rs:1064`) :
   - le projet est dans un `tempdir` canonicalisé, et `unlink` y est lancé (`current_dir` canonique) ;
   - `.claude/link` → dossier hors du projet qui contient `f` (contenu `outside-content`) ;
   - le manifeste est écrit par un vrai `link`, puis on y ajoute une entrée `Created`, `path: .claude/x/../link/f`, digest `sha256:` de `outside-content` ;
   - attendu : la ligne de refus exacte (`resolves outside its trusted root`, raison `FilesystemDiverged`, ligne entière comparée), `f` toujours présent avec son contenu, et le code de sortie d'un refus (la ligne de bilan `… were refused`).
 
-  Mutation : l'ancien `resolve_real` → rouge si la mesure a montré la suppression. Sinon le test reste un test de libellé, et la mutation se rapporte telle quelle.
-- Critère 1, intégration `unlink_names_the_root_for_a_created_dir_spelled_through_an_alias_and_a_cancelled_component` (`#[cfg(unix)]`) :
+  Mutation : l'ancien `resolve_real` → rouge (la mesure a montré la suppression).
+- Côté `link`, ajouté à la première revue : `link_does_not_remove_a_stale_entry_that_reaches_a_link_through_a_cancelled_missing_component` (`#[cfg(unix)]`, `link_manifest.rs:1119`). La même entrée forgée, vue par `link` comme un fichier périmé : le fichier extérieur reste. Mutation : l'ancien `resolve_real` → rouge.
+- Critère 1, intégration `unlink_names_the_root_for_a_created_dir_spelled_through_an_alias_and_a_cancelled_component` (`#[cfg(unix)]`, `link_manifest.rs:1173`) :
   - alias = un lien `<tmp>/alias` → racine canonique du projet, fait à la main, pour que le test morde aussi sous Linux ;
   - `created_dirs: ["<tmp>/alias/x/../.claude"]`, `x` absent ;
   - attendu : la ligne exacte `refused: recorded directory '<tmp>/alias/x/../.claude' for target 'claude' names the target's own root — ignoring it; the manifest may be corrupt or forged`, rien de supprimé.
 
   Mutation : l'ancien `resolve_real` → rouge (la ligne devient celle de `resolves outside … something on the filesystem does`).
-- [ ] CHANGELOG, section `## Unreleased` (`### Security` ou `### Fixed` selon la mesure) : une ligne qui dit le cas (un manifeste forgé à `..` après un dossier absent) et l'effet mesuré (#367).
+- [x] CHANGELOG, section `## Unreleased`, `### Security` (la mesure a montré la suppression) : une ligne qui nomme `link` et `unlink`, dit la classe du cas (un manifeste forgé à `..` après un dossier absent, qui traverse ensuite un lien) et l'effet, sans recette (#367).
 - Commit : `fix(unlink): resolve a parent component after a missing one against the real filesystem (#367)`.
 
 ### T2 (cli-specialist) — B3 : `config.yaml.lock` (#489)
+
+**Livré** (`2f92caa` + `f7b2a90`, approuvée par `guardian` à `f7b2a90`).
+- `lock_config` : `crates/armadai/src/cli/config.rs:149` (`O_NOFOLLOW` l.165, ouverture de `config.yaml.lock` l.167, `lock_exclusive` l.168) ; pris par `let _lock = lock_config()?;` dans `starters_dir_add` (l.99) et `starters_dir_remove` (l.123).
+- Tests (`crates/armadai/tests/starters_dir_edit.rs`, `#[cfg(unix)]`, lanceur parallèle `run_together` l.295) :
+  - `concurrent_adds_keep_every_directory` (l.326) compare **tout le fichier** : chaque ligne `  - /opt/conc-<i>` y figure exactement une fois, et une fois ces lignes retirées le reste égale `CONFIG` octet pour octet (renforcé à `f7b2a90`, à la demande de `guardian`) ;
+  - `concurrent_removes_leave_none` (l.349) : fichier entier égal à celui de 10 `remove` séquentiels ;
+  - `a_lock_file_that_is_a_link_is_not_followed` (l.377) : la ligne d'erreur `Error: cannot write next to <cfg>/config.yaml` est comparée **en entier**, la cible du lien n'est pas créée, `config.yaml` est inchangé.
+- Mutations vues rouges : verrou retiré ; verrou pris après la lecture ; verrou posé sur `config.yaml` lui-même (remplacé par renommage, le verrou ne sert plus) ; `O_NOFOLLOW` retiré ; une ligne perdue.
+- CHANGELOG `### Fixed` : `CHANGELOG.md:27`.
 
 Fichiers :
 - `crates/armadai/src/cli/config.rs` ;
@@ -197,7 +219,7 @@ Fichiers :
 - `crates/armadai/tests/starters_dir_edit.rs` ;
 - `CHANGELOG.md`.
 
-- [ ] Dans `cli/config.rs` :
+- [x] Dans `cli/config.rs` :
   ```rust
   /// Serialises the read-modify-write of config.yaml (#489): a sibling file, never the
   /// config itself (it is replaced by rename), never deleted. Held until dropped.
@@ -207,42 +229,49 @@ Fichiers :
   - `std::fs::create_dir_all(config_dir)`, nécessaire pour `an_absent_file_is_created` ; puis `OpenOptions::new().read(true).write(true).create(true).truncate(false)` avec `O_NOFOLLOW` sous Unix (`std::os::unix::fs::OpenOptionsExt::custom_flags(libc::O_NOFOLLOW)`), pour qu'un lien posé à sa place ne soit pas suivi.
   - Toute erreur de création ou d'ouverture prend le contexte **existant** `cannot write next to {config_file_path}`, le même que `write_atomic`. Aucun texte nouveau, et `a_read_only_directory_is_refused_untouched` garde son attente.
   - Puis `crate::file_lock::lock_exclusive(&file)` sous le même contexte.
-- [ ] `starters_dir_add` et `starters_dir_remove` : `let _lock = lock_config()?;` **avant** `try_load_user_config()`, gardé jusqu'à la fin de la fonction (après `save_starters_dirs`). Le verrou est pris aussi dans les cas sans écriture (doublon, absent), parce que la lecture doit être sous le verrou. Les contrôles de `save_starters_dirs` (lien, propriétaire, `nlink`) sont inchangés.
-- [ ] `starters-dir list` ne verrouille pas : l'écriture par renommage est atomique.
-- [ ] `file_lock.rs` : la doc du module nomme ses deux appelants (journal et config), sans changer le code.
-- [ ] Hors Unix : même non-op que `file_lock.rs`, déjà marqué `shortcut:`.
+- [x] `starters_dir_add` et `starters_dir_remove` : `let _lock = lock_config()?;` **avant** `try_load_user_config()`, gardé jusqu'à la fin de la fonction (après `save_starters_dirs`). Le verrou est pris aussi dans les cas sans écriture (doublon, absent), parce que la lecture doit être sous le verrou. Les contrôles de `save_starters_dirs` (lien, propriétaire, `nlink`) sont inchangés.
+- [x] `starters-dir list` ne verrouille pas : l'écriture par renommage est atomique.
+- [x] `file_lock.rs` : la doc du module nomme ses deux appelants (journal et config), sans changer le code.
+- [x] Hors Unix : même non-op que `file_lock.rs`, déjà marqué `shortcut:`.
 
 Tests (`starters_dir_edit.rs`, `#[cfg(unix)]`) :
 - `concurrent_adds_keep_every_directory` : 5 tours, chacun dans un `tempdir` neuf avec `setup(CONFIG)`.
   - Chaque tour lance 10 `armadai config starters-dir add /opt/conc-<i>` par `spawn()` (même environnement que `run`), puis les attend tous.
-  - Attendu : tous réussissent, et l'ensemble trié des lignes `- /opt/conc-*` de `cfg/config.yaml` égale exactement les 10 attendues. Les autres octets de `CONFIG` sont gardés, comparés comme dans `add_and_remove_keep_every_other_byte`.
+  - Attendu : tous réussissent ; chaque ligne `  - /opt/conc-<i>` figure exactement une fois dans `cfg/config.yaml`, et, ces 10 lignes retirées, le reste égale `CONFIG` octet pour octet (le fichier entier est donc comparé).
   - Mutation : retirer l'appel à `lock_config()` dans `starters_dir_add` → rouge. Le constructeur lance le test muté 5 fois et rapporte combien de passes rougissent ; si une passe reste verte, passer à 20 processus et le rapporter.
 - `concurrent_removes_leave_none` : la config de départ porte 10 dossiers ; 10 `remove` simultanés, 5 tours. Attendu : le contenu final égale octet pour octet celui qu'écrit un `remove` séquentiel des 10 (mesuré par le test lui-même dans un `tempdir` témoin). Mutation : retirer le verrou de `starters_dir_remove` → rouge.
-- Verrou non suivi : `cfg/config.yaml.lock` est un lien vers `<tmp>/elsewhere` (absent). `add` échoue et sa stderr contient la ligne `cannot write next to <cfg>/config.yaml` ; `<tmp>/elsewhere` n'existe pas, et `config.yaml` est inchangé. Mutation : retirer `O_NOFOLLOW` → rouge (`elsewhere` est créé).
+- Verrou non suivi, `a_lock_file_that_is_a_link_is_not_followed` : `cfg/config.yaml.lock` est un lien vers `<tmp>/elsewhere` (absent). `add` échoue et sa stderr porte la ligne entière `Error: cannot write next to <cfg>/config.yaml` ; `<tmp>/elsewhere` n'existe pas, et `config.yaml` est inchangé. Mutation : retirer `O_NOFOLLOW` → rouge (`elsewhere` est créé).
 - Les tests existants du fichier restent verts, sans retouche.
-- [ ] Le constructeur lance le fichier `--test starters_dir_edit` 5 fois de suite et rapporte les 5 sorties.
-- [ ] CHANGELOG `### Fixed` : deux `config starters-dir add|remove` simultanés ne perdent plus d'ajout ; un fichier `config.yaml.lock` apparaît dans le dossier de config et n'est jamais supprimé (#489).
+- [x] Le constructeur lance le fichier `--test starters_dir_edit` 5 fois de suite et rapporte les 5 sorties.
+- [x] CHANGELOG `### Fixed` : deux `config starters-dir add|remove` simultanés ne perdent plus d'ajout ; un fichier `config.yaml.lock` apparaît dans le dossier de config et n'est jamais supprimé (#489).
 - Commit : `fix(config): lock config.yaml while starters-dir edits it (#489)`.
 
 ### T3 (schema-specialist) — B4 : clé longue pour une URL qui a une majuscule (#492)
 
+**Livré** (`b9c3ca7` + `1b4b445` ; en ré-revue par `guardian` après le rejet de `b9c3ca7`).
+- **Le défaut de #492 est réel, mais par collision forgée**, pas accidentelle : avant le correctif, la paire `https://files.example.com/U/aLIce/StarTERpack.Tar.gz` / `https://files.example.com/U/ALICE/StaRTerpAck.Tar.gz` donnait la même clé `…-831ece12` (condensat de 32 bits), donc un seul dossier sur APFS (mesuré par `guardian`). Le correctif ferme le cas.
+- **La mutation prévue pour `cache_keys_differ_beyond_case` était fausse** : revenir à `is_ascii_alphanumeric` ne pouvait pas faire rougir le test, puisque deux clés courtes aux condensats différents diffèrent déjà en minuscules. Ajouts à `1b4b445` : la paire forgée ci-dessus, et une assertion qui exige le suffixe long `~` (`registries.rs:607-627`).
+- **Il n'y a pas de « source par défaut » `Dr0drigues`** (§ 0.3, B4) : l'URL `https://github.com/Dr0drigues/armadai-starters` n'est qu'une donnée de test. La spec (B4) et ce plan le disaient à tort ; le CHANGELOG ne le dit plus (rejet de `guardian` sur `b9c3ca7`).
+- **Mesuré** : après la mise à jour, pour une source dont l'URL a une majuscule, `link` et `list` s'arrêtent et disent de lancer `armadai pack sync`, jusqu'au premier `pack sync` ou `pack update`. Le CHANGELOG le dit (`CHANGELOG.md:18`).
+- `is_plain_url` : `registries.rs:249-261`. Tests : `cache_key_of_a_plain_url_is_unchanged` (l.590, `https___github.com_github_awesome-copilot.git-7d3d803f`), `cache_key_of_a_url_with_an_uppercase_letter_is_long` (l.598, `https___github.com_Dr0drigues_armadai-starters~e53a3f000eaf5e4d76ac8a5fe71bac25`), `cache_keys_differ_beyond_case` (l.607). Doc : `starter-packs.md:105-107`.
+
 Fichiers : `crates/armadai-core/src/registries.rs`, `docs/wiki/starter-packs.md`, `CHANGELOG.md`.
 
 **Étape de mesure (avant tout code).**
-- [ ] Sur le code inchangé, lire la clé de `https://github.com/github/awesome-copilot.git`, par un test temporaire qui l'imprime, retiré ensuite. Elle sert de valeur figée ci-dessous.
-- [ ] `/usr/bin/grep -rn 7d70fef7 .` (hors `target/`) : rapporter chaque site de l'ancienne clé de `Dr0drigues` (tests, docs, fixtures).
+- [x] Sur le code inchangé, lire la clé de `https://github.com/github/awesome-copilot.git`, par un test temporaire qui l'imprime, retiré ensuite. Elle sert de valeur figée ci-dessous.
+- [x] `/usr/bin/grep -rn 7d70fef7 .` (hors `target/`) : rapporter chaque site de l'ancienne clé de l'URL `Dr0drigues` (tests, docs, fixtures). Après T3, il ne reste que ce plan.
 
-- [ ] `is_plain_url` : dans `rest`, `c.is_ascii_lowercase() || c.is_ascii_digit()` remplace `c.is_ascii_alphanumeric()`, dans le `all` comme dans les `starts_with` et `ends_with`. La doc de la fonction dit pourquoi : sur APFS ou NTFS, deux préfixes qui ne diffèrent que par la casse nomment le même dossier (#492). `cache_key` ne change pas.
+- [x] `is_plain_url` : dans `rest`, `c.is_ascii_lowercase() || c.is_ascii_digit()` remplace `c.is_ascii_alphanumeric()`, dans le `all` comme dans les `starts_with` et `ends_with`. La doc de la fonction dit pourquoi : sur APFS ou NTFS, deux préfixes qui ne diffèrent que par la casse nomment le même dossier (#492). `cache_key` ne change pas.
 
 Tests (`registries.rs`) :
 - `cache_key_of_a_plain_url_is_unchanged` : l'URL devient `https://github.com/github/awesome-copilot.git`, avec la valeur mesurée ci-dessus (égalité). Ce test garde le sens « une URL en minuscules garde son dossier ». Mutation : changer le format court (`{prefix}-{hash:08x}` → `{prefix}~{hash:08x}`) → rouge.
 - `cache_key_of_a_url_with_an_uppercase_letter_is_long` : `cache_key("https://github.com/Dr0drigues/armadai-starters")` égale la valeur mesurée après le changement (`https___github.com_Dr0drigues_armadai-starters~<32 hex>`, SHA-256 stable). Mutation : revenir à `is_ascii_alphanumeric` → rouge.
-- `cache_keys_differ_beyond_case` : paires (`https://example.com/Org/Repo`, `https://example.com/org/repo`) et (`https://github.com/A/b`, `https://github.com/a/b`) ; `cache_key(a).to_lowercase() != cache_key(b).to_lowercase()` (règle de comparaison sans égard à la casse). Mutation : revenir à `is_ascii_alphanumeric` → rouge (les deux clés courtes ne diffèrent que par la casse).
+- `cache_keys_differ_beyond_case` (l.607) : paires (`https://example.com/Org/Repo`, `https://example.com/org/repo`), (`https://github.com/A/b`, `https://github.com/a/b`) et la paire forgée (`…/U/aLIce/StarTERpack.Tar.gz`, `…/U/ALICE/StaRTerpAck.Tar.gz`) ; `cache_key(a).to_lowercase() != cache_key(b).to_lowercase()` (règle de comparaison sans égard à la casse), et au moins une des deux clés porte le suffixe long `~`. Mutation : revenir à `is_ascii_alphanumeric` → rouge par l'assertion `~` (et, pour la paire forgée, par l'égalité en minuscules). La mutation de la première version du plan (sans `~` ni paire forgée) ne pouvait pas rougir : corrigé à `1b4b445`.
 - `cache_key_keeps_forged_collisions_apart_by_construction` reste vert, sans retouche.
-- [ ] Les tests d'intégration appellent `cache_key()` et suivent d'eux-mêmes. Les sites de `7d70fef7` relevés plus haut sont mis à jour.
-- [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
-- [ ] Doc `starter-packs.md` (paragraphe du cache, l.100-104) : une phrase. Le dossier d'une source garde un nom lisible ; une URL qui contient une majuscule prend un nom suivi d'un condensat long, pour que deux sources qui ne diffèrent que par la casse ne partagent jamais un dossier sur un disque insensible à la casse.
-- [ ] CHANGELOG `### Changed`, sur le modèle de la ligne #544. Une source dont l'URL contient une majuscule (dont la source par défaut `github.com/Dr0drigues/armadai-starters`) change de dossier de cache et se resynchronise une fois. L'ancien dossier n'est ni supprimé ni relu ; il reste sous `registry/starters/` ou `registry/packs/` du dossier de config, à supprimer à la main (#492).
+- [x] Les tests d'intégration appellent `cache_key()` et suivent d'eux-mêmes. Les sites de `7d70fef7` relevés plus haut sont mis à jour.
+- [x] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
+- [x] Doc `starter-packs.md` (paragraphe du cache, l.105-107) : une phrase. Le dossier d'une source garde un nom lisible ; une URL qui contient une majuscule prend un nom suivi d'un condensat long, pour que deux sources qui ne diffèrent que par la casse ne partagent jamais un dossier sur un disque insensible à la casse.
+- [x] CHANGELOG `### Changed` (`CHANGELOG.md:18`), sur le modèle de la ligne #544. Une source dont l'URL contient une majuscule change de dossier de cache ; jusqu'au premier `pack sync` ou `pack update`, `link` (et `list`, mesuré) s'arrête et dit de lancer `armadai pack sync`. L'ancien dossier n'est ni supprimé ni relu ; il reste sous `registry/starters/` ou `registry/packs/` du dossier de config, à supprimer à la main (#492). Aucune « source par défaut » n'est citée : il n'y en a pas.
 - Commit : `fix(core): give a source url with an uppercase letter the long cache key (#492)`.
 
 ## 3. PR 2 : tâches (`fix/v1b-archives-messages`, depuis `master` après fusion de PR 1)
@@ -522,6 +551,7 @@ Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_D
   - (B3) 10 `armadai config starters-dir add /opt/essai-<i>` lancés ensemble, puis `armadai config starters-dir list` : 10 lignes ; 10 `remove` ensemble : 0 ligne. Les deux, 5 fois.
   - (B4) `armadai pack add` (ou `init --pack`) d'une source archive locale servie par un faux `curl`, dont l'URL a une majuscule : le dossier de cache a le suffixe `~<32 hex>`.
   - (B1) Le manifeste forgé du critère 2 : `armadai unlink` refuse, et le fichier extérieur est présent.
+  - (B1, hors script, par `validator`) sonde Windows de `resolve_real` : racine `C:\…`, racine verbatim `\\?\…`, entrées de manifeste écrites avec `/` (T1, Livré).
 - PR 2 :
   - (B5) un projet dont la source archive (faux `curl`) contient `é.md` ; `LC_ALL=C armadai pack sync` réussit et le fichier est dans le cache.
   - (B6) la source à `\e[31m` et U+202E : la sortie de `pack sync` et celle de `pack add` passées par `od -c` ne montrent ni `033` ni `342 200 256`.
@@ -533,7 +563,7 @@ Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_D
 ## Questions pour Dimitri
 
 1. **Q1, B6 : où échapper les erreurs.** Répondue le 2026-12-02 : « À chaque source » (option A). T6 et T7 sont écrites pour A ; B est écartée (§ 3, règles communes à T6 et T7).
-2. **Q2, B6 : les messages hors du chemin de synchronisation.** Le relevé de T7 a trouvé une vingtaine de messages qui citent sans échappement une valeur d'un lock, d'un pin ou d'un snapshot de pack, sur `link`, `pack update`, `pack pin` et `models sync` (liste à la fin de T7). La spec borne B6 au chemin de synchronisation.
+2. **Q2, B6 : les messages hors du chemin de synchronisation.** Répondue le 2026-12-02 : « Issue de suite (Recommandé) » (option A) ; issue #594. Texte de la question, pour mémoire : le relevé de T7 a trouvé une vingtaine de messages qui citent sans échappement une valeur d'un lock, d'un pin ou d'un snapshot de pack, sur `link`, `pack update`, `pack pin` et `models sync` (liste à la fin de T7). La spec borne B6 au chemin de synchronisation.
    - A. Issue de suite, hors de ce lot : B6 reste dans son périmètre, et la PR 2 garde sa taille.
    - B. Les traiter dans ce lot, par une tâche T7b de même forme (un test par site) : la classe est fermée partout, mais la PR 2 grossit d'environ moitié.
    - **Recommandation : A.** Ces valeurs viennent de fichiers du projet ou du cache, pas d'une source distante lue pendant la synchronisation. Le diagramme des règles communes à T6 et T7 vaut aussi pour B.

@@ -35,7 +35,9 @@ Constat (existe encore). `linker/manifest.rs:383` : la boucle `while !existing.e
 
 À mesurer au plan (hypothèse, non exécutée) : l'issue dit « libellé seul », mais l'exemple `missing/../link/x` avec `link` vers l'extérieur rend `root/link/x`, sans suivre `link`. Si une entrée de manifeste forgée passe alors `is_trusted`, ce serait plus qu'un libellé. Le plan exécute ce cas avant d'annoncer la gravité, et la note de version la dit.
 
-Comportement attendu. Dans `resolve_real`, une fois la première composante absente rencontrée, la suite se traite lexicalement : un `..` retire la dernière composante empilée (une composante absente n'est pas un lien), un `.` se saute. Le préfixe existant reste canonicalisé. Le repli lexical ne subsiste que pour l'échec de `canonicalize` du préfixe existant (droits), comme le dit déjà la doc de la fonction. Le test existant (l.2076) reste vrai.
+Mesuré (T1, 2026-12-02) : plus qu'un libellé. Sur master, `link` et `unlink` supprimaient un fichier hors du projet par une entrée de manifeste forgée de cette forme ; la note de version est en `### Security`.
+
+Comportement attendu. Dans `resolve_real`, un `..` qui suit une composante absente retire la dernière composante empilée (une composante absente n'est pas un lien), un `.` se saute ; **quand la pile des absents se vide, la résolution réelle reprend** (les liens qui suivent sont suivis). Le préfixe existant reste canonicalisé. Le repli lexical ne subsiste que pour l'échec de `canonicalize` (droits), comme le dit déjà la doc de la fonction. Le test existant (l.2076 avant T1) garde son sens. Correction du 2026-12-02 : la version précédente de ce paragraphe traitait toute la suite lexicalement après la première absence, ce qui laissait `x/../link/f` sans suivre `link` (critère 2 rouge) ; voir le plan, T1.
 
 Crate : `armadai` (`linker/manifest.rs`).
 
@@ -59,7 +61,9 @@ Crate : `armadai` (`cli/config.rs`, `file_lock.rs`).
 
 Constat (existe encore). `cache_key` (`armadai-core/src/registries.rs:213`) : pour une URL « simple » (`is_plain_url`, l.248 : schéma minuscule, `[A-Za-z0-9.-]` et `/`, 60 caractères au plus), la clé est `<préfixe>-<8 hex>`, un condensat de 32 bits (`DefaultHasher`, tronqué en `u32`) ; le préfixe est présenté comme injectif, ce qui est faux sur APFS/NTFS quand deux URL ne diffèrent que par la casse (le préfixe garde la casse, deux préfixes ne diffèrent que par elle). Le condensat 32 bits se collisionne en 0,05 s (mesure de l'issue, non rejouée). `DefaultHasher` n'a pas de stabilité garantie entre versions de Rust : le test `cache_key_of_a_plain_url_is_unchanged` fige une valeur. Aucun test ne couvre la casse.
 
-Comportement attendu (recommandation, Q2 option A). Une URL simple n'a la clé `<préfixe>-<8 hex>` que si tout son chemin est en minuscules ; une URL simple contenant une majuscule reçoit la clé longue `<préfixe>~<32 hex>` (SHA-256), comme les autres. Conséquence : les URL en minuscules (cas général) gardent leur dossier ; les URL avec majuscule, dont la source par défaut `github.com/Dr0drigues/...`, se resynchronisent une fois dans un nouveau dossier, l'ancien reste.
+Comportement attendu (recommandation, Q2 option A). Une URL simple n'a la clé `<préfixe>-<8 hex>` que si tout son chemin est en minuscules ; une URL simple contenant une majuscule reçoit la clé longue `<préfixe>~<32 hex>` (SHA-256), comme les autres. Conséquence : les URL en minuscules (cas général) gardent leur dossier ; les URL avec majuscule se resynchronisent une fois dans un nouveau dossier, l'ancien reste. Jusqu'à ce `pack sync` (ou `pack update`), `link` et `list` s'arrêtent et disent de lancer `armadai pack sync` (mesuré à T3). Correction du 2026-12-02 : il n'y a pas de source de starters par défaut ; la version précédente en citait une à tort.
+
+Mesuré à T3 : le défaut est réel, par collision **forgée** du condensat de 32 bits (deux URL qui ne diffèrent que par la casse, même clé `…-831ece12`, un seul dossier sur APFS), pas par hasard.
 
 Crate : `armadai-core` (`registries.rs`), doc `starter-packs.md`.
 
@@ -109,8 +113,8 @@ Essai réel avec Dimitri : `armadai config starters-dir add` en parallèle (B3),
 
 - B1 : voir le doute sur la gravité (plus qu'un libellé ?) ; le plan l'exécute d'abord. Un test qui ne combine pas les trois conditions (`..` après manquant, alias de chemin, racine canonique) ne prouve rien : le test les combine.
 - B3 : un test de concurrence qui passe à vide est le défaut classique ; la mutation (retirer le verrou) doit le rendre rouge, répété 5 fois. Un verrou sur un fichier voisin suppose un dossier de config inscriptible.
-- B4 : les utilisateurs d'URL avec majuscule resynchronisent une fois et gardent un ancien dossier mort ; à dire dans les notes de version. Le test figé de `Dr0drigues` change de valeur.
-- B5 : ambiguïté du décodage si bsdtar n'échappe pas un `\` littéral ; mesure obligatoire sur les deux tars avant d'écrire (GNU tar n'est pas disponible sur le poste macOS : la mesure Linux passe par la CI).
+- B4 : les utilisateurs d'URL avec majuscule resynchronisent une fois et gardent un ancien dossier mort ; à dire dans les notes de version. Le test qui figeait une URL à majuscule change de valeur.
+- B5 : ambiguïté du décodage si bsdtar n'échappe pas un `\` littéral ; mesure obligatoire sur les deux tars avant d'écrire (GNU tar est disponible sur le poste, `gtar` 1.35, mesuré au plan : les deux mesures se font en local).
 - B6 : le balayage des sites est mécanique ; un site oublié laisse la classe ouverte. Le critère 6 se joue sur chaque commande, et le plan liste les sites relus.
 - Le lot est à la limite de taille (10 critères) : découpe proposée, deux PR. PR1 « chemins et cache » : B1, B3, B4. PR2 « archives et messages » : B5, B6, B2. Si le plan les juge faibles, une seule PR.
 
