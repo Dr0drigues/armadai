@@ -2,7 +2,7 @@
 
 Spec : `docs/superpowers/specs/2026-12-02-lot-v1b-old-defects-design.md` (B1 à B6, 10 critères). Cadre : réponse de `framer` du 2026-12-02. Worktree `<worktree>` (`fix/v1b-old-defects`, master `24599f9` + spec `e158145`).
 
-Les faits de ce plan ont été relevés par deux agents `Explore` en lecture seule le 2026-12-02. Chaque fait est marqué **lu** (code ou doc lus), **mesuré** (sortie de commande vue) ou **déduit**. Ce qui reste à mesurer est une étape de mesure **en tête de la tâche** : le constructeur l'exécute avant d'écrire du code et rapporte la sortie.
+Les faits de ce plan ont été relevés par des agents `Explore` en lecture seule le 2026-12-02. Chaque fait est marqué **lu** (code ou doc lus), **mesuré** (sortie de commande vue) ou **déduit**. Ce qui reste à mesurer est une étape de mesure **en tête de la tâche** : le constructeur l'exécute avant d'écrire du code et rapporte la sortie.
 
 ## 0. Contraintes globales
 
@@ -13,9 +13,11 @@ Les faits de ce plan ont été relevés par deux agents `Explore` en lecture seu
 - #501 : « Décoder l'échappement (Recommandé) » : décoder l'échappement de tar avant la garde ; la garde ne change pas.
 - B3 : « config.yaml.lock (Recommandé) » : un fichier voisin, jamais supprimé, verrouillé par `file_lock.rs`.
 - B6 : « Garder \n et \t (Recommandé) » : `printable_text` laisse passer `\n` et `\t`, et échappe `\r`, `\e` et le reste.
+- B6, où échapper les erreurs (Q1 du plan) : « À chaque source ». C'est l'option A du plan (la recommandation était B, au point de sortie `main`) : chaque message échappe la valeur qu'il cite, là où il la cite ; `main` (`Error: {e:?}`) ne change pas. T6 et T7 sont écrites pour A ; l'option B est écartée (§ 3, règles communes à T6 et T7).
 - Règle outil tiers : « Intégrations seulement (Recommandé) » : `tar` et `unzip` tournent pour de vrai sur une archive locale ; `curl` et `git` distant sont simulés.
 - Règles de test : un test de concurrence est répété 5 fois et muté en retirant le verrou ; un nom de dossier de cache est comparé sans égard à la casse.
 - Mandat : fusion sur CI verte après revue et validation. L'essai réel passe par un script (`essai.sh`) que prépare `validator` (§ 4).
+- Décision de `lead` sous mandat (journal, 2026-12-02) : la PR 2 `fix/v1b-archives-messages` part de `master` après la fusion de la PR 1 (option A du § 1).
 
 ### 0.2 Règles applicables (armadai-rules)
 
@@ -25,7 +27,7 @@ Les faits de ce plan ont été relevés par deux agents `Explore` en lecture seu
 - Aucun `unsafe` nouveau : B3 appelle `file_lock::lock_exclusive`, qui porte le seul `unsafe` du verrou.
 - Chaque test ajouté ou changé est muté : la mutation est nommée dans la tâche, le rouge est vu, la restauration se fait avec `touch`, et `cargo build` précède tout essai au binaire. Fixtures à valeurs distinctes ; les assertions comparent des lignes entières, jamais un `contains` qu'autre chose satisferait.
 - `--bin armadai` ou `--test <nom>`, toujours `--no-fail-fast` ; `env_lock()` n'est pas réentrant.
-- Aucun test réseau : faux `curl` (`fake_curl`, `starters_registry/mod.rs:849` ; `archive_path`, `tests/pack_cmd.rs:1180` ; `Env::with_config`, `tests/init_pack_sources.rs:26`) et faux `git` sur `PATH`. `tar` et `unzip` sont les vrais.
+- Aucun test réseau : faux `curl` (`fake_curl`, `starters_registry/mod.rs:851` ; `archive_path`, `tests/pack_cmd.rs:1180` ; `Env::with_config`, `tests/init_pack_sources.rs:26`) et faux `git` sur `PATH` (`fake_git`, `tests/pack_cmd.rs:336` et `tests/skills_sync.rs:13`). `tar` et `unzip` sont les vrais.
 - Aucun texte visible nouveau. Seule la forme d'échappement `\u{…}` apparaît là où un caractère de contrôle ou de présentation bidirectionnelle passait brut. Les messages réutilisés sont cités dans chaque tâche.
 - Conventional Commits, un seul type par sujet, en anglais, sans `Co-Authored-By`. Le constructeur commite sa tâche ; `lead` ouvre les PR.
 - Shell : `/usr/bin/grep`, `/bin/ls`, rien en arrière-plan, jamais `git stash`, copies jetables par `scratch.sh new|rm`. Essais au binaire avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés.
@@ -72,21 +74,13 @@ Les faits de ce plan ont été relevés par deux agents `Explore` en lecture seu
 - **Mesuré** : sur le poste, `tar` est `bsdtar 3.5.3 - libarchive 3.7.4` et `gtar` est `tar (GNU tar) 1.35` (`/opt/homebrew/bin/gtar`). La mesure des deux tars se fait donc en local, sans passer par la CI.
 
 **B6 (messages).**
-- **Lu** : `main` rend `anyhow::Result<()>` (`main.rs:19-38`) ; Rust imprime donc `Error: {:?}` sans échappement. Toute erreur d'une commande passe par ce point unique.
-- **Lu** : `tests/models_wiki.rs:144` compare la stderr entière, `Error: models sync failed, … (exit status: 6): curl: (6) first; second\n`, qui ne contient aucun caractère à échapper.
-- **Lu** : `init_pack_sources.rs:365-393` (`note_escapes_control_characters`) attend déjà `\u{1b}` et `\u{7}`.
+- **Lu** : `main` rend `anyhow::Result<()>` (`main.rs:19-38`) ; Rust imprime donc `Error: {:?}` sans échappement. Par décision de Dimitri (« À chaque source »), `main` ne change pas : chaque erreur doit y arriver déjà échappée.
+- **Lu** : `redact_url` (`registries.rs:132`) et `mask_url_secrets` (`:157`) masquent sans échapper ; `printable` (`starter.rs:179`) n'échappe que `is_control()`.
+- **Lu** : `tests/models_wiki.rs:144` compare la stderr entière, `Error: models sync failed, … (exit status: 6): curl: (6) first; second\n`, qui ne contient aucun caractère à échapper ; `cli/models.rs:128-131` remplace `\n` par `; ` dans la cause.
+- **Lu** : `init_pack_sources.rs:355-393` (`note_escapes_control_characters`) attend déjà `\u{1b}` et `\u{7}`.
 - **Lu** : les tests qui citent `  warn: failed to sync starter source` comparent un préfixe (`pack_cmd.rs:315`, `1170`, `2471`) ; ceux de `skills_sync.rs:94`, `104` comparent la ligne entière. Aucun de ces textes ne contient de caractère à échapper.
-- **Lu** : sites relevés, avec leur source. Le § 2, T6 en tire la liste traitée :
-  - `sync_warning` (`mod.rs:617`) masque sans échapper ;
-  - `download_to` (`mod.rs:558-602`) reprend la stderr de `curl` brute, sans masque ;
-  - `list_archive_entries` reprend la stderr de `tar`/`unzip` brute ;
-  - le refus zip-slip (`mod.rs:303-307`) cite `{unsafe_entry}` brut ;
-  - `reject_escaping_links` cite `'{link}'` brut ;
-  - `git_failure` (`mod.rs:154`) masque sans échapper ;
-  - `skills_registry/sync.rs:97-101`, `119-123`, `138-142` masquent sans échapper, et `:126` (`Cloned {url}`) écrit l'URL sur stdout ;
-  - `cli/pack.rs` : les `warn` des lignes 295, 327, 433, 613, 669, 718, 733, 748, 755, 763 citent une valeur lue d'un lock, d'un index distant ou d'une stderr ;
-  - `pack/cache.rs` : 45 et 230 (erreur serde qui cite le contenu distant), 291 (nom de pack distant invalide, cité **parce qu'**invalide) ;
-  - `cli/init.rs` : 273 et 296 (`agent '{name}'`, `skill '{name}'` lus du `pack.yaml` du pack) ; 388-391 (`sync_warning`) ; 488 déjà sûre (`find_pack` passe la source par `printable(redact_url)`, et `pack_name` est l'argument que l'utilisateur a tapé).
+- **Lu** : `sync_or_stop` est dans `pack/mod.rs:136-141` ; son erreur est la ligne de `sync_warning` et remonte à `main` par `?` (`pack/mod.rs:400`, `708`, `pack/copy.rs:123`). C'est ainsi que `pack add` sort une erreur de synchronisation.
+- **Lu** : la liste des sites de T6 et T7 (§ 3) vient d'un relevé `Explore` du 2026-12-02 (tous les appelants de `download_to`, `extract_archive`, `reject_escaping_links`, `git_output`, `git_failure`, `sync_warning`, `sync_repo`, `check_source`, et chaque message de `pack/` qui cite une valeur venue d'une source, d'un index, d'un `versions.yaml`, d'un lock ou d'un outil), relu ensuite site par site dans le code.
 
 **B2.**
 - **Lu** : `Manifest` est en `deny_unknown_fields` (`armadai-model/src/types.rs:93`) ; une clé inconnue donne `invalid-yaml` (`load.rs:295-327`, `strip_positions`).
@@ -106,13 +100,13 @@ flowchart LR
   subgraph PR2["PR 2 : fix/v1b-archives-messages (part de master après fusion de PR 1)"]
     T4["T4 schema : B6 printable, printable_text"]
     T5["T5 cli : B5 décodage de tar"]
-    T6["T6 cli : B6 erreurs et sync"]
-    T7["T7 cli : B6 avertissements de pack et init"]
+    T6["T6 cli : B6 sources de la synchronisation"]
+    T7["T7 cli : B6 sources de pack et init"]
     T8["T8 schema : B2 test validate + doc"]
   end
-  T4 -->|"printable_text"| T6
-  T4 -->|"printable_text"| T7
-  T5 -->|"decode_tar_name, archive à nom échappé"| T6
+  T4 -->|"printable, printable_text"| T6
+  T4 -->|"printable, printable_text"| T7
+  T5 -->|"decode_tar_name (test du site 7)"| T6
 ```
 
 Les flèches portent la dépendance : une fonction dont la tâche suivante a besoin. Les tâches sans flèche entre elles sont indépendantes, et l'ordre des numéros est l'ordre conseillé. Le plan est commité sur `fix/v1b-old-defects` (PR 1).
@@ -124,7 +118,7 @@ Les flèches portent la dépendance : une fonction dont la tâche suivante a bes
 | A. `fix/v1b-archives-messages` part de `master` après la fusion de PR 1 | PR 2 attend la fusion de PR 1 | Aucune dépendance de code entre les deux PR : PR 2 ne touche ni `manifest.rs`, ni `cli/config.rs`, ni `registries.rs`. Les seuls fichiers communs sont `CHANGELOG.md` et `docs/wiki/starter-packs.md`, à des lignes différentes. Sans rebase. |
 | B. Empilée sur `fix/v1b-old-defects` | Après le squash de PR 1, `git rebase --onto master <tête PR 1>` | Permet de commencer T4 pendant la revue de PR 1, mais rien n'en a besoin. |
 
-**Recommandation : A.** Contrairement à v1-a, où T13 et T14 avaient besoin du code de PR 1, rien ici ne justifie l'empilement. `lead` la prend sous mandat (ni texte ni conception).
+**Décision : A**, prise par `lead` sous mandat (journal, 2026-12-02). Contrairement à v1-a, où T13 et T14 avaient besoin du code de PR 1, rien ici ne justifie l'empilement.
 
 ## 2. PR 1 : tâches
 
@@ -269,8 +263,8 @@ Tests (`starter.rs`) :
 - `printable_text_keeps_newline_and_tab_only` : `printable_text("l1\nl2\tx\r\u{1b}[31m\u{7}\u{202e}")` == `"l1\nl2\tx\\u{d}\\u{1b}[31m\\u{7}\\u{202e}"` (égalité). Mutations :
   - laisser passer `\r` → rouge ;
   - échapper `\n` → rouge.
-- `printable_text_is_idempotent` : `printable_text(printable_text(s)) == printable_text(s)` pour la chaîne ci-dessus, parce que le masquage puis l'échappement peuvent s'appliquer deux fois (§ T6). Mutation : échapper aussi `\` → rouge.
-- Le test existant `note_escapes_control_characters` (`init_pack_sources.rs:365`) reste vert.
+- `printable_text_is_idempotent` : `printable_text(printable_text(s)) == printable_text(s)` pour la chaîne ci-dessus, parce qu'une erreur échappée à sa source peut être relayée par un message qui échappe le sien (§ 3, règles communes à T6 et T7). Mutation : échapper aussi `\` → rouge.
+- Le test existant `note_escapes_control_characters` (`init_pack_sources.rs:366`) reste vert.
 - [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
 - Commit : `fix(core): escape bidi and invisible characters in printable text (#502)`.
 
@@ -338,127 +332,174 @@ Tests :
 - [ ] CHANGELOG `### Fixed` (#501).
 - Commit : `fix(pack): decode tar's escaping of listed names before the zip-slip guard (#501)`.
 
-### T6 (cli-specialist) — B6 : erreurs et messages de synchronisation (#502)
+### Règles communes à T6 et T7 (B6, « À chaque source »)
 
-Dépend de T4 (et de T5 pour le test d'archive). Fichiers :
-- `crates/armadai/src/main.rs` (si la question Q1 rend l'option B, recommandée) ;
-- `crates/armadai/src/starters_registry/mod.rs` ;
-- `crates/armadai/src/skills_registry/sync.rs` ;
-- `crates/armadai/tests/pack_cmd.rs`, `crates/armadai/tests/skills_sync.rs`, `crates/armadai/tests/init_pack_sources.rs`, `crates/armadai/tests/models_wiki.rs` ;
-- `CHANGELOG.md`.
+Décision de Dimitri, 2026-12-02 : « À chaque source ». Conception retenue :
 
-Règle d'ordre : **masquer d'abord, échapper ensuite**. `printable_text` ne touche pas un `\`, donc un texte déjà échappé l'est une seule fois (test d'idempotence de T4).
-
-**Choix de conception (Q1 pour Dimitri) : où échapper les erreurs.**
-
-Option A, aux sources (ce qu'écrit la spec) :
 ```mermaid
 flowchart LR
-  curl["stderr de curl"] -->|"mask + printable_text"| dl["download_to"]
-  tar["stderr de tar"] -->|"printable_text"| la["list_archive_entries"]
-  ent["nom d'entrée"] -->|"printable"| zs["refus zip-slip"]
-  git["stderr de git"] -->|"printable_text"| gf["git_failure"]
-  lk["lock, index, versions.yaml"] -->|"printable_text, site par site"| autres["pack/lock.rs, pack/cache.rs, ..."]
-  dl --> main["main : Error: {:?}"]
-  la --> main
-  zs --> main
-  gf --> main
-  autres --> main
-```
-
-Option B, au point unique de sortie des erreurs, plus le masquage à la source :
-```mermaid
-flowchart LR
-  curl["stderr de curl"] -->|"mask_url_secrets"| dl["download_to"]
-  tar["stderr de tar"] --> la["list_archive_entries"]
-  ent["nom d'entrée"] --> zs["refus zip-slip"]
-  git["stderr de git"] --> gf["git_failure"]
-  dl --> main["main : Error: + printable_text"]
-  la --> main
-  zs --> main
-  gf --> main
-  w["eprintln warn: e"] -->|"printable_text"| term["terminal"]
+  url["URL d'une source"] -->|"printable(redact_url)"| msg["message qui la cite"]
+  out["stderr de curl, git, tar"] -->|"mask_url_secrets puis printable_text"| msg
+  ent["nom d'entrée, nom de lien"] -->|"printable"| msg
+  val["index, versions.yaml, lock, pack.yaml"] -->|"printable ou printable_text"| msg
+  msg -->|"bail!, anyhow!"| err["erreur déjà sûre"]
+  msg -->|"eprintln!, println!"| term["terminal"]
+  err -->|"? jusqu'à main"| main["main : Error: {e:?} inchangé"]
+  err -->|"warn: {e} inchangé"| term
   main --> term
 ```
 
-| Option | Coût | Ce qu'on gagne |
-|---|---|---|
-| A. Échapper chaque erreur à sa source | Une dizaine de sites dans 5 fichiers (`starters_registry`, `pack/lock.rs`, `pack/cache.rs`, `pack/copy.rs`, `pack/effective.rs`), chacun à tester. Un site oublié laisse la classe ouverte (risque nommé par la spec). | Les erreurs hors de la synchronisation ne changent pas. |
-| B. Échapper dans `main`, au seul endroit où une erreur atteint le terminal ; les avertissements (`eprintln!`) restent à traiter un par un | `main` rend `ExitCode` et imprime `Error: {}` avec `printable_text(&format!("{e:?}"))`, la forme exacte que Rust imprime aujourd'hui (`Error: {:?}`), code 1 inchangé. Toutes les commandes en profitent : une erreur qui portait un `\e` brut le montre désormais en `\u{1b}`. | La classe est fermée pour les erreurs, de toutes les commandes, sans liste à tenir. Le texte ne change pas (`\n` gardé, donc `Caused by:` intact ; `models_wiki.rs:144` reste égal). |
+Chaque valeur venue d'une source, d'un outil, d'un index, d'un `versions.yaml`, d'un lock ou d'un `pack.yaml` est échappée **là où un message la cite**. Les appelants qui ne font que relayer une erreur (`warn: {e}`, `?` jusqu'à `main`) ne changent pas : l'erreur y arrive déjà sûre.
 
-**Recommandation : B.** C'est la règle « supprimer la primitive tentante » appliquée au point de sortie. La spec craignait qu'un site oublié laisse la classe ouverte, et B lui enlève son objet pour les erreurs. Avant d'écrire, le constructeur vérifie qu'aucune erreur ne porte volontairement un style ANSI : `/usr/bin/grep -rn 'bail!\|anyhow!\|context(' crates/armadai/src | /usr/bin/grep -n '{w}\|anstyle\|\\x1b\|\\u{1b}'` ne doit rien rendre. Il rapporte la sortie ; si une erreur en porte, il s'arrête et le rapporte. La suite de la tâche est écrite pour B ; avec A, le constructeur remplace l'étape `main` par la liste de sources du diagramme A et ajoute un test par site.
+- **Masquer d'abord, échapper ensuite** : `mask_url_secrets` cherche l'URL brute dans le texte ; une URL échappée avant ne serait plus trouvée, et son secret passerait.
+- `printable` pour une valeur d'une ligne (URL, nom, version, id) ; `printable_text` pour une sortie d'outil (stderr) ou une erreur YAML qui peut tenir sur plusieurs lignes.
+- Une erreur déjà échappée, relayée par un message qui échappe à nouveau (`git_failure` relayée par `masked`), ne change pas : `printable_text` est idempotent (test de T4).
+- Le texte de chaque message ne change pas ; seule la valeur interpolée passe par la fonction.
+- Les numéros de ligne sont ceux de la tête du 2026-12-02 ; T5 décale ceux de `starters_registry/mod.rs` : retrouver chaque site par son texte.
+- Un site **sûr** (verdict sans changement) l'est parce que sa valeur est validée à un alphabet sans caractère de contrôle avant le message, ou construite par `armadai` ; la raison est écrite à côté.
+- Chaque test de site appelle la fonction du site (ou la commande, pour un site qui n'écrit que sur le terminal) et compare la chaîne ou la ligne entière ; sa mutation retire l'échappement **de ce site seul**. Un test qui passe par un relais ne mute pas un autre site.
 
-Étapes (B) :
-- [ ] `main.rs` : `fn main() -> std::process::ExitCode`. En cas d'erreur, `eprintln!("Error: {}", armadai_core::starter::printable_text(&format!("{e:?}")))` puis `ExitCode::FAILURE` (= 1, ce que donne aujourd'hui `Termination` pour `Err`).
-- [ ] `download_to` : la stderr de `curl` passe par `mask_url_secrets(stderr.trim(), url)` (critère 7 sur tous les chemins, dont `models sync` et `update`). `shown` est déjà `redact_url`.
-- [ ] `sync_warning` : rend `printable_text(&mask_url_secrets(&line, url))`. En profitent `sync_starters`, `pack/mod.rs:140` et `714`, `cli/pack.rs:352`, `cli/init.rs:390`.
-- [ ] `starters_registry/mod.rs:84-87` (avertissement d'historique réécrit) : `printable(&redact_url(url))`.
-- [ ] `skills_registry/sync.rs:97-101` : la ligne `warn: failed to sync …` entière passe par `printable_text`, après le masquage existant. `:126` (`Cloned {}`) : `printable(&redact_url(url))`.
-- [ ] Inventaire des `println!` du chemin de synchronisation qui citent une URL, un nom venu d'une source ou une stderr :
-  ```
-  /usr/bin/grep -n 'println!' crates/armadai/src/starters_registry/*.rs crates/armadai/src/skills_registry/*.rs crates/armadai/src/pack/mod.rs crates/armadai/src/pack/cache.rs
-  ```
-  Rapporter chaque ligne avec son verdict (sûre à la source, ou passée par `printable`).
-- [ ] Vérifier que le `--` devant les arguments de `git` (`sync.rs:112`) est toujours là.
+**Option écartée (B, au point de sortie).** Le plan recommandait d'échapper dans `main` (`Error: {}` + `printable_text(&format!("{e:?}"))`, `main` rendant `ExitCode`), avec le masquage à la source. Dimitri a choisi A le 2026-12-02 ; B n'est pas construite, `main.rs` n'est pas touché.
 
-Tests :
-- `download_to_masks_and_escapes_curl_stderr` (unitaire, `mod archive_tests`) :
-  - `fake_curl` dont le corps écrit sur stderr `curl: (22) https://h/a.tar.gz?sig=SECRETSECRET` puis, sur une deuxième ligne, `second\r\e[31m\a`, et sort en 22 ;
-  - l'erreur de `download_to`, passée par `printable_text` comme le fera `main`, égale la chaîne entière attendue (`?***`, `\n` gardé, `\u{d}\u{1b}[31m\u{7}`).
+### T6 (cli-specialist) — B6 : sources de la synchronisation (#502)
 
-  Mutation : retirer le masque de `download_to` → rouge (`SECRETSECRET`).
+Dépend de T4 (et de T5 pour le test du site 7). Fichiers :
+- `crates/armadai/src/starters_registry/mod.rs` ;
+- `crates/armadai/src/skills_registry/sync.rs` ;
+- `crates/armadai/tests/pack_cmd.rs`, `crates/armadai/tests/skills_sync.rs`, `crates/armadai/tests/init_pack_sources.rs` ;
+- `CHANGELOG.md`.
+
+Liste vérifiée des sites (lus le 2026-12-02) :
+
+| # | Site | Ce qu'il cite | Traitement |
+|---|---|---|---|
+| 1 | `starters_registry/mod.rs:84-87`, `the history of {} was rewritten at the source` | `redact_url(url)` | extrait dans `fn history_rewritten_warning(url: &str) -> String` (même texte), qui cite `printable(&redact_url(url))` ; l'appel devient `eprintln!("{}", history_rewritten_warning(url))` |
+| 2 | `mod.rs:155-159`, `git_failure` | argv et stderr de `git` | `printable_text` sur le message, **après** le pli de `mask_url_secrets`. Couvre `git_output` (`mod.rs:122`), donc `pack/cache.rs:140`, `343`, `351`, `369`, `pack/lock.rs:387`, et les appels directs `pack/lock.rs:356`, `384` |
+| 3 | `mod.rs:418`, `fetch_archive` : `let shown = redact_url(url)` | URL de la source, dans `cannot stage {shown}` (441), `could not install archive {shown}` (447) et le `label` passé à `extract_archive` (444) et `reject_escaping_links` (445) | `let shown = printable(&redact_url(url))` |
+| 4 | `mod.rs:559`, `download_to` : `let shown = redact_url(url)` | URL dans `download {shown} refused` (564), `not found` (587), `could not run` (589), `failed` (593) | `let shown = printable(&redact_url(url))`. Couvre aussi `cli/models.rs:110` et `cli/update.rs:78`, `100`, `124`, `139` |
+| 5 | `mod.rs:593-597`, stderr de `curl` | stderr brute, non masquée (curl peut citer l'URL) | `printable_text(&mask_url_secrets(stderr.trim(), url))` |
+| 6 | `mod.rs:275-278`, `failed to list archive entries for {label}: {}` | stderr de `tar` ou `unzip` | `printable_text(&String::from_utf8_lossy(&stderr))` |
+| 7 | `mod.rs:303-307`, refus zip-slip | `{unsafe_entry}`, nom lu de l'archive | `printable(unsafe_entry)` |
+| 8 | `mod.rs:521-525`, refus d'un lien | `'{link}'`, chemin d'un lien de l'archive | `printable` sur `path.strip_prefix(&root).unwrap_or(&path).display().to_string()` |
+| 9 | `mod.rs:619-622`, `sync_warning` | `{url}` de la source | la ligne cite `printable(&redact_url(url))` ; `mask_url_secrets(&line, url)` reste appliqué, pour l'URL que `err` peut citer brute |
+| 10 | `skills_registry/sync.rs:53`, `check_source` : `let shown = redact_url(source)` | source de `registries.yaml` ou tapée, dans les trois refus (55, 58, 68) | `let shown = printable(&redact_url(source))` |
+| 11 | `sync.rs:97-101`, `sync_all` : `warn: failed to sync {}: {}` | `redact_url(source)` | `printable(&redact_url(source))` ; `e` est déjà sûre (sites 10, 12, 13) |
+| 12 | `sync.rs:117-123`, `git clone failed for {}: {}` | stderr de `git` | `printable_text(&mask_url_secrets(&stderr, url))` |
+| 13 | `sync.rs:136-142`, `git pull failed for {}: {}` | stderr de `git` | `printable_text(&mask_url_secrets(&stderr, source))` |
+
+Sites relus et **sûrs**, sans changement :
+- `mod.rs:88-91` (`git {} failed`, passé à `masked`) : argv constant et dossier du cache construit par `armadai`.
+- `mod.rs:150-152`, `masked` : relaie une erreur déjà échappée (site 2) ou le message ci-dessus ; `mask_url_secrets` ne réintroduit aucun caractère.
+- `mod.rs:244-263`, `270` (`refusing archive {label}: {reason}`) : `label` vient des sites 3 ou 20 (T7), `reason` est un texte fixe ou une erreur d'E/S locale.
+- `mod.rs:394-396` (`check_extracted_size`) : `label` déjà sûr, stderr jetée (`Stdio::null`).
+- `sync.rs:126` (`Cloned {}`), `140`, `147`, `149` : `url` et `repo` sont construits à partir de `owner`/`repo`, que `check_source` limite à `[A-Za-z0-9._-]`.
+- Les relais : `mod.rs:629`, `pack/mod.rs:140` (dont `pack add` vers `main`) et `714`, `cli/pack.rs:352`, `cli/init.rs:388-391` (via `sync_warning`) ; `cli/models.rs:128-131` (via `download_to`).
+
+- [ ] Chaque ligne du tableau. Le constructeur relit chaque site et chaque verdict « sûr », confirme ou corrige, et ajoute tout message de ces deux fichiers qui cite une valeur venue d'une source ou d'un outil et qui manque au tableau.
+- [ ] Vérifier que le `--` devant les arguments de `git` (`sync.rs:113`, `mod.rs:105`) est toujours là.
+
+**Étape de mesure (avant le test du site 6).** Le site 6 ne se déclenche qu'avec une stderr de `tar` ou `unzip` qui porte un caractère de contrôle, et la règle garde les vrais `tar`/`unzip` (pas de faux outil). Le constructeur mesure, avec `gtar` et `bsdtar`, la stderr de `tar -tzf` sur un fichier corrompu nommé `x<ESC>[31m.tar.gz` : `tar -tzf "$(printf 'x\033[31m.tar.gz')" 2>&1 | od -c`. Si un des deux outils recopie l'ESC brut, le test du site 6 s'écrit avec cet outil (le cas GNU est celui de la CI). Si aucun ne le recopie brut, **le site 6 ne se déclenche par aucun test raisonnable** : le constructeur le rapporte avec la sortie, garde le traitement, et `guardian` relit le site à la main.
+
+Tests, un par site. Chaque attendu est une égalité sur la chaîne ou la ligne entière ; `\u{1b}` dans un attendu désigne le texte de l'échappement, l'ESC brut est écrit `<ESC>`.
+
+| Site | Test | Déclencheur | Attendu | Mutation (→ rouge) |
+|---|---|---|---|---|
+| 1 | `history_rewritten_warning_escapes_the_url` (unitaire) | `history_rewritten_warning("https://h/a<ESC>[31m\u{202e}?sig=SECRETSECRET")` | `  warn: the history of https://h/a\u{1b}[31m\u{202e}?*** was rewritten at the source; its cache was reset to it` | retirer `printable` du site 1 |
+| 2 | `git_failure_masks_then_escapes_stderr` (unitaire) | `git_failure(&["clone", "--", "https://u:SECRETSECRET@h/r<ESC>"], "fatal: one<ESC>[31m\u{202e}\nhint: two\r")` | `git clone -- https://***@h/r\u{1b} failed: fatal: one\u{1b}[31m\u{202e}` + `\n` réel + `hint: two\u{d}`, sans `SECRETSECRET` | (a) retirer `printable_text` → rouge ; (b) l'appliquer **avant** le masquage → rouge (l'URL de l'argv, échappée, n'est plus trouvée : `SECRETSECRET` reste) |
+| 3 | `fetch_archive_escapes_the_source_it_refuses` (unitaire, `#[cfg(unix)]`) | `fetch_archive` avec un `fake_curl` qui sert une archive dont l'unique entrée est un lien `l` vers `/` ; URL `https://h/a<ESC>[31m.tar.gz` | `refusing archive https://h/a\u{1b}[31m.tar.gz: link 'l' points outside the archive` | retirer `printable` du site 3 |
+| 4 | `download_to_escapes_the_url_it_refuses` (unitaire) | `download_to("true", "http://h/a<ESC>[31m\u{202e}", …)` | `download http://h/a\u{1b}[31m\u{202e} refused: archive sources must use an https:// URL` | retirer `printable` du site 4 |
+| 5 | `download_to_masks_and_escapes_curl_stderr` (unitaire, `#[cfg(unix)]`) | `fake_curl` qui écrit sur stderr `curl: (22) https://h/a.tar.gz?sig=SECRETSECRET`, puis `second\r<ESC>[31m\a`, et sort en 22 | `download https://h/a.tar.gz?*** failed (exit status: 22): curl: (22) https://h/a.tar.gz?***` + `\n` réel + `second\u{d}\u{1b}[31m\u{7}` | (a) retirer le masque → rouge (`SECRETSECRET`) ; (b) retirer `printable_text` → rouge |
+| 6 | `list_archive_entries_escapes_the_tool_stderr` (si la mesure le permet) | `list_archive_entries` sur le fichier corrompu de la mesure | la chaîne entière, `\u{1b}` à la place de l'ESC | retirer `printable_text` du site 6 |
+| 7 | `extract_archive_escapes_an_unsafe_entry_name` (unitaire, `#[cfg(unix)]`, après T5) | archive (`tar_gz`) dont un fichier s'appelle `..\<ESC>[31m.md`, construite et listée sous `LC_ALL=C` | `refusing to extract archive lbl: unsafe entry path '..\\u{1b}[31m.md' (zip-slip guard)` : le `\` réel reste un `\`, l'ESC devient `\u{1b}` | retirer `printable` du site 7 |
+| 8 | `reject_escaping_links_escapes_the_link_name` (unitaire, `#[cfg(unix)]`) | un arbre avec un lien `l<ESC>[31m` vers `/` | `refusing archive lbl: link 'l\u{1b}[31m' points outside the archive` | retirer `printable` du site 8 |
+| 9 | `sync_warning_escapes_and_masks_the_url` (unitaire) | (a) `sync_warning("https://h/a<ESC>[31m\u{202e}?sig=SECRETSECRET", &anyhow!("boom"))` ; (b) `sync_warning("https://h/x?sig=SECRETSECRET", &anyhow!("at https://h/x?sig=SECRETSECRET"))` | (a) `  warn: failed to sync starter source https://h/a\u{1b}[31m\u{202e}?***: boom` ; (b) `  warn: failed to sync starter source https://h/x?***: at https://h/x?***` | (a) retirer `printable` du site 9 → rouge ; (b) retirer `mask_url_secrets` → rouge |
+| 10, 11 | `a_source_with_a_control_character_is_escaped_in_its_refusal` (`skills_sync.rs`) | source `o<ESC>[31m/r`, écrite dans `registries.yaml` en YAML échappé (`"o\\e[31m/r"`), refusée par `check_source` | la ligne entière `  warn: failed to sync o\u{1b}[31m/r: Invalid source 'o\u{1b}[31m/r'. Owner and repo take only letters, digits, '.', '_' and '-', cannot start with '-' and cannot be '.' or '..'.` | (a) retirer `printable` du site 10 → rouge ; (b) du site 11 → rouge. Un test pour deux sites : une source à caractère de contrôle est toujours refusée par `check_source`, les deux sites se déclenchent donc ensemble ; chaque mutation est jouée seule |
+| 12 | `sync_escapes_git_clone_stderr_and_keeps_its_lines` (`skills_sync.rs`, critères 6 et 8) | variante de `fake_git` qui, pour `clone`, écrit `fatal: one<ESC>[31m\u{202e}` puis `hint: two` et sort en 128 ; source `https://github.com/acme/tools` | une ligne de stderr égale `  warn: failed to sync https://github.com/acme/tools: git clone failed for https://github.com/acme/tools.git: fatal: one\u{1b}[31m\u{202e}`, la suivante égale `hint: two` ; aucun octet `0x1b` ni U+202E dans la stderr | (a) retirer `printable_text` → rouge ; (b) `printable` au lieu de `printable_text` → rouge (le `\n` devient `\u{a}`, critère 8) |
+| 13 | `pull_failure_escapes_git_stderr` (`skills_sync.rs`) | dossier `skills-registry/repos/acme/tools/.git` créé d'avance ; variante de `fake_git` qui, pour `pull`, écrit `fatal: one<ESC>[31m` et sort en 1 | la ligne `  warn: failed to sync https://github.com/acme/tools: git pull failed for <cfg>/skills-registry/repos/acme/tools: fatal: one\u{1b}[31m` | retirer `printable_text` du site 13 |
+
+Tests de critère, de bout en bout (une commande, la sortie entière) :
 - Critères 6 et 7, `pack sync` : `sync_escapes_and_masks_a_failing_archive_source` (`pack_cmd.rs`, `#[cfg(unix)]`) :
-  - source archive `https://example.com/a\u{1b}[31m\u{202e}b.tar.gz?sig=SECRETSECRET` dans `registries.yaml` ;
-  - faux `curl` qui sort en 22 et écrit sur stderr une ligne avec `\e[31m`, `\a`, `\r`, U+202E et l'URL entière.
-  - Attendu :
-    - les octets de la stderr ne contiennent ni `0x1b`, ni `0x07`, ni `\r`, ni la suite UTF-8 de U+202E, ni `SECRETSECRET` ;
-    - ils contiennent `\u{1b}` et `\u{202e}` ;
-    - la ligne `  warn: failed to sync starter source …` est comparée entière.
+  - source archive `https://example.com/a<ESC>[31m\u{202e}b.tar.gz?sig=SECRETSECRET` dans `registries.yaml` (YAML échappé) ;
+  - faux `curl` qui sort en 22 et écrit sur stderr une ligne avec `\e[31m`, `\a`, `\r`, U+202E et l'URL entière ;
+  - attendu : les octets de la stderr ne contiennent ni `0x1b`, ni `0x07`, ni `\r`, ni la suite UTF-8 de U+202E, ni `SECRETSECRET` ; la ligne `  warn: failed to sync starter source …` est comparée entière.
 
-  Mutations :
-  - `sync_warning` sans `printable_text` → rouge ;
-  - `printable` sans la plage `202A..=202E` → rouge.
-- Critère 6, `pack add` : `add_escapes_a_failing_source` (`pack_cmd.rs`) : même source, via `pack add`. L'erreur arrive à `main` par `sync_or_stop` ; attendu : mêmes absences d'octets, et la ligne `Error: …` comparée entière. Mutation : retirer `printable_text` de `sync_warning` **et** de `main` → rouge ; retirer seulement celle de `main` → vert, ce qui est attendu puisque `sync_warning` échappe déjà. Le constructeur rapporte les deux.
-- Critère 6, `init --pack` : `init_pack_escapes_a_failing_source_warning` (`init_pack_sources.rs`, sur le modèle de `note_escapes_control_characters`) : une source utilisateur qui échoue avec la même URL. Attendu : la ligne d'avertissement entière, sans octet interdit. Mutation : `sync_warning` sans `printable_text` → rouge.
-- Critères 6 et 8, `skills sync` : `sync_escapes_git_stderr_and_keeps_its_lines` (`skills_sync.rs`) :
-  - faux `git` sur `PATH` qui sort en 128 et écrit `fatal: one\e[31m\u{202e}` puis `hint: two` sur deux lignes ;
-  - attendu : la sortie contient les deux lignes, la deuxième égale à `hint: two`, et `\u{1b}[31m\u{202e}` sur la première, sans octet interdit.
+  Mutations : site 9 sans `printable` → rouge ; site 5 sans `printable_text` → rouge ; site 5 sans masque → rouge.
+- Critère 6, `pack add` : `add_escapes_a_failing_source` (`pack_cmd.rs`) : même source, via `pack add --source`. L'erreur remonte à `main` par `sync_or_stop` ; attendu : mêmes absences d'octets, et la ligne `Error: …` comparée entière. Mutation : site 5 sans `printable_text` → rouge (`main` n'échappe rien).
+- Critère 6, `init --pack` : `init_pack_escapes_a_failing_source_warning` (`init_pack_sources.rs`, sur le modèle de `note_escapes_control_characters`) : une source utilisateur qui échoue avec la même URL. Attendu : la ligne d'avertissement entière, sans octet interdit. Mutation : site 9 sans `printable` → rouge.
+- `skills sync` : le test du site 12 est son test de critère.
+- `models_wiki.rs:144` (`models_sync_failure_is_one_error_line`) reste vert sans retouche : `printable_text` garde le `\n`, que `cli/models.rs` remplace toujours par `; `.
 
-  Mutations :
-  - retirer `printable_text` de `sync_all` → rouge ;
-  - remplacer `printable_text` par `printable` → rouge (le `\n` devient `\u{a}`, critère 8).
-- Erreur à `main` (B) : `models_sync_escapes_curl_stderr` (`models_wiki.rs`, faux `curl` existant) : stderr `curl: (6) a\e[31mb`. Attendu : la stderr entière égale `Error: models sync failed, … curl: (6) a\u{1b}[31mb\n`, au format de `:144`. Mutation : revenir à `fn main() -> anyhow::Result<()>` → rouge. `models_wiki.rs:144` reste vert.
-- Nom d'entrée d'archive (dépend de T5) : `pack_sync_escapes_an_unsafe_entry_name` (`pack_cmd.rs`) : archive avec un fichier nommé `..\<ESC>[31m.md` construite sous `LC_ALL=C`. Attendu : refus zip-slip, et la ligne entière montre `'..\\u{1b}[31m.md'`. Le `\` réel reste un `\`, l'ESC devient `\u{1b}`. Mutation : retirer `printable_text` de `sync_warning` → rouge.
-- [ ] CHANGELOG `### Security` : les URL, noms d'entrée et sorties d'outils cités dans les erreurs et les avertissements de synchronisation n'envoient plus de caractère de contrôle ni de présentation bidirectionnelle au terminal (forme `\u{…}`) ; la stderr de `curl` est masquée (#502).
-- Commit : `fix(cli): escape control and bidi characters in errors and sync warnings (#502)`.
+Bilan : 13 sites, 12 tests de site (le site 6 dépend de la mesure ; les sites 10 et 11 partagent un test, avec une mutation chacun), plus 3 tests de critère.
 
-### T7 (cli-specialist) — B6 : avertissements de `pack` et `init` (#502)
+- [ ] CHANGELOG `### Security` : les URL, noms d'entrée d'archive et sorties d'outils (`curl`, `git`, `tar`) cités dans les erreurs et les avertissements de synchronisation, et les valeurs de pack, d'index et de lock citées par `pack` et `init` (T7), n'envoient plus de caractère de contrôle ni de présentation bidirectionnelle au terminal (forme `\u{…}`) ; la stderr de `curl` est masquée (#502). T7 ne rajoute pas de ligne.
+- Commit : `fix(cli): escape control and bidi characters where sync messages cite them (#502)`.
 
-Dépend de T4. Fichiers : `crates/armadai/src/cli/pack.rs`, `crates/armadai/src/pack/cache.rs`, `crates/armadai/src/cli/init.rs`, `crates/armadai/tests/pack_cmd.rs`.
+### T7 (cli-specialist) — B6 : sources de `pack` et `init` (#502)
 
-Liste vérifiée des sites (lu le 2026-12-02 ; numéros de `24599f9`, à retrouver par leur texte) :
+Dépend de T4 ; indépendante de T6 (ses tests n'appellent ni `git_failure` ni `sync_warning`). Fichiers :
+- `crates/armadai/src/pack/cache.rs`, `crates/armadai/src/pack/lock.rs`, `crates/armadai/src/pack/source.rs`, `crates/armadai/src/pack/mod.rs` ;
+- `crates/armadai/src/cli/pack.rs`, `crates/armadai/src/cli/init.rs` ;
+- `crates/armadai/tests/pack_cmd.rs`, `crates/armadai/tests/init_pack_sources.rs`.
 
-| Site | Ce qu'il cite | Traitement |
-|---|---|---|
-| `cli/pack.rs:295` `warn: {err}` | `real_url` : source de `project.yaml` ou du lock, déjà masquée | `printable_text` |
-| `cli/pack.rs:327` | `source::recorded`, `e.name` (lock) | `printable_text` sur la ligne |
-| `cli/pack.rs:433` | erreur de `mask_*_secrets` (serde peut citer une valeur du lock) | `printable_text` |
-| `cli/pack.rs:613` | `lock::read` (serde cite une valeur du fichier) | `printable_text` |
-| `cli/pack.rs:669`, `718` | `keep_commit` : commit du manifeste ou du lock, ou stderr de `git` | `printable_text` |
-| `cli/pack.rs:733` | `ensure_snapshot_in` : nom, version, stderr de `tar`, nom d'entrée, lien | `printable_text` |
-| `cli/pack.rs:748`, `755`, `763` | tag et nom du lock, `tag_moved` | `printable_text` |
-| `pack/cache.rs:45`, `230` | erreur serde sur un index ou un `versions.yaml` venus de la source | `printable_text` |
-| `pack/cache.rs:291` | nom de pack invalide venu de la source | `printable` sur `{name}` |
-| `cli/init.rs:273`, `296` | `agent '{name}'`, `skill '{name}'` du `pack.yaml` | `printable` sur `{name}` et `src.display()` |
-| `cli/init.rs:488` | déjà `printable(redact_url)` à la source ; `pack_name` = argument tapé | inchangé |
+Changement par rapport à la version précédente du plan : les `eprintln!("  warn: {e}")` de `cli/pack.rs` ne changent plus ; l'échappement descend aux sites de `pack/` qui créent ces erreurs, et un test par site remplace les deux tests de l'ancienne version.
 
-- [ ] Chaque ligne du tableau. Le texte du message ne change pas : seule la valeur interpolée, ou la ligne entière, passe par la fonction. Le constructeur relit chaque site, confirme ou corrige le tableau, et ajoute tout `eprintln!`/`println!` de ces trois fichiers qui cite une valeur venue d'une source, d'un lock ou d'un outil et qui manque au tableau.
+Liste vérifiée des sites (lus le 2026-12-02) :
 
-Tests :
-- `sync_escapes_an_invalid_pack_name_from_the_index` (`pack_cmd.rs`) : un index d'archive (`armadai-packs.yaml`) qui déclare un pack nommé `bad\u{1b}[31m`. Attendu : la ligne `  warn: pack bad\u{1b}[31m has an invalid name or version id: bad\u{1b}[31m` entière, sans octet `0x1b`. Mutation : retirer `printable` à `pack/cache.rs:291` → rouge.
-- `sync_escapes_an_unknown_source_from_the_lock` (`pack_cmd.rs`) : lock écrit à la main dont la `source` contient `\u{202e}`, absente de `registries.yaml` (site 295). Attendu : la ligne `warn:` entière, `\u{202e}` visible, sans l'octet. Mutation : retirer `printable_text` au site 295 → rouge.
-- Les autres sites sont relus par `guardian` contre le tableau. Ce plan ne demande pas de test par site : le déclenchement de chaque erreur (commit invalide, serde) coûterait une fixture par site, pour une ligne d'appel identique. Le constructeur rapporte cette limite.
-- Commit : `fix(pack): escape values read from sources and locks in pack and init warnings (#502)`.
+| # | Site | Ce qu'il cite | Traitement |
+|---|---|---|---|
+| 14 | `pack/cache.rs:45`, `{} is not readable: {e}` | erreur YAML de `armadai-packs.yaml`, fichier de la source | `printable_text(&e.to_string())` |
+| 15 | `pack/cache.rs:230`, même texte | erreur YAML du `versions.yaml` du cache | `printable_text(&e.to_string())` |
+| 16 | `pack/cache.rs:291`, `pack {name} has an invalid name or version id: {name}` | nom de pack de l'index, cité **parce qu'**invalide | `printable(name)`, aux deux places |
+| 17 | `pack/cache.rs:116`, `pack {pack} has a version without commit or digest` | `pack`, avant sa validation | une liaison `let shown = printable(pack)` en tête de `ensure_snapshot_in`, partagée avec 18 et 19 |
+| 18 | `pack/cache.rs:121`, `… invalid name or version id: {pack}` | `pack` invalide, aux deux places | même liaison |
+| 19 | `pack/cache.rs:125`, `… invalid name or version id: {id}` | `id` (commit ou digest de `versions.yaml`) invalide | `printable(&id)` |
+| 20 | `pack/cache.rs:136`, `let label = format!("{pack} {}", available.version)` | version de `versions.yaml` (brute pour une source archive), citée aux lignes 149, 156, 159, 161 | `printable(&available.version)` |
+| 21 | `pack/lock.rs:165`, `{shown}: {e}` | erreur YAML du lock | `printable_text(&e.to_string())` |
+| 22 | `pack/lock.rs:336`, `pack {pack} … invalid name or version id: {tag}` | `pack` et `resolved.tag` du lock, invalides | `printable` sur les deux |
+| 23 | `pack/lock.rs:367`, `invalid commit id: {commit}` | `resolved.commit` du lock, invalide | `printable(commit)` |
+| 24 | `pack/source.rs:74-82`, `the source {recorded} matches …` (deux refus) | source enregistrée dans `project.yaml`, le lock ou le manifeste | `let shown = printable(recorded)`, cité par les deux |
+| 25 | `cli/pack.rs:327-332`, `note: {} comes from .armadai/project.yaml ({} {})` | `recorded(&e.source)` et `e.name`, de `project.yaml` | `printable` sur les deux |
+| 26 | `cli/pack.rs:344-348`, `Synced {}: …` (stdout) | `recorded(&s.url)` | `printable` |
+| 27 | `cli/pack.rs:627-632`, `lost_commit_warning` | `pack` (manifeste ou lock), `version` (lock, non validée), `recorded(url)` | `printable` sur les trois |
+| 28 | `pack/mod.rs:156-163`, `(cached: {cached})` | versions de `versions.yaml` | `printable` sur chaque version avant le `join` |
+| 29 | `cli/pack.rs:412-428`, `report_masking` (`{s}` aux lignes 413, 417, 422, 427) | une source citée de `project.yaml` ou du lock | `printable` là où chaque `s` est poussé dans `MaskOutcome` ; le constructeur nomme ces sites |
+| 30 | `cli/init.rs:273-276`, `agent '{name}' not found in pack at {}` | nom lu du `pack.yaml` du pack, et `src`, qui le contient | `printable` sur `name` et sur `src.display().to_string()` |
+| 31 | `cli/init.rs:296`, `skill '{name}' is not bundled in the pack` | nom lu du `pack.yaml` | `printable(name)` |
+
+Sites relus et **sûrs**, sans changement :
+- `cli/pack.rs:295`, `433`, `613`, `669`, `718`, `733`, `763` (`warn: {e}`) : relaient des erreurs échappées à leur source (respectivement 24 ; 21 et des erreurs d'E/S locales, **déduit** pour 433 : le constructeur relit `mask_*_secrets` et le confirme ; 21 ; 23 et 2 ; 23 et 2 ; 16 à 20, 2, 7 et 8 ; 22 et 2).
+- `cli/pack.rs:748-760` (`tag {} of {what} {} now points to` / `no longer exists`) : atteints seulement si `tag_moved` a rendu `Ok`, donc après `valid_tag` (`lock.rs:311-322`), qui limite `pack` à `[a-z0-9-]` et `tag` à `<pack>-v<semver>`.
+- `pack/mod.rs:299-303` (`is outside the range`) : `one.version` est la version de `best`, choisie par `resolve::best` dans une plage semver (**déduit** : une version non semver n'est jamais `best` ; le constructeur le confirme dans `resolve.rs`).
+- `cli/init.rs:488` : déjà `printable(redact_url)` à la source ; `pack_name` est l'argument tapé.
+- `pack/cache.rs:140-148`, `pack/lock.rs:356`, `384`, `387` : erreurs de `git`, échappées par le site 2 (T6).
+
+**Étape de mesure (avant les tests des sites 14, 15 et 21).** Ces sites ne se déclenchent avec un caractère de contrôle que si l'erreur de `serde-saphyr` en cite un brut. serde formate une chaîne inattendue par `{:?}` (déjà échappée), mais `unknown field` et un éventuel extrait de la ligne fautive peuvent la citer brute. Le constructeur mesure, par un test temporaire retiré ensuite, le texte de `armadai_model::yaml::from_str` pour `Index`, `Versions` et `RawLock` sur un document à clé inconnue `"a\e": 1` et sur un document à valeur `"\e"` d'un type faux, et le rapporte. Si aucun document ne fait apparaître un caractère de contrôle brut dans l'erreur, **ces trois sites ne se déclenchent par aucun test raisonnable** : le constructeur le rapporte avec la sortie, garde le traitement, et `guardian` relit les sites à la main.
+
+Tests, un par site, égalité sur la chaîne ou la ligne entière (`<ESC>` = octet brut, `\u{1b}` = texte de l'échappement) :
+
+| Site | Test | Déclencheur | Attendu | Mutation (→ rouge) |
+|---|---|---|---|---|
+| 14 | `sync_escapes_an_unreadable_index` (`pack_cmd.rs`, si la mesure le permet) | `archive_of` avec un `armadai-packs.yaml` remplacé par le document de la mesure | la ligne `  warn: <cache>/armadai-packs.yaml is not readable: …` entière | retirer `printable_text` du site 14 |
+| 15 | `sync_escapes_an_unreadable_versions_file` (`pack_cmd.rs`, si la mesure le permet) | `versions.yaml` du cache de la source écrit à la main avec le document de la mesure, puis `pack sync` | la ligne entière | retirer `printable_text` du site 15 |
+| 16 | `sync_escapes_an_invalid_pack_name_from_the_index` (`pack_cmd.rs`) | index d'archive qui déclare un pack `bad<ESC>[31m` (YAML échappé) | `  warn: pack bad\u{1b}[31m has an invalid name or version id: bad\u{1b}[31m`, aucun octet `0x1b` | retirer `printable` du site 16 |
+| 17, 18, 19 | `ensure_snapshot_escapes_the_name_and_id_it_refuses` (unitaire, `pack/cache.rs`) | trois appels directs à `ensure_snapshot_in` : (a) `pack = "p<ESC>"`, `Available` sans commit ni digest ; (b) `pack = "p<ESC>"`, commit valide ; (c) `pack = "p"`, commit `c<ESC>` | (a) `pack p\u{1b} has a version without commit or digest` ; (b) `pack p\u{1b} has an invalid name or version id: p\u{1b}` ; (c) `pack p has an invalid name or version id: c\u{1b}` | une par site : (a) le site 17 cite `{pack}` brut ; (b) le site 18 de même ; (c) retirer `printable` du site 19. Chaque cas ne déclenche qu'un site |
+| 20 | `ensure_snapshot_escapes_the_version_in_its_label` (unitaire, `pack/cache.rs`) | source archive, dossier du pack présent dans le clone jetable, `Available { version: "1<ESC>", digest: Some(<autre digest>) }` | `the cache no longer holds pack p 1\u{1b} (digest <digest calculé par tree_digest dans le test>): run \`armadai pack sync\`` | retirer `printable` du site 20 |
+| 21 | `lock_read_escapes_its_parse_error` (unitaire, `pack/lock.rs`, si la mesure le permet) | `read_file` sur le document de la mesure | la chaîne entière | retirer `printable_text` du site 21 |
+| 22 | `tag_moved_escapes_a_refused_tag` (unitaire, `pack/lock.rs`) | `tag_moved(<dossier jetable>, "p", Resolved { tag: "p-v1<ESC>", commit: <40 hex>, … })` : le refus précède tout `git` | `pack p has an invalid name or version id: p-v1\u{1b}` | retirer `printable` de `{tag}` |
+| 23 | `keep_commit_escapes_a_refused_commit` (unitaire, `pack/lock.rs`) | `keep_commit(<dossier jetable>, "c<ESC>")` : le refus précède tout `git` | `invalid commit id: c\u{1b}` | retirer `printable` du site 23 |
+| 24 | `real_url_in_escapes_the_recorded_source` (unitaire, `pack/source.rs`) | (a) `real_url_in("https://h/<ESC>?***", &[])` ; (b) la même avec deux entrées `https://h/<ESC>?a=1` et `https://h/<ESC>?a=2` | les deux refus entiers, `https://h/\u{1b}?***` en texte | retirer la liaison `printable` → les deux cas rougissent |
+| 25, 26 | `sync_escapes_an_unregistered_project_source` (`pack_cmd.rs`) | `project.yaml` dont la source de pack est `https://example.com/a<ESC>[31m.tar.gz`, absente de `registries.yaml` ; le faux `curl` d'`archive_of` la sert | sur stderr, `note: https://example.com/a\u{1b}[31m.tar.gz comes from .armadai/project.yaml (pack <nom>), not from your registries.yaml` ; sur stdout, `Synced https://example.com/a\u{1b}[31m.tar.gz: 1 pack(s), 1 version(s)` ; lignes entières | (a) retirer `printable` du site 25 → rouge ; (b) du site 26 → rouge. Un test pour deux sites : la même source déclenche les deux lignes ; chaque mutation est jouée seule |
+| 27 | `lost_commit_warning_escapes_its_values` (unitaire, `cli/pack.rs`) | `lost_commit_warning("pack", "p<ESC>", "1\u{202e}", <40 hex>, "https://h/<ESC>")` | la ligne entière | trois mutations, une par valeur |
+| 28 | `resolve_in_escapes_cached_versions` (unitaire, `pack/mod.rs`) | `versions.yaml` écrit à la main sous un registre jetable, version `"1\e"` (YAML échappé), puis `resolve_in(…, "^2", …)` | `no cached version of pack p matches ^2 (cached: 1\u{1b}): run \`armadai pack sync\`` | retirer `printable` du site 28 |
+| 29 | `sync_escapes_a_source_it_masks` (`pack_cmd.rs`) | `project.yaml` porte en clair `https://example.com/a<ESC>[31m.tar.gz?sig=SECRETSECRET`, que `registries.yaml` donne aussi : `pack sync` la masque | `  .armadai/project.yaml: the secret in the source https://example.com/a\u{1b}[31m.tar.gz?*** is now masked`, entière, sans `SECRETSECRET` (le texte exact de `{file}` est relu par le constructeur) | retirer `printable` du site 29 |
+| 30, 31 | `init_pack_escapes_missing_agent_and_skill_names` (`init_pack_sources.rs`) | un pack ancien format (sans `format: 1`) dont `pack.yaml` liste l'agent `a<ESC>[31m` et la skill `s<ESC>[31m`, absents du pack (`unsafe_name`, `init.rs:258`, ne refuse que `/`, `\` et `..`) | `  warn: agent 'a\u{1b}[31m' not found in pack at <…>/agents/a\u{1b}[31m.md` et `  warn: skill 's\u{1b}[31m' is not bundled in the pack: not added`, entières | (a) retirer `printable` du site 30 → rouge ; (b) du site 31 → rouge. Un test pour deux sites, deux mutations jouées seules |
+
+Bilan : 18 sites, 13 tests (les sites 14, 15 et 21 dépendent de la mesure ; 17 à 19, 25 et 26, 30 et 31 partagent un test, avec une mutation par site).
+
+- [ ] Le constructeur relit chaque ligne des deux tableaux et chaque verdict « sûr », confirme ou corrige, et ajoute tout message de ces fichiers qui cite une valeur venue d'une source, d'un index, d'un `versions.yaml`, d'un lock ou d'un outil, dans le périmètre de la synchronisation (`pack sync`, `pack add`, `init --pack`), et qui manque au tableau.
+- Commit : `fix(pack): escape values read from sources, caches and locks where messages cite them (#502)`.
+
+**Hors périmètre, relevé et non traité.** La spec borne B6 au chemin de synchronisation ; ces messages citent une valeur d'un lock, d'un pin ou d'un snapshot de pack sur d'autres chemins (`link`, `pack update`, `pack pin`, `models sync`) : `pack/effective.rs:265-271`, `308-322`, `332-342`, `424`, `447-452`, `462`, `517` ; `pack/copy.rs:375`, `391`, `405`, `417` ; `pack/lock.rs:203-205`, `261-265` ; `cli/models.rs:116` (erreur du catalogue). Voir Q2.
 
 ### T8 (schema-specialist) — B2 : `validate` refuse `registries:` (#479)
 
@@ -483,15 +524,16 @@ Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_D
   - (B1) Le manifeste forgé du critère 2 : `armadai unlink` refuse, et le fichier extérieur est présent.
 - PR 2 :
   - (B5) un projet dont la source archive (faux `curl`) contient `é.md` ; `LC_ALL=C armadai pack sync` réussit et le fichier est dans le cache.
-  - (B6) la source à `\e[31m` et U+202E : la sortie passée par `od -c` ne montre ni `033` ni `342 200 256`.
+  - (B6) la source à `\e[31m` et U+202E : la sortie de `pack sync` et celle de `pack add` passées par `od -c` ne montrent ni `033` ni `342 200 256`.
 
 ## 5. Mesures consignées en cours de lot
 
-(À remplir par T5 : les 8 listages de l'étape de mesure, avec la commande, l'outil et la locale.)
+(À remplir par T5 : les 8 listages de l'étape de mesure, avec la commande, l'outil et la locale. T6 et T7 y ajoutent leurs mesures : stderr de `tar` sur un nom à ESC, erreurs de `serde-saphyr`.)
 
 ## Questions pour Dimitri
 
-1. **Q1, B6 : où échapper les erreurs.** Bloque T6. Diagrammes au § 3, T6.
-   - A. À chaque source (ce qu'écrit la spec) : une dizaine de sites dans 5 fichiers, un test par site. Un site oublié laisse la classe ouverte.
-   - B. Dans `main`, au point unique où une erreur atteint le terminal (`Error: {e:?}` passé par `printable_text`). Le texte et le code de sortie ne changent pas. Toutes les commandes en profitent : une erreur qui portait un caractère de contrôle brut le montre désormais en `\u{…}`. Les avertissements restent traités un par un (T6, T7).
-   - **Recommandation : B.** Elle ferme la classe pour les erreurs sans liste à tenir ; le seul effet visible, sur toutes les commandes, est la forme d'échappement déjà admise par la spec.
+1. **Q1, B6 : où échapper les erreurs.** Répondue le 2026-12-02 : « À chaque source » (option A). T6 et T7 sont écrites pour A ; B est écartée (§ 3, règles communes à T6 et T7).
+2. **Q2, B6 : les messages hors du chemin de synchronisation.** Le relevé de T7 a trouvé une vingtaine de messages qui citent sans échappement une valeur d'un lock, d'un pin ou d'un snapshot de pack, sur `link`, `pack update`, `pack pin` et `models sync` (liste à la fin de T7). La spec borne B6 au chemin de synchronisation.
+   - A. Issue de suite, hors de ce lot : B6 reste dans son périmètre, et la PR 2 garde sa taille.
+   - B. Les traiter dans ce lot, par une tâche T7b de même forme (un test par site) : la classe est fermée partout, mais la PR 2 grossit d'environ moitié.
+   - **Recommandation : A.** Ces valeurs viennent de fichiers du projet ou du cache, pas d'une source distante lue pendant la synchronisation. Le diagramme des règles communes à T6 et T7 vaut aussi pour B.
