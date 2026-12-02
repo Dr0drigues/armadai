@@ -107,7 +107,7 @@ flowchart LR
     T8["T8 adapter : A2 jiff + linked_at"] --> T9["T9 cli : A2 grant, journal, flow status, models"]
     T9 -->|"sonde Windows"| T9w["T9w adapter : A2 fuseau sous Windows"]
   end
-  subgraph PR2["PR 2 : fix/v1a-robustness (part de PR 1)"]
+  subgraph PR2["PR 2 : fix/v1a-robustness (part de master e227e43, PR 1 fusionnée)"]
     T10["T10 cli : A3 worktree, find_project, journal"] --> T11["T11 adapter : A3 gate"]
     T10 --> T12["T12 schema : A3 armadai-core"]
     T13["T13 cli : A4 refs/armadai/locked"]
@@ -127,6 +127,8 @@ Les flèches portent la dépendance : un fichier partagé ou une fonction dont l
 | B. Part de `master` | Conflits probables dans `cli/pack.rs::sync` et `tests/pack_cmd.rs` ; un test d'A6 avec une URL à fragment ne passerait qu'après fusion de PR 1 | Les deux PR fusionnent dans n'importe quel ordre. |
 
 **Décidé : A** (Dimitri, 2026-11-20 : « Empilée sur la PR 1 (Recommandé) »). La PR 2 suit la PR 1 de toute façon (même lot, même clôture), et elle a besoin de son masquage.
+
+**Ce qui s'est fait.** La PR 1 a été fusionnée avant le début de la PR 2 (#588, squash `e227e43` sur `master`). `fix/v1a-robustness` est donc partie de `master` à `e227e43`, et non de la tête de PR 1 : le rebase prévu par l'option A n'a pas eu lieu, il n'était plus nécessaire. Les deux raisons de l'option A tiennent quand même : `master` porte déjà `cli/pack.rs` et `tests/pack_cmd.rs` de T3, et le masquage du fragment de T2.
 
 ## 2. PR 1 : tâches
 
@@ -311,7 +313,7 @@ Le reviewer a rejeté la revue de la branche de la PR 1 sur `f0cb6d8` : rejets 1
 - T9, par C4 (test de `models`). Sa ligne fausse des limites est déjà corrigée.
 - T9w, par C4 (test du `Cargo.toml`).
 
-T1, T4, T5 et T8 ne changent pas. L'ordre est C1, C2, C3, C4, puis C5 : un seul constructeur à la fois dans le worktree, et C5 vient après C2 parce qu'il annonce ses lignes. La PR 2 se rebase sur la nouvelle tête, comme prévu au § 1 (T13 touche `cli/pack.rs::sync`).
+T1, T4, T5 et T8 ne changent pas. L'ordre est C1, C2, C3, C4, puis C5 : un seul constructeur à la fois dans le worktree, et C5 vient après C2 parce qu'il annonce ses lignes. La PR 2 se rebase sur la nouvelle tête, comme prévu au § 1 (T13 touche `cli/pack.rs::sync`). (Sans objet au bout du compte : la PR 1 a été fusionnée avant le début de la PR 2, partie de `master` à `e227e43` ; voir § 1.)
 
 **État (2026-11-30)** : C1 à C5 sont faits et approuvés par `guardian`, tête `17f6ed5`. Commits : `d96aafb` (C1) ; `5a4117e` et `f723dfe` (C2) ; `0d17fcd` et `168fe26` (C3) ; `e6afc29` (C4) ; `17f6ed5` (C5). Source : journal du lot, de 11:08 à 11:38, et `git show --stat` de ces commits, relus par `Explore`. Ce qui a différé du plan est noté sous chaque correction, au paragraphe « Livré ». Suite : nouvelle revue de la branche de la PR 1.
 
@@ -453,7 +455,9 @@ Après C2. Fichier : `CHANGELOG.md`, section `## Unreleased` (aujourd'hui une se
   - La section `### Security` annonce tout le lot, pas seulement les trois entrées prévues : `rustix` (#561), `chrono` remplacé par `jiff` (#576), le fragment masqué en `#***` (#544), `pack sync` qui ne masque que ce que `registries.yaml` redonne (#544), le refus des liens sortants par `link` (#541), les variables de pack laissées telles quelles (#547), `--` devant `git` et les sources refusées de `skills` (#543), et le refus d'une fin de `grant` hors limites.
   - L'ancien dossier de cache, dont le nom porte le jeton, reste sur le disque. Le CHANGELOG le dit et demande de le supprimer à la main.
 
-## 3. PR 2 : tâches (branche `fix/v1a-robustness`, partie de la tête de PR 1)
+## 3. PR 2 : tâches (branche `fix/v1a-robustness`, partie de `master` à `e227e43`, après la fusion de la PR 1)
+
+**État (2026-12-01, après la revue de branche)** : T10 à T14 sont faits et approuvés par `guardian` (T14 à `e6f7905`, journal du 2026-12-01, 08:36). Le plan a été mis à jour en `e80c68a`. La revue de la branche a rejeté `e80c68a` (journal, 08:45) : corrections C6 à C9, plus bas ; T13, T14 et T10 sont complétées par elles. Commits : T10 `203e568` et `9207cea` ; T11 `c7749d7` et `0f01fe9` ; T12 `36524c7` ; T13 `b26e1a5` et `d77f497` ; T14 `9b533e9` et `e6f7905`. La branche est partie de `origin/master` à `e227e43` (squash de la PR 1, #588) et non de la tête de PR 1 : le rebase prévu au § 1 n'a pas eu lieu, il n'était plus nécessaire (journal du 2026-11-30, 17:09). Sources : `git log --oneline e227e43..HEAD` et `git show --stat` de chaque commit, relus par `Explore` le 2026-12-01 ; journal du lot du 2026-11-30 17:09 au 2026-12-01 08:27. Les écarts au plan sont notés sous chaque tâche, au paragraphe « Livré » ; les numéros de ligne sont ceux de `e6f7905`. C6 à C9 sont faits et approuvés par `guardian` à `df79219` (commits `547430e`, `5ad5961`, `5109758`, `df79219`), plan coché en `9725a06`. La nouvelle revue de la branche a approuvé `9725a06` (barrière verte, 2291 tests). Suite : validation, puis essai réel et PR 2.
 
 ### A3 : une seule règle pour le `.git` le plus proche
 
@@ -466,42 +470,56 @@ flowchart TD
   Q -- "oui (dossier, fichier, lien cassé)" --> P2{"d a .armadai/project.yaml ?"}
   P2 -- "oui" --> F
   P2 -- "non" --> N["arrêt : no ArmadAI project found / gate sans avis"]
-  F --> G["git_dir_checked(d) pour l'état local : Err(.git) = refus (journal, pin, grant), gate : aucun avis"]
+  F --> G["git_dir_checked(d) pour l'état local : Err(.git) = refus (journal, pin, grant) ; le gate juge le projet de d, jamais allow (mesuré : delegation strict → deny)"]
 ```
+
+Corrigé le 2026-12-01 (suggestion du reviewer sur `e80c68a`, C9) : le nœud G disait « gate : aucun avis ». Mesuré au binaire par le reviewer : un projet en `delegation: strict` dans le **même** dossier qu'un `.git` lien cassé reçoit `deny`, pas une sortie vide. Le gate trouve ce projet (nœud F) et le juge (**déduit** de `find_root`, qui s'arrête à `d`) ; il ne rend jamais `allow` sur ce cas. « Aucun avis » ne vaut que pour le nœud N : un sous-dossier sans `.armadai` propre sous un `.git` cassé (critère 4). Aucun changement de code.
 
 Aujourd'hui `find_project`, `find_root`, `legacy_root`, `journal::state_dir` et `find_project_config_from` testent `.git` avec `exists()`, faux pour un lien cassé : ils montent au-dessus. Après : la présence de l'entrée `.git` (n'importe quel type) arrête la montée, et tout ce qui a besoin du dossier git passe par `git_dir_checked`. `git_dir_of` disparaît.
 
 ### T10 (cli-specialist) — A3 : `worktree`, `find_project`, journal
 
 Fichiers : `crates/armadai/src/worktree.rs`, `crates/armadai/src/compile/mod.rs` (`find_project` seulement), `crates/armadai/src/journal.rs`, `crates/armadai/src/cli/journal.rs`, `crates/armadai/tests/journal.rs`, test nouveau `crates/armadai/tests/broken_dot_git.rs`, `docs/wiki/policy-gate.md`, `docs/wiki/link.md`.
-- [ ] `worktree.rs` : `pub(crate) fn has_dot_git(d: &Path) -> bool { d.join(".git").symlink_metadata().is_ok() }` ; `main_checkout_of(dir) -> Option<PathBuf>` passe par `git_dir_checked(dir).ok().flatten()` ; `git_dir_of` supprimé.
-- [ ] `find_project` (`compile/mod.rs:404`) : `if has_dot_git(d) { break; }`. Message inchangé. Faire `/usr/bin/grep -rn 'join(".git")' crates/armadai/src` et rapporter chaque site restant avec sa raison.
-- [ ] `journal::state_dir(root) -> anyhow::Result<PathBuf>` : `git_dir_checked(root)` ; `Err(dot_git)` → erreur S3 ; la montée de la l.57 utilise `has_dot_git`. Appelants adaptés (`cli/journal.rs`, et tout autre appelant de `state_dir`).
+- [x] `worktree.rs` : `pub(crate) fn has_dot_git(d: &Path) -> bool { d.join(".git").symlink_metadata().is_ok() }` (l.36) ; `main_checkout_of(dir) -> Option<PathBuf>` (l.65) passe par `git_dir_checked(dir).ok().flatten()` ; `git_dir_of` supprimé (plus aucune occurrence sous `crates/`).
+- [x] `find_project` (`compile/mod.rs:392`, condition l.404) : `if crate::worktree::has_dot_git(d) { break; }`. Message inchangé. Faire `/usr/bin/grep -rn 'join(".git")' crates/armadai/src` et rapporter chaque site restant avec sa raison.
+- [x] `journal::state_dir(root) -> anyhow::Result<PathBuf>` (l.66) : `git_dir_checked(root)` ; `Err(dot_git)` → erreur S3 ; la montée utilise `has_dot_git` (l.72). Appelants adaptés (`cli/journal.rs`, et tout autre appelant de `state_dir`).
+- [x] Ajouté en `9207cea` (décision de Dimitri du 2026-11-30, § 6) : `fn check_git_dir(root)` (`journal.rs:51`) porte la garde S3. Elle est appelée en tête de `journal_dir` (l.98, appel l.100), donc aussi pour un `sessions.journal_dir` nommé, et dans `state_dir` (appel l.68). Elle vaut pour `journal add` comme pour `journal show`.
 - Tests :
-  - `worktree.rs` : `main_checkout_of_is_none_behind_a_gitdir_that_leads_nowhere` : `.git` fichier `gitdir: <absent>/.git/worktrees/w` → `None`. Mutation : garder `git_dir_of` → rouge.
-  - `compile/mod.rs` : `find_project_stops_at_a_dangling_dot_git_link` (unix) : parent avec projet, enfant avec `.git` lien cassé → `Err` « no ArmadAI project found ». Mutation : `.exists()` → rouge.
-  - `tests/broken_dot_git.rs` : `link_and_unlink_stop_at_a_dangling_dot_git` (critère 3) : codes non nuls, stderr égal au message « no ArmadAI project found … », fichiers du parent (`.claude/`, manifeste, état de `grant` posé par `grant`) octet pour octet inchangés. Mutation : `.exists()` dans `find_project` → rouge.
-  - `tests/journal.rs` : `journal_add_refuses_a_gitdir_that_leads_nowhere` (critère 4) : code non nul, stderr égal à `Error: ` + S3, aucun fichier nouveau sous `<checkout principal>/.armadai/state/`. Mutation : `state_dir` sans la garde → rouge.
+  - `worktree.rs` : `main_checkout_of_is_none_behind_a_gitdir_that_leads_nowhere` (l.240) : `.git` fichier `gitdir: <absent>/.git/worktrees/w` → `None`. Mutation : garder `git_dir_of` → rouge.
+  - `compile/mod.rs` : `find_project_stops_at_a_dangling_dot_git_link` (l.469, unix) : parent avec projet, enfant avec `.git` lien cassé → `Err` « no ArmadAI project found ». Mutation : `.exists()` → rouge.
+  - `tests/broken_dot_git.rs` : `link_and_unlink_stop_at_a_dangling_dot_git` (l.52, critère 3) : codes non nuls, stderr égal au message « no ArmadAI project found … », fichiers du parent (`.claude/`, manifeste, état de `grant` posé par `grant`) octet pour octet inchangés. Mutation : `.exists()` dans `find_project` → rouge.
+  - `tests/journal.rs` : `journal_add_refuses_a_gitdir_that_leads_nowhere` (l.417, critère 4) : code non nul, stderr égal à `Error: ` + S3, aucun fichier nouveau sous `<checkout principal>/.armadai/state/`. Mutation : `state_dir` sans la garde → rouge.
+  - Ajouté en `9207cea` : `tests/journal.rs` : `a_named_journal_dir_is_refused_too_under_a_gitdir_that_leads_nowhere` (l.438) : même checkout cassé, `sessions.journal_dir` nommé ; `journal add` et `journal show` sont refusés par S3. Mutations : sans la garde dans `journal_dir` → rouge sur `add` ; la même mutation avec `show` lancé d'abord → rouge sur `show`.
 - Commit : `fix: stop at the nearest .git whatever its kind (#573)`.
+- Livré : `203e568`, rejeté par `guardian` (un `sessions.journal_dir` nommé échappait à la garde S3), complété par `9207cea` (`fix(journal): refuse a named journal dir under a .git that leads nowhere (#573)`), approuvé (journal du 2026-12-01, 07:57 : le test mord sur `add` et sur `show`, mutations rejouées). Écarts au plan :
+  - Décision de Dimitri du 2026-11-30 (« Refuser toujours (Recommandé) ») : la garde S3 vaut aussi pour un `sessions.journal_dir` nommé, pour `add` et `show`. D'où `check_git_dir` et le test ajouté.
+  - Trois fixtures hors plan ajustées en `203e568`. Elles écrivaient un `.git` fichier `gitdir:` vers un dossier git qu'elles ne créaient pas, ce qui est désormais un `.git` qui ne mène nulle part ; elles créent maintenant ce dossier (`<checkout principal>/.git/worktrees/wt`), sans changer leurs assertions : `claude_adapter/policy_gate.rs::a_worktree_session_is_policed_via_the_main_checkout`, `tests/flow_record.rs::a_worktree_session_logs_into_the_main_checkout`, `tests/flow_status_cli.rs::a_worktree_reads_the_logs_of_its_main_checkout`.
+  - Docs : `docs/wiki/link.md` (`203e568`, `9207cea`) et `docs/wiki/policy-gate.md` (`203e568`).
+  - Suggestions de `guardian`, non bloquantes, laissées à la revue de branche : une ligne vide perdue dans le doc-comment de `state_dir` ; `check_git_dir` appelé deux fois sur le chemin par défaut (`journal_dir` puis `state_dir`), à commenter ou à éviter.
 
 ### T11 (adapter-specialist) — A3 : le gate
 
 Dépend de T10. Fichiers : `crates/armadai/src/claude_adapter/policy_gate.rs`.
-- [ ] `find_root` (l.47) et `legacy_root` (l.62) : `has_dot_git`. `resolve_project` (l.72) : inchangé, il hérite du nouveau `main_checkout_of`.
-- [ ] Garde `Edit(//**/.armadai/state/grants.yaml)` : **non ajoutée** (§ 0.3 ; Dimitri, 2026-11-20 : « Ne pas l'ajouter (Recommandé) »). `docs/wiki/link.md`, section des niveaux de `grant` : une phrase dit que l'état d'un projet hors git (`.armadai/state/grants.yaml`) n'est gardé par `Edit(/.armadai/state/grants.yaml)` que si le projet est la racine de la session.
+- [x] `find_root` (l.41, condition l.47) et `legacy_root` (l.56, condition l.62) : `has_dot_git`. `resolve_project` (l.73) : inchangé, il hérite du nouveau `main_checkout_of`.
+- [x] Garde `Edit(//**/.armadai/state/grants.yaml)` : **non ajoutée** (§ 0.3 ; Dimitri, 2026-11-20 : « Ne pas l'ajouter (Recommandé) »). `docs/wiki/link.md`, section des niveaux de `grant` : une phrase dit que l'état d'un projet hors git (`.armadai/state/grants.yaml`) n'est gardé par `Edit(/.armadai/state/grants.yaml)` que si le projet est la racine de la session.
 - Tests (`policy_gate.rs`) :
-  - `no_opinion_under_a_dangling_dot_git` (unix) : parent avec projet en `delegation: strict`, enfant avec `.git` lien cassé ; la charge `{"tool_name":"Agent",…}` → sortie vide (aucun avis) (critère 4). Mutation : `.exists()` dans `find_root` → rouge (le gate jugerait le parent).
-  - `no_opinion_behind_a_gitdir_that_leads_nowhere` : idem avec `gitdir:` absent et pas de projet local. Mutation : `main_checkout_of` par l'ancien `git_dir_of` → rouge.
-  - Intégration : `tests/broken_dot_git.rs` : `the_gate_says_nothing_under_a_dangling_dot_git` (binaire `armadai __claude-policy-gate`, stdout vide, code 0).
+  - `no_opinion_under_a_dangling_dot_git` (l.827, unix) : parent avec projet en `delegation: strict`, enfant avec `.git` lien cassé ; la charge `{"tool_name":"Agent",…}` → sortie vide (aucun avis) (critère 4). Mutation : `.exists()` dans `find_root` → rouge (le gate jugerait le parent).
+  - `no_opinion_behind_a_gitdir_that_leads_nowhere` (l.841) : idem avec `gitdir:` absent et pas de projet local. Mutation réelle (voir « Livré ») : retirer `.filter(|g| g.is_dir())` dans `worktree::git_dir_checked` → rouge.
+  - Intégration : `tests/broken_dot_git.rs` : `the_gate_says_nothing_under_a_dangling_dot_git` (l.95 ; binaire `armadai __claude-policy-gate`, stdout vide, code 0).
+  - Ajouté en `0f01fe9` : `tests/broken_dot_git.rs` : `the_gate_does_not_warn_about_a_legacy_project_above_a_dangling_dot_git` (l.141). Mutation : `.exists()` dans `legacy_root` → rouge.
 - Commit : `fix(gate): give no opinion under a .git that leads nowhere (#573)`.
+- Livré : `c7749d7`, approuvé par `guardian` (journal du 2026-12-01, 08:02), complété par `0f01fe9` (`test(gate): cover legacy_root stopping at a dangling .git (#573)`), approuvé, mutation rejouée (08:07). Écarts au plan :
+  - La mutation prévue pour `no_opinion_behind_a_gitdir_that_leads_nowhere` (« `main_checkout_of` par l'ancien `git_dir_of` ») n'était plus possible : `git_dir_of` a été supprimé en T10. La mutation réelle retire `.filter(|g| g.is_dir())` dans `worktree::git_dir_checked`.
+  - Aucun test ne mordait sur `legacy_root` (suggestion de `guardian`, retenue par `lead`) : d'où le test de `0f01fe9`.
 
 ### T12 (schema-specialist) — A3 : `armadai-core`
 
 Dépend de T10 (même règle). Fichiers : `crates/armadai-core/src/project.rs`.
-- [ ] `find_project_config_from` (l.203) : `dir.join(".git").symlink_metadata().is_ok()` (pas de dépendance vers `armadai` : la ligne est recopiée, une ligne).
-- [ ] `frozen/armadai-audit` compile et ses tests passent.
-- Test : `find_project_config_stops_at_a_dangling_dot_git` (unix). Mutation : `.exists()` → rouge.
+- [x] `find_project_config_from` (l.170, condition l.205) : `dir.join(".git").symlink_metadata().is_ok()` (pas de dépendance vers `armadai` : la ligne est recopiée, une ligne).
+- [x] `frozen/armadai-audit` compile et ses tests passent.
+- Test : `find_project_config_stops_at_a_dangling_dot_git` (l.750, unix). Mutation : `.exists()` → rouge.
 - Commit : `fix(core): stop the project search at a dangling .git (#573)`.
+- Livré : `36524c7`, approuvé par `guardian` (journal du 2026-12-01, 08:11 : mutation rejouée, `.git` dossier et fichier inchangés, audit gelé vert). Seul écart : la condition est à la l.205 et non 203 (deux lignes de commentaire au-dessus).
 
 ### A4 et A6 : la synchronisation d'une source git
 
@@ -513,49 +531,168 @@ sequenceDiagram
   participant K as check_entry
   S->>F: fetch(url, clone)
   F->>C: git fetch --force -q (échec = erreur, panne)
-  F->>C: git merge-base --is-ancestor HEAD FETCH_HEAD
-  alt en avance rapide (code 0)
-    F->>C: git reset --hard -q FETCH_HEAD
-  else réécrit (code 1)
-    F-->>S: avertissement S6 (source masquée)
-    F->>C: git reset --hard -q FETCH_HEAD
+  F->>C: git rev-parse --verify -q HEAD
+  alt HEAD absent (cache cloné d'une origine vide)
+    F->>C: git reset --hard -q FETCH_HEAD (sans S6, sans merge-base)
+  else HEAD présent
+    F->>C: git merge-base --is-ancestor HEAD FETCH_HEAD
+    alt en avance rapide (code 0)
+      F->>C: git reset --hard -q FETCH_HEAD
+    else réécrit (code 1)
+      F-->>S: avertissement S6 (source masquée)
+      F->>C: git reset --hard -q FETCH_HEAD
+    else autre code
+      F-->>S: erreur masquée, rien réinitialisé
+    end
   end
-  S->>K: pour chaque entrée du lock du checkout
-  K->>C: git cat-file -e <commit>^{commit}
-  alt présent
+  S->>K: pour chaque entrée du lock du checkout, puis chaque copie (check_copies)
+  K->>C: git rev-parse --verify --quiet --end-of-options <commit>^{commit}
+  alt présent (code 0)
     K->>C: git update-ref refs/armadai/locked/<commit> <commit>
-    K->>C: ensure_snapshot_in (git archive si le snapshot manque)
-  else absent et snapshot absent
-    K-->>S: avertissement S4 (pack, version, commit 12)
+    K->>C: ensure_snapshot_in (git archive si le snapshot manque ; lock seulement)
+  else absent (code 1) et snapshot absent, ou copie
+    K-->>S: avertissement S4 (pack ou standards, version, commit 12), compté comme un échec
   end
 ```
+
+Mis à jour le 2026-12-01 d'après le code livré (`b26e1a5`, `e6f7905`) : test de présence par `rev-parse --verify` (T13), cas du HEAD absent (T14).
 
 ### T13 (cli-specialist) — A4 : `refs/armadai/locked/<commit>` et commit perdu
 
 Fichiers : `crates/armadai/src/cli/pack.rs` (`check_entry` ~407, `sync` ~368), `crates/armadai/src/pack/lock.rs` (une fonction), `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`. Packs installés par copie couverts (Dimitri, 2026-11-20 : « Les couvrir (Recommandé) »).
-- [ ] `lock.rs` : `pub fn keep_commit(clone: &Path, commit: &str) -> anyhow::Result<bool>` : `git -C <clone> cat-file -e --end-of-options <commit>^{commit}` ; absent → `Ok(false)` ; présent → `git -C <clone> update-ref refs/armadai/locked/<commit> <commit>` (idempotent), `Ok(true)`. Par `git_output`/`run_git`, jamais d'autre référence touchée.
-- [ ] `check_entry` : pour une entrée à commit (pas d'archive), appeler `keep_commit` avant `ensure_snapshot_in`. `Ok(false)` et snapshot absent → ligne S4, compte 1, pas d'appel à `git archive` ; `Ok(false)` et snapshot présent → rien (le snapshot suffit à `link`).
-- [ ] Vérifier par le test que `complete_clone` (`fetch --force --prune --prune-tags`) ne supprime pas `refs/armadai/locked/*` (refspec par défaut d'un clone) ; sinon s'arrêter et rapporter.
-- [ ] Copie : dans `sync`, pour chaque `InstalledPack` de `Manifest.packs` (`linker/manifest.rs:191-210`) dont `id` est un commit (pas `sha256:`) et dont la source (retrouvée par `source::real_url_in`, comme une entrée du lock) a été synchronisée, appeler `keep_commit` sur le clone `registry/starters/<cache_key>`. Commit absent : ligne S4 avec la `version` de l'enregistrement (aucun snapshot à reconstruire, la copie est dans le projet). `pack sync` n'écrit jamais le manifeste. Un même commit au lock et en copie : une seule référence (`update-ref` idempotent), une seule ligne S4.
+- [x] `lock.rs` : `pub fn keep_commit(clone: &Path, commit: &str) -> anyhow::Result<bool>` (l.363) : `git -C <clone> rev-parse --verify --quiet --end-of-options <commit>^{commit}` (et non `cat-file -e`, voir « Livré ») ; code 1 → `Ok(false)` ; autre code non nul → erreur ; présent → `git -C <clone> update-ref refs/armadai/locked/<commit> <commit>` (idempotent), `Ok(true)`. Garde avant tout `git` : `valid_id(commit)` et pas de préfixe `sha256-`. Jamais d'autre référence touchée.
+- [x] `check_entry` (`cli/pack.rs:677`, appel l.702) : pour une entrée à commit (pas d'archive), appeler `keep_commit` avant `ensure_snapshot_in`. `Ok(false)` et snapshot absent → ligne S4 (`lost_commit_warning`, l.627), compte 1, pas d'appel à `git archive` ; `Ok(false)` et snapshot présent → rien (le snapshot suffit à `link`).
+- [x] Vérifier par le test que `complete_clone` (`fetch --force --prune --prune-tags`) ne supprime pas `refs/armadai/locked/*` (refspec par défaut d'un clone) ; sinon s'arrêter et rapporter.
+- [x] Copie (`check_copies`, `cli/pack.rs:637`, appel de `keep_commit` l.656) : dans `sync`, pour chaque `InstalledPack` de `Manifest.packs` (`linker/manifest.rs:191-210`) dont `id` est un commit (pas `sha256:`) et dont la source (retrouvée par `source::real_url_in`, comme une entrée du lock) a été synchronisée, appeler `keep_commit` sur le clone `registry/starters/<cache_key>`. Commit absent : ligne S4 avec la `version` de l'enregistrement (aucun snapshot à reconstruire, la copie est dans le projet). `pack sync` n'écrit jamais le manifeste. Un même commit au lock et en copie : une seule référence (`update-ref` idempotent), une seule ligne S4.
 - Tests (`pack_cmd.rs`, dépôt `Env` local) :
   - `sync_keeps_a_ref_to_each_locked_commit_and_survives_a_gc` (critère 5) : `pack add`, `pack sync`, `git tag -d` à l'origine, `pack sync`, `git -C <clone> gc --prune=now`, suppression du snapshot, `pack sync` sort 0 ; `git -C <clone> for-each-ref --format=%(refname) refs/armadai/locked` égale `refs/armadai/locked/<commit>` ; `link` réussit. Mutation : ne pas appeler `update-ref` → rouge.
   - `sync_names_a_locked_commit_already_lost` (critère 13) : lock dont le commit n'est pas dans le clone, snapshot absent → stderr contient la ligne S4 entière, ne contient pas `not a valid object name`. Mutation : laisser `ensure_snapshot_in` lancer `git archive` → rouge.
   - `sync_keeps_a_ref_to_the_commit_of_a_copied_pack` : pack installé par copie (aucune entrée au lock pour lui), tag supprimé à l'origine, `pack sync`, `gc --prune=now` : `for-each-ref --format=%(refname) refs/armadai/locked` égale `refs/armadai/locked/<commit de la copie>`, et `git -C <clone> cat-file -e <commit>` réussit. Mutation : ne pas parcourir `Manifest.packs` → rouge.
   - `sync_names_a_copied_pack_whose_commit_is_lost` : `InstalledPack.id` absent du clone → la ligne S4 entière, une seule fois. Mutation : sauter la ligne pour une copie → rouge.
   - `sync_signals_a_gone_tag` reste vert (texte M3b inchangé).
+  - Ajouté en `d77f497` : `sync_says_once_a_commit_both_locked_and_copied` (l.4141, sous `LC_ALL=C`) : un même commit perdu, au lock et en copie, donne une seule ligne S4. Mutation : retirer le dédoublonnage (`cli/pack.rs:663`) → rouge.
 - Commit : `fix(pack): keep a ref to every locked or copied commit in the cache (#540)`.
+- Livré : `b26e1a5`, rejeté par `guardian` (le dédoublonnage de `cli/pack.rs:663` n'était gardé par aucun test ; comportement correct), complété par `d77f497` (`test(pack): say once a commit both locked and copied is lost (#540)`), approuvé (journal du 2026-12-01, 08:19 et 08:23). Écarts au plan, acceptés par `guardian` :
+  - `keep_commit` teste la présence par `rev-parse --verify --quiet --end-of-options <commit>^{commit}` et non `cat-file -e` : `cat-file -e` sort en 128 sur un commit absent (mesuré avec git 2.56.1, rapport du constructeur), qu'on ne distingue pas d'une vraie erreur ; `rev-parse --verify --quiet` sort en 1. Le diagramme A4/A6 suit.
+  - Déroulé réel de `sync_keeps_a_ref_to_each_locked_commit_and_survives_a_gc` (`pack_cmd.rs:4074`) : `pack add demo@^1.0` puis `pack sync`, la référence `refs/armadai/locked/<c2>` existe ; `git tag -d demo-v1.1.0` à l'origine ; `gc_clone(c1)` (l.4041) dans le clone du cache : `reset --hard c1`, `update-ref -d` de toutes les références sauf `refs/armadai/*` et la cible de HEAD, `reflog expire --expire=now --all`, `gc --prune=now` ; `cat-file -e c2` réussit ; snapshot supprimé ; `pack sync` réussit, sans ligne S4, la référence est toujours là et le snapshot est reconstruit ; `link` réussit. Raison de ce déroulé : sans T14, l'origine ne pouvait pas perdre le commit (un historique réécrit cassait `pack sync`), donc le test retire lui-même toute autre attache du commit dans le clone. Il prouve le critère 5.
+  - Une copie dont le commit est perdu compte comme un échec de la synchronisation, comme une entrée du lock (spec A4 : « compté comme un échec de la synchronisation »).
+  - `{what}` de S4 vaut `pack` ou `standards` pour une entrée du lock (`cli/pack.rs:619-620`), toujours `pack` pour une copie (l.664). Le § 5 est corrigé en conséquence.
+  - `sync_names_a_locked_commit_already_lost` (l.4101) tourne sous `LC_ALL=C` : il exige l'absence de `not a valid object name`, texte anglais de git.
+  - Autres emplacements : `sync_keeps_a_ref_to_the_commit_of_a_copied_pack` l.4116, `sync_names_a_copied_pack_whose_commit_is_lost` l.4129 ; aides de test `clone_dir`, `locked_refs`, `gc_clone`, `installed_by_copy`, `lost_line`. Doc : `starter-packs.md`.
 
 ### T14 (cli-specialist) — A6 : historique réécrit à l'origine
 
 Dépend de T2 (masque du fragment, déjà sur la branche). Fichiers : `crates/armadai/src/starters_registry/mod.rs` (`GitFetcher::fetch` l.52-73), `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`.
-- [ ] Clone existant : `fetch --force -q` (erreur → erreur masquée, comme aujourd'hui) ; `merge-base --is-ancestor HEAD FETCH_HEAD` : 0 → `reset --hard -q FETCH_HEAD` ; 1 → ligne S6 (`redact_url(url)`) puis `reset --hard -q FETCH_HEAD` ; autre code → erreur. Le cache ne garde rien à soi : `reset --hard` est sans perte.
-- [ ] Clone neuf : `dest` par `path_arg` au lieu de `to_str().unwrap_or(".")`.
-- [ ] Vérifier sur un clone `--depth 1` (chemin des starters, jamais approfondi) qu'une avance rapide ordinaire ne donne pas S6 (le test ci-dessous le couvre).
+- [x] Clone existant (`GitFetcher::fetch`, `starters_registry/mod.rs:53-111`) : `fetch --force -q` (erreur → erreur masquée, comme aujourd'hui) ; puis, **si HEAD existe** (`rev-parse --verify -q HEAD`), `merge-base --is-ancestor HEAD FETCH_HEAD` : 0 → `reset --hard -q FETCH_HEAD` ; 1 → ligne S6 (`redact_url(url)`) puis `reset --hard -q FETCH_HEAD` ; autre code → erreur. **HEAD absent** (cache cloné d'une origine vide) : `reset --hard -q FETCH_HEAD`, sans S6 ni `merge-base` (ajouté en `e6f7905`). Le cache ne garde rien à soi : `reset --hard` est sans perte.
+- [x] Clone neuf : `dest` par `path_arg` au lieu de `to_str().unwrap_or(".")`.
+- [x] Vérifier sur un clone `--depth 1` (chemin des starters, jamais approfondi) qu'une avance rapide ordinaire ne donne pas S6 (le test ci-dessous le couvre).
 - Tests :
-  - `pack_cmd.rs` : `sync_recovers_from_a_rewritten_history` (critère 7) : source locale synchronisée, `commit --amend` et branche forcée à l'origine ; `pack sync` sort 0, stderr a la ligne S6 exacte, `git -C <clone> rev-parse HEAD` égale le HEAD de l'origine ; un second `pack sync` n'a pas S6. Mutation : garder `pull --ff-only` → rouge.
-  - `starters_registry/mod.rs` : `a_fast_forward_is_silent_even_shallow` : clone `--depth 1`, un commit de plus à l'origine, `fetch` → pas de S6, HEAD à jour. Mutation : toujours afficher S6 → rouge.
-  - `a_failed_pull_masks_the_url_query` (l.992) : adapté au `fetch`, toujours vert ; une panne (origine supprimée) reste une erreur. Mutation : traiter tout échec comme réécriture → rouge.
+  - `pack_cmd.rs` : `sync_recovers_from_a_rewritten_history` (l.4155, critère 7) : source locale synchronisée, `commit --amend` et branche forcée à l'origine ; `pack sync` sort 0, stderr a la ligne S6 exacte, `git -C <clone> rev-parse HEAD` égale le HEAD de l'origine ; un second `pack sync` n'a pas S6. Mutation : garder `pull --ff-only` → rouge.
+  - `starters_registry/mod.rs` : `a_fast_forward_is_silent_even_shallow` (l.1122) : clone `--depth 1`, un commit de plus à l'origine, `fetch` → pas de S6, HEAD à jour. Mutation : toujours afficher S6 → rouge.
+  - `a_failed_pull_masks_the_url_query` (l.1027) : adapté au `fetch`, toujours vert ; une panne (origine supprimée) reste une erreur, et le message cite ` fetch --force`. Mutation : traiter tout échec comme réécriture → rouge.
+  - Ajouté en `e6f7905` : `a_cache_cloned_empty_follows_its_origin` (l.1069) : cache cloné d'une origine vide, puis un commit à l'origine ; `fetch` (dans un processus enfant) réussit, sans S6, et le HEAD du cache égale celui de l'origine. Mutation : lancer `merge-base` même sans HEAD → rouge (code 128 → erreur), vue par le constructeur et rejouée par `guardian` sur `e6f7905` (`mod.rs:1083`).
+  - Ajouté en `e6f7905` : `a_fetch_without_a_branch_is_an_error_not_a_rewrite` (l.1092) : le cache récupère par `+refs/heads/*:refs/remotes/origin/*`, la branche de l'origine est supprimée (HEAD détaché) ; `fetch` échoue, sans S6 (`merge-base` sort avec un autre code que 0 ou 1). Mutation : traiter le code 128 comme une réécriture → rouge, vue par le constructeur et rejouée par `guardian` sur `e6f7905` (`mod.rs:1118`).
+  - Les mutations de ces deux tests sont celles que `guardian` a demandées sur `9b533e9`. La ré-revue de `e6f7905` a ajouté une mutation (un cache avec HEAD traité comme vide) : `sync_recovers_from_a_rewritten_history` rougit, donc le cas « HEAD absent » ne masque pas une vraie réécriture.
 - Commit : `fix(pack): reset a source cache whose history was rewritten (#542)`.
+- Livré : `9b533e9`, rejeté par `guardian` (journal du 2026-12-01, 08:27), complété par `e6f7905` (`fix(pack): let a cache cloned empty follow its origin (#542)`), approuvé par `guardian` (journal du 2026-12-01, 08:36 : mutations M1 à M4 rouges, barrière verte, 2289 tests). La revue de branche a ensuite trouvé que le masquage de S6 n'était vu par aucun test : complétée par C6. Écarts au plan :
+  - Régression trouvée par `guardian` sur `9b533e9` : un cache cloné d'une origine vide n'a pas de HEAD, `merge-base` y sort en 128 et le cache ne se réparait plus. Correction : sans HEAD, `reset --hard` sans S6 ni `merge-base`. « Autre code → erreur » ne vaut donc que lorsque HEAD existe.
+  - Le cas « autre code de `merge-base` » n'était gardé par aucun test : d'où `a_fetch_without_a_branch_is_an_error_not_a_rewrite`.
+  - `a_failed_pull_masks_the_url_query` vérifie aussi ` fetch --force` dans le message : la mutation « ignorer l'échec du fetch » ne mordait pas avant cette assertion (rapport du constructeur, rejoué par `guardian` sur `e6f7905` : rouge à `mod.rs:1032`). ` fetch --force` vient de l'argv, pas de la sortie de git : indépendant de la langue.
+  - Les tests de la sortie d'erreur passent par un processus enfant (`fast_forward_child` l.1151, `fetch_in_child` l.1055) : `eprintln!` n'est pas capturable dans le processus du test.
+  - Aides ajoutées : `git_in`, `fast_forward_child`, `fetch_in_child`. Doc : `starter-packs.md` (`9b533e9`).
+
+### Corrections après la revue de branche de la PR 2 (2026-12-01)
+
+Le reviewer a rejeté la revue de la branche `fix/v1a-robustness` sur `e80c68a`, avec retour au plan : rejets 1 à 4, plus trois suggestions que `lead` a retenues comme corrections mineures. Les numéros de ligne ci-dessous sont ceux du worktree relu le 2026-12-01 (**lu**) ; là où ils diffèrent de ceux du rejet, l'écart est dit.
+
+**Tâches à refaire** :
+- T14, complétée par C6 (test du masquage de S6).
+- T13, complétée par C7 (test du masquage de S4) ; sa doc, par C9.
+- T10, par C9 (deux commentaires de `journal.rs`).
+- Le CHANGELOG de la PR 2, par C8 (T10 à T14 n'y avaient rien écrit).
+
+T11 et T12 ne changent pas. Le diagramme A3 (nœud G) est corrigé dans ce plan même, sans changement de code (C9, partie plan, déjà faite). Ordre : C6, C7, C8, C9, un seul constructeur à la fois dans le worktree ; C8 après C6 et C7 parce qu'il cite S4 et S6 tels que les tests les fixent. Tout est du domaine `cli-specialist` (T13, T14, T10 et C5 l'étaient). Puis nouvelle revue de la branche.
+
+#### C6 (cli-specialist) — rejet 1 : aucun test ne voit le masquage de S6
+
+Complète T14. Fichier : `crates/armadai/src/starters_registry/mod.rs` (tests seulement).
+
+**Lu** : la ligne S6 est aux l.84-87 (`eprintln!("  warn: the history of {} was rewritten at the source; …", redact_url(url))`), et non 94-97 comme le dit le rejet. `GitFetcher::fetch` ne passe `url` qu'aux messages : `git -C <dest> fetch --force -q` (l.56) prend le remote `origin` du clone. Les tests de S6 existants (`sync_recovers_from_a_rewritten_history`, `pack_cmd.rs`) emploient une source sans secret : la mutation `redact_url(url)` → `url` reste verte.
+
+- [x] Nouveau test `a_rewritten_history_warning_masks_the_source`, dans le module de tests de `mod.rs` (à côté de `a_cache_cloned_empty_follows_its_origin`, mêmes aides `git_in`, `write`, `fetch_in_child`) :
+  - origine locale `origin` (`git init -q`, un commit `a`) ; `url_clair = format!("file://{}", origin.display())` ; `GitFetcher.fetch(&url_clair, &dest)` clone le cache, dont `origin` est donc `url_clair` ;
+  - réécriture à l'origine : `commit --amend -qm a2` (contenu changé avant, pour un autre arbre) ;
+  - `fetch_in_child(SECRET_S6, &dest)` avec `const SECRET_S6: &str = "https://u:TOKUSER61@h.invalid/x?sig=SIGSECRET62#FRAGSECRET63";` : trois secrets distincts deux à deux, aucun n'est sous-chaîne d'un autre ;
+  - le processus enfant sort en 0 ; une ligne de stderr égale exactement `  warn: the history of https://***@h.invalid/x?*** was rewritten at the source; its cache was reset to it` (`err.lines().any(|l| l == attendu)`, et le compte de ces lignes vaut 1) ; stderr ne contient ni `TOKUSER61`, ni `SIGSECRET62`, ni `FRAGSECRET63` ; HEAD du cache égale HEAD de l'origine (le `fetch` est bien passé par `origin`, pas par l'URL à secret, qui n'existe pas).
+  - La forme masquée attendue vient de T2 : la requête masquée avale le fragment (`https://h/p?a=1#t` → `https://h/p?***`), l'identifiant devient `***@`. Le constructeur la vérifie sur `redact_url` avant d'écrire l'égalité ; si elle diffère, il le rapporte au lieu d'adapter l'attendu à ce que rend le code.
+- Mutations :
+  - `redact_url(url)` → `url` (l.86) → rouge (égalité de ligne, et les trois secrets présents) ;
+  - retirer l'`eprintln!` de la branche `Some(1)` → rouge (aucune ligne) : le test voit le cas où le signal doit apparaître, pas seulement l'absence du secret.
+  Le constructeur rapporte, pour chaque mutation, le test qui rougit et la sortie vue ; restauration par `touch`.
+- Commit : `test(pack): check that the rewritten-history warning masks its source (#542)`.
+- Livré : `547430e`. Forme masquée `https://***@h.invalid/x?***` confirmée par le test. Mutations `redact_url(url)` → `url` et `eprintln!` retiré : rouges, vues par le constructeur et rejouées par `guardian` à `df79219`.
+
+#### C7 (cli-specialist) — rejet 2 : aucun test ne voit le masquage de S4
+
+Complète T13. Fichier : `crates/armadai/src/cli/pack.rs` (tests seulement).
+
+**Lu** : `lost_commit_warning` est aux l.626-633 (`source::recorded(url)` l.631), et non 151-157 comme le dit le rejet. `source::recorded` ne masque qu'une source qui porte un secret (`carries_secret`, `pack/source.rs:15`) : les tests S4 existants (`pack_cmd.rs`, sources `file://` sans secret) ne distinguent pas `recorded(url)` de `url`.
+
+- [x] Nouveau test unitaire `lost_commit_warning_masks_the_source`, dans le module de tests de `cli/pack.rs` :
+  ```rust
+  assert_eq!(
+      lost_commit_warning(
+          "standards",
+          "rules",
+          "1.2.0",
+          "0123456789abcdef0123456789abcdef01234567",
+          "https://u:TOKUSER71@h.invalid/x?sig=SIGSECRET72#FRAGSECRET73",
+      ),
+      "  warn: standards rules 1.2.0: commit 0123456789ab is no longer in the cache of https://***@h.invalid/x?*** and its snapshot is gone; run armadai pack update to lock a version the source still has"
+  );
+  ```
+  Valeurs distinctes deux à deux (`standards` et non `pack`, pour qu'une permutation de `what` et `pack` rougisse). Même réserve qu'en C6 sur la forme masquée : vérifiée sur `redact_url`, écart rapporté.
+- Mutations : `source::recorded(url)` → `url` (l.631) → rouge ; `status::id12(commit)` → `commit` → rouge ; `{what} {pack}` permutés → rouge.
+- Commit : `test(pack): check that the lost-commit warning masks its source (#540)`.
+- Livré : `5ad5961`. Mutations `source::recorded(url)` → `url`, `id12` retiré, `{what} {pack}` permutés : rouges, vues par le constructeur et rejouées par `guardian` à `df79219`.
+
+#### C8 (cli-specialist) — rejet 3 : le CHANGELOG n'annonce pas la PR 2
+
+Après C6 et C7. Fichier : `CHANGELOG.md`, section `## Unreleased`.
+
+Spec § 6 : A3 (et A5, déjà annoncé par la PR 1) « à annoncer dans les notes de version » ; A4 : « les références s'accumulent ». **Lu** : `## Unreleased` a `### Security` (la PR 1, C5) puis `### Changed` ; les versions publiées rangent `### Added`, `### Changed`, `### Fixed`, puis `### Known limits` (rc.15) ; rc.14 range sous `### Fixed` la première moitié de #572 (« A `.git` that leads nowhere … is refused instead of falling back to a parent checkout »).
+
+**Choix des rubriques.**
+
+| Option | Coût | Ce qu'on gagne |
+|---|---|---|
+| A. `### Fixed` pour #573, #540, #542, et une ligne `### Known limits` pour l'accumulation des références | deux rubriques nouvelles | même forme que rc.14 (le défaut voisin de #572 était sous `### Fixed`) et rc.15 (une limite connue a sa rubrique) ; la limite ne se perd pas au milieu d'une entrée |
+| B. Tout sous `### Security`, comme la PR 1 | aucune rubrique nouvelle | mais #573, #540 et #542 sont des défauts de robustesse, pas de sécurité : la rubrique mentirait |
+| C. `### Fixed` seul, limite dans l'entrée de #540 | une rubrique | forme de la PR 1 (C5 a mis la limite de `grant` dans son entrée) ; la limite est moins visible |
+
+**Décidé : A** (forme des versions publiées, rc.14 et rc.15 ; aucune règle ne fixe autre chose). `### Fixed` après `### Changed`, `### Known limits` en dernier. Le texte ci-dessous est un point de départ, en anglais ; le constructeur l'ajuste à ce que le code fait vraiment (code de sortie, messages tels que les tests les fixent), et rapporte chaque écart.
+
+- [x] `### Fixed` :
+  - `` A project is no longer found above a `.git` that leads nowhere (a broken link, or a `gitdir:` to a missing folder): from a folder under such a `.git` with no `.armadai` of its own, every project command stops with `no ArmadAI project found` instead of acting on the project of a parent folder, and the delegation gate gives no opinion there. A project under a `.git` being repaired is therefore not found from such a subfolder until the `.git` is repaired (`git worktree repair`) (#573). ``
+  - `` `journal add` and `journal show` refuse a checkout whose `.git` leads nowhere, even when `sessions.journal_dir` names the folder (`journal refused: <path>/.git does not lead to a git directory, where this checkout keeps its journal; repair it (git worktree repair) and run the command again`), and write nothing in the main checkout (#573). ``
+  - `` `pack sync` keeps a reference, `refs/armadai/locked/<commit>`, to the commit of each entry of the lock of the checkout and of each pack installed by copy, in the clone of the pack cache: a tag deleted at the source no longer lets a `git gc` take that commit away (#540). ``
+  - `` When such a commit is already gone (taken by a `git gc` before this version), for a lock entry whose snapshot is missing or for a pack installed by copy, `pack sync` names it (`warn: pack <name> <version>: commit <12 characters> is no longer in the cache of <source> and its snapshot is gone; run armadai pack update to lock a version the source still has`) instead of printing git's error, and exits non-zero. A lost commit stays lost (#540). ``
+  - `` A git source whose history was rewritten at the origin (amend, forced branch) is followed: `pack sync` resets its cache to the origin and warns once (`warn: the history of <source> was rewritten at the source; its cache was reset to it`), the source masked, instead of failing at every run. A network failure is still an error (#542). ``
+- [x] `### Known limits` :
+  - `` The `refs/armadai/locked/<commit>` references pile up in the clone of the pack cache, one per locked commit, and nothing deletes them (#540). ``
+- [x] Vérifications du constructeur, rapportées : le code de sortie de `pack sync` sur S4 (1, `sync_names_a_locked_commit_already_lost`) ; l'absence de S6 au second `pack sync` (`sync_recovers_from_a_rewritten_history`) ; que la mention du gate tient (`the_gate_says_nothing_under_a_dangling_dot_git`, sortie vide). Rien de privé, aucun chemin de machine.
+- Commit : `docs(changelog): announce the v1-a robustness fixes`.
+- Livré : `5109758`. Écart : l'entrée S4 écrit `<pack or standards>` (mot réel de `{what}`, § 5). Entrées relues contre le code par `guardian` à `df79219`.
+
+#### C9 (cli-specialist) — suggestions : commentaires de `journal.rs`, doc de S4
+
+Fichiers : `crates/armadai/src/journal.rs`, `docs/wiki/starter-packs.md`. (Partie plan, déjà faite par l'architecte : le nœud G du diagramme A3, voir sous le diagramme.)
+- [x] `journal.rs`, doc-comment de `state_dir` (l.62-65) : une ligne `///` vide entre la phrase de la l.64 et « A `.git` that leads nowhere is refused (`check_git_dir`). » (l.65), pour qu'elle forme son propre paragraphe.
+- [x] `journal.rs`, sur le chemin par défaut `check_git_dir` est appelé deux fois (`journal_dir`, l.100, puis `state_dir`, l.68) : un commentaire d'une ligne au second appel, qui dit pourquoi on le garde (`state_dir` est public et peut être appelé seul ; le double appel ne coûte qu'une lecture de `.git`). Pas de changement de code : retirer l'un des deux appels ouvrirait l'un des deux chemins, et les tests de T10 ne le verraient qu'en partie.
+- [x] `docs/wiki/starter-packs.md`, paragraphe « The cache. » (l.101-114, **lu**) : la l.109 dit « When a commit is already gone from the clone and its snapshot too », ce qui ne couvre pas une copie (la l.107-108 ne la nomme que pour la référence). Ajouter qu'un pack installé par copie n'a pas de snapshot : dès que son commit manque au clone, il reçoit la même ligne (mot `pack`, version de l'enregistrement du manifeste), et `pack sync` sort aussi non nul.
+- Test : aucun (commentaires et doc). `cargo fmt --all -- --check` et `cargo clippy --all-targets -- -D warnings` suffisent pour `journal.rs` ; le constructeur les lance et lit leur code retour.
+- Commit : `docs: say S4 covers copied packs and comment the journal git dir check`.
+- Livré : `df79219`, sans changement de comportement. Barrière complète verte à `df79219` (2291 tests), mesurée par `guardian`.
 
 ## 4. Essai réel (préparé par `validator`)
 
@@ -569,7 +706,7 @@ Dépend de T2 (masque du fragment, déjà sur la branche). Fichiers : `crates/ar
   `journal refused: {chemin}/.git does not lead to a git directory, where this checkout keeps its journal; repair it (git worktree repair) and run the command again`
 - **S4** (A4, `pack sync`, avertissement) :
   `  warn: {what} {pack} {version}: commit {commit 12 car.} is no longer in the cache of {source} and its snapshot is gone; run armadai pack update to lock a version the source still has`
-  (`{what}` : le mot déjà employé par les avertissements voisins, `pack` ou `standards pack`.)
+  (`{what}` : le mot déjà employé par les avertissements voisins, `pack` ou `standards` ; toujours `pack` pour un pack installé par copie. Corrigé le 2026-12-01 d'après le code de T13 : la version validée disait `standards pack`, mot que le code n'emploie pas.)
 - **S5** (A5, `link`, erreur, préfixe `Error: `) :
   `{chemin du lien} points outside {dossier .armadai résolu}; link copies no file from outside .armadai: replace the link by the file, or point it inside .armadai`
 - **S6** (A6, synchronisation d'une source git, avertissement) :
@@ -619,5 +756,9 @@ Décisions prises pendant les tâches :
 - 2026-11-30, revue de branche de la PR 1 rejetée sur `f0cb6d8` : `pack sync` détruisait la seule copie d'une source à secret absente de `registries.yaml` → « Masquer si retrouvable (Recommandé) » (C2, T3) ; message de `skills add` → « Rappeler les 3 formes (Recommandé) » (S7c, C3).
 - 2026-11-30, textes S8e et S8f : « Validés » (§ 5).
 - 2026-11-30, S8e et S8f ne comptent pas comme un échec de `pack sync` : « Non (Recommandé) ». `pack sync` sort en 0 comme en rc.15 ; S8b et S8d restent comptés comme un échec (C2).
+- 2026-11-30, un `sessions.journal_dir` nommé sous un `.git` qui ne mène nulle part : « Refuser toujours (Recommandé) ». La garde S3 vaut aussi pour lui, pour `journal add` et `journal show` (`check_git_dir`, T10, `9207cea`).
+
+Choix de l'architecte, sans question à Dimitri :
+- 2026-12-01, rubriques du CHANGELOG de la PR 2 : `### Fixed` et `### Known limits`, forme de rc.14 et rc.15 (C8, option A).
 
 Aucune question n'est ouverte.

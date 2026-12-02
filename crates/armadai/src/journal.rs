@@ -46,23 +46,40 @@ impl Kind {
     }
 }
 
+/// A nearest `.git` that leads nowhere is refused: the journal is kept under the git
+/// directory's main checkout, and guessing would write it in the wrong checkout.
+fn check_git_dir(root: &Path) -> anyhow::Result<()> {
+    if let Err(dot_git) = crate::worktree::git_dir_checked(root) {
+        bail!(
+            "journal refused: {} does not lead to a git directory, where this checkout keeps its \
+             journal; repair it (git worktree repair) and run the command again",
+            dot_git.display()
+        );
+    }
+    Ok(())
+}
+
 /// `.armadai/state/` of the project of `root` in the main checkout, when `root` is in a
 /// linked worktree and that project (the same path relative to the worktree) holds
 /// `.armadai/project.yaml`, else of `root`.
-pub fn state_dir(root: &Path) -> PathBuf {
+///
+/// A `.git` that leads nowhere is refused (`check_git_dir`).
+pub fn state_dir(root: &Path) -> anyhow::Result<PathBuf> {
     let own = root.join(".armadai/state");
+    // `journal_dir` checks too: `state_dir` is public and may be called alone, and a second check costs one read of `.git`
+    check_git_dir(root)?;
     let Some(main) = crate::worktree::main_checkout_of(root) else {
-        return own;
+        return Ok(own);
     };
-    let Some(top) = root.ancestors().find(|d| d.join(".git").exists()) else {
-        return own;
+    let Some(top) = root.ancestors().find(|d| crate::worktree::has_dot_git(d)) else {
+        return Ok(own);
     };
     let project = main.join(root.strip_prefix(top).unwrap_or(Path::new("")));
-    if project.join(".armadai/project.yaml").is_file() {
+    Ok(if project.join(".armadai/project.yaml").is_file() {
         project.join(".armadai/state")
     } else {
         own
-    }
+    })
 }
 
 /// The folder holding the journal files: named by `sessions.journal_dir` (it must already
@@ -80,7 +97,9 @@ enum JournalDir {
 /// `.armadai` (links followed), so worktrees sharing one `.armadai` agree on the folder.
 /// A file that does not read, or a `sessions` of another shape, means the default folder; a
 /// `journal_dir` that `validate` refuses (bad text, a list, a map) is `Invalid`.
-fn journal_dir(root: &Path) -> JournalDir {
+fn journal_dir(root: &Path) -> anyhow::Result<JournalDir> {
+    // before the named folder is read: a checkout whose `.git` leads nowhere writes nothing
+    check_git_dir(root)?;
     /// Only the key: read as the model reads it (a number is its text), whatever else is wrong.
     #[derive(Deserialize)]
     struct Key {
@@ -108,12 +127,15 @@ fn journal_dir(root: &Path) -> JournalDir {
         let real = std::fs::canonicalize(root.join(".armadai")).ok()?;
         Some(JournalDir::Named(real.parent()?.join(dir)))
     })();
-    named.unwrap_or_else(|| JournalDir::Default(state_dir(root)))
+    match named {
+        Some(n) => Ok(n),
+        None => Ok(JournalDir::Default(state_dir(root)?)),
+    }
 }
 
 /// The folder to use; a named one that is not a folder is refused with what to do next.
 fn resolve_dir(root: &Path) -> anyhow::Result<PathBuf> {
-    match journal_dir(root) {
+    match journal_dir(root)? {
         JournalDir::Default(d) => Ok(d),
         JournalDir::Invalid => bail!(
             "{}; fix it in .armadai/project.yaml",
@@ -731,14 +753,17 @@ mod tests {
         )
         .unwrap();
         // no project in the main checkout: the worktree's own
-        assert_eq!(state_dir(&wt), wt.join(".armadai/state"));
+        assert_eq!(state_dir(&wt).unwrap(), wt.join(".armadai/state"));
         fs::create_dir_all(main.join(".armadai")).unwrap();
         fs::write(main.join(".armadai/project.yaml"), "").unwrap();
-        assert_eq!(state_dir(&wt), main.join(".armadai/state"));
+        assert_eq!(state_dir(&wt).unwrap(), main.join(".armadai/state"));
         // the main checkout itself, and outside git
-        assert_eq!(state_dir(&main), main.join(".armadai/state"));
+        assert_eq!(state_dir(&main).unwrap(), main.join(".armadai/state"));
         let out = tempfile::tempdir().unwrap();
-        assert_eq!(state_dir(out.path()), out.path().join(".armadai/state"));
+        assert_eq!(
+            state_dir(out.path()).unwrap(),
+            out.path().join(".armadai/state")
+        );
     }
 
     #[test]
@@ -756,14 +781,20 @@ mod tests {
         // the main checkout has a project at its root, none in sub/: sub keeps its own
         fs::create_dir_all(main.join(".armadai")).unwrap();
         fs::write(main.join(".armadai/project.yaml"), "").unwrap();
-        assert_eq!(state_dir(&wt.join("sub")), wt.join("sub/.armadai/state"));
+        assert_eq!(
+            state_dir(&wt.join("sub")).unwrap(),
+            wt.join("sub/.armadai/state")
+        );
         fs::create_dir_all(main.join("sub/.armadai")).unwrap();
         fs::write(main.join("sub/.armadai/project.yaml"), "").unwrap();
-        assert_eq!(state_dir(&wt.join("sub")), main.join("sub/.armadai/state"));
-        assert_eq!(state_dir(&wt), main.join(".armadai/state"));
+        assert_eq!(
+            state_dir(&wt.join("sub")).unwrap(),
+            main.join("sub/.armadai/state")
+        );
+        assert_eq!(state_dir(&wt).unwrap(), main.join(".armadai/state"));
         // a main checkout without a root project but with one in sub/
         fs::remove_file(main.join(".armadai/project.yaml")).unwrap();
-        assert_eq!(state_dir(&wt), wt.join(".armadai/state"));
+        assert_eq!(state_dir(&wt).unwrap(), wt.join(".armadai/state"));
     }
 
     #[test]

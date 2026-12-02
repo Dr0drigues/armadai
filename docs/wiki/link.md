@@ -241,7 +241,7 @@ sub-folder shares the state of its checkout with any other project of that check
 does not lead to a git directory, `grant` and `revoke` refuse (`grant refused: <path>/.git does not lead to a git directory, ...`); run
 `git worktree repair`. The old `.armadai/state/grants.yaml` is never read or touched: while it exists,
 each `grant` prints a note on stderr, and a level opened before this version is off; delete the file
-to drop the note. The flow journals stay under the project root, not in the git directory. A grant never
+to drop the note. `journal add` and `journal show` refuse the same way, whatever `sessions.journal_dir` names (`journal refused: <path>/.git does not lead to a git directory, ...`). `link` and the other project commands stop their climb at the nearest `.git` of any kind, a link that leads nowhere included, so they never reach a project above it. The flow journals stay under the project root, not in the git directory. A grant never
 lifts a `deny`: a level whose rule is, character for character, a `deny` rule of
 `.claude/settings.json` or `.claude/settings.local.json` is refused, and one that equals a
 `native.claude.permissions.deny` rule is the validator error `grant-over-deny`.
@@ -260,6 +260,9 @@ checkout does not lead to a git directory the hook gives no opinion. `unlink` re
 rules it added (yours are kept) and, for the `claude` target, deletes the state file of the checkout
 where it runs, which switches every level off there; the file of the versions before this one
 (`.armadai/state/grants.yaml`) is not touched.
+
+The `Edit(/.armadai/state/grants.yaml)` guard covers the state of a project outside git only when that
+project is the root of the Claude Code session; it is a convenience guard, not a boundary.
 
 **What a level covers, and what it does not.**
 

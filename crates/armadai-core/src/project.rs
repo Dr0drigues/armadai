@@ -200,7 +200,9 @@ pub fn find_project_config_from(start: &Path) -> Option<(PathBuf, ProjectConfig)
         }
 
         // Stop at .git boundary
-        if dir.join(".git").exists() {
+        // `symlink_metadata`, not `exists()`: a dangling `.git` link still marks a checkout
+        // (same test as `has_dot_git` in the `armadai` crate, which this crate cannot use).
+        if dir.join(".git").symlink_metadata().is_ok() {
             return None;
         }
 
@@ -741,6 +743,21 @@ sources:
         // Search from sub/ should NOT find root config (stopped by .git)
         let result = find_project_config_from(&sub);
         assert!(result.is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_project_config_stops_at_a_dangling_dot_git() {
+        let root = tempfile::tempdir().unwrap();
+        let sub = root.path().join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::os::unix::fs::symlink(root.path().join("nowhere"), sub.join(".git")).unwrap();
+        std::fs::write(
+            root.path().join("armadai.yaml"),
+            "agents:\n  - name: test-agent\n",
+        )
+        .unwrap();
+        assert!(find_project_config_from(&sub).is_none());
     }
 
     #[test]

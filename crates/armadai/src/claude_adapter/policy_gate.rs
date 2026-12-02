@@ -44,7 +44,7 @@ fn find_root(cwd: &Path) -> Option<PathBuf> {
         if d.join(".armadai/project.yaml").is_file() {
             return Some(d.to_path_buf());
         }
-        if d.join(".git").exists() {
+        if crate::worktree::has_dot_git(d) {
             return None;
         }
         dir = d.parent();
@@ -59,7 +59,7 @@ fn legacy_root(cwd: &Path) -> Option<PathBuf> {
         if (crate::compile::LEGACY_CONFIGS.iter()).any(|c| d.join(c).is_file()) {
             return Some(d.to_path_buf());
         }
-        if d.join(".git").exists() {
+        if crate::worktree::has_dot_git(d) {
             return None;
         }
         dir = d.parent();
@@ -812,12 +812,46 @@ mod tests {
         write_project(&main, STRICT);
         let wt = root.path().join("wt");
         std::fs::create_dir_all(&wt).unwrap();
+        // the git directory exists: a `gitdir:` that leads nowhere is no worktree
+        std::fs::create_dir_all(main.join(".git/worktrees/wt")).unwrap();
         std::fs::write(
             wt.join(".git"),
             format!("gitdir: {}/.git/worktrees/wt\n", main.to_string_lossy()),
         )
         .unwrap();
         assert!(decide(&payload("", "doc", &wt)).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_opinion_under_a_dangling_dot_git() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("parent");
+        std::fs::create_dir_all(parent.join(".git")).unwrap();
+        write_project(&parent, STRICT);
+        let child = parent.join("child");
+        std::fs::create_dir_all(&child).unwrap();
+        std::os::unix::fs::symlink(root.path().join("nowhere"), child.join(".git")).unwrap();
+        // the parent would judge this call; the child's checkout decides alone
+        assert!(decide(&payload("", "doc", &parent)).is_some());
+        assert_eq!(decide(&payload("", "doc", &child)), None);
+    }
+
+    #[test]
+    fn no_opinion_behind_a_gitdir_that_leads_nowhere() {
+        let root = tempfile::tempdir().unwrap();
+        let main = root.path().join("repo");
+        std::fs::create_dir_all(main.join(".git")).unwrap();
+        write_project(&main, STRICT);
+        let wt = root.path().join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        // shaped like a worktree's, but `.git/worktrees/wt` does not exist
+        std::fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}/.git/worktrees/wt\n", main.to_string_lossy()),
+        )
+        .unwrap();
+        assert_eq!(decide(&payload("", "doc", &wt)), None);
     }
 
     /// The gate reads the project per call: a rewrite must be picked up.

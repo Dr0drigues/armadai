@@ -52,7 +52,45 @@ pub struct GitFetcher;
 impl StarterFetcher for GitFetcher {
     fn fetch(&self, url: &str, dest: &Path) -> anyhow::Result<()> {
         if dest.join(".git").is_dir() {
-            run_git(&["-C", path_arg(dest)?, "pull", "--ff-only", "-q"])
+            let dir = path_arg(dest)?;
+            run_git(&["-C", dir, "fetch", "--force", "-q"]).map_err(|e| masked(e, url))?;
+            // The cache keeps nothing of its own, so a reset loses nothing: it is how
+            // an origin whose history was rewritten (amend, forced branch) is followed.
+            let args = [
+                "-C",
+                dir,
+                "merge-base",
+                "--is-ancestor",
+                "HEAD",
+                "FETCH_HEAD",
+            ];
+            // A cache cloned from an empty origin has no HEAD yet: nothing to compare.
+            let has_head = std::process::Command::new("git")
+                .args(["-C", dir, "rev-parse", "--verify", "-q", "HEAD"])
+                .output()?
+                .status
+                .success();
+            let code = if has_head {
+                std::process::Command::new("git")
+                    .args(args)
+                    .output()?
+                    .status
+                    .code()
+            } else {
+                Some(0)
+            };
+            match code {
+                Some(0) => {}
+                Some(1) => eprintln!(
+                    "  warn: the history of {} was rewritten at the source; its cache was reset to it",
+                    redact_url(url)
+                ),
+                _ => anyhow::bail!(masked(
+                    anyhow::anyhow!("git {} failed", args.join(" ")),
+                    url
+                )),
+            }
+            run_git(&["-C", dir, "reset", "--hard", "-q", "FETCH_HEAD"])
                 .map_err(|e| masked(e, url))?;
         } else {
             if let Some(parent) = dest.parent() {
@@ -66,7 +104,7 @@ impl StarterFetcher for GitFetcher {
                 // a source starting with `-` is a URL, never an option
                 "--",
                 url,
-                dest.to_str().unwrap_or("."),
+                path_arg(dest)?,
             ])?;
         }
         Ok(())
@@ -991,6 +1029,166 @@ pub(crate) mod archive_tests {
         clone_with_failing_origin(tmp.path());
         let err = GitFetcher.fetch(SECRET_URL, tmp.path()).unwrap_err();
         assert!(!err.to_string().contains("QUERYSECRET123"), "{err}");
+        assert!(err.to_string().contains(" fetch --force"), "{err}");
+    }
+
+    fn git_in(dir: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .args(["-C", dir.to_str().unwrap()])
+            .args([
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// Runs `GitFetcher.fetch` in a child process: the warning goes to stderr, which the
+    /// test harness cannot capture in-process.
+    fn fetch_in_child(url: &str, dest: &Path) -> std::process::Output {
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "starters_registry::archive_tests::fast_forward_child",
+                "--nocapture",
+            ])
+            .env("ARMADAI_FF_URL", url)
+            .env("ARMADAI_FF_DEST", dest)
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_cache_cloned_empty_follows_its_origin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        let url = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&url, &dest).unwrap();
+
+        write(&origin.join("a"), "a");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "a"]);
+        let out = fetch_in_child(&url, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        assert!(!err.contains("was rewritten"), "{err}");
+        assert_eq!(
+            git_in(&dest, &["rev-parse", "HEAD"]),
+            git_in(&origin, &["rev-parse", "HEAD"])
+        );
+    }
+
+    #[test]
+    fn a_rewritten_history_warning_masks_the_source() {
+        const SECRET_S6: &str = "https://u:TOKUSER61@h.invalid/x?sig=SIGSECRET62#FRAGSECRET63";
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        write(&origin.join("a"), "a");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "a"]);
+        let clear = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&clear, &dest).unwrap();
+
+        // The origin rewrites its history: another tree under another message.
+        write(&origin.join("a"), "changed");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "--amend", "-qm", "a2"]);
+        // The URL only reaches the messages: the fetch itself goes through `origin`.
+        let out = fetch_in_child(SECRET_S6, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        let expected = "  warn: the history of https://***@h.invalid/x?*** was rewritten at the source; its cache was reset to it";
+        assert_eq!(err.lines().filter(|l| *l == expected).count(), 1, "{err}");
+        for secret in ["TOKUSER61", "SIGSECRET62", "FRAGSECRET63"] {
+            assert!(!err.contains(secret), "{err}");
+        }
+        assert_eq!(
+            git_in(&dest, &["rev-parse", "HEAD"]),
+            git_in(&origin, &["rev-parse", "HEAD"])
+        );
+    }
+
+    #[test]
+    fn a_fetch_without_a_branch_is_an_error_not_a_rewrite() {
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        write(&origin.join("a"), "a");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "a"]);
+        let url = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&url, &dest).unwrap();
+
+        git_in(
+            &dest,
+            &[
+                "config",
+                "remote.origin.fetch",
+                "+refs/heads/*:refs/remotes/origin/*",
+            ],
+        );
+        let branch = git_in(&origin, &["rev-parse", "--abbrev-ref", "HEAD"]);
+        git_in(&origin, &["checkout", "-q", "--detach"]);
+        git_in(&origin, &["branch", "-q", "-D", &branch]);
+        let out = fetch_in_child(&url, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{err}");
+        assert!(!err.contains("was rewritten"), "{err}");
+    }
+
+    #[test]
+    fn a_fast_forward_is_silent_even_shallow() {
+        let tmp = tempfile::tempdir().unwrap();
+        let origin = tmp.path().join("origin");
+        fs::create_dir_all(&origin).unwrap();
+        git_in(&origin, &["init", "-q"]);
+        for n in ["a", "b"] {
+            write(&origin.join(n), n);
+            git_in(&origin, &["add", "-A"]);
+            git_in(&origin, &["commit", "-qm", n]);
+        }
+        let url = format!("file://{}", origin.display());
+        let dest = tmp.path().join("cache");
+        GitFetcher.fetch(&url, &dest).unwrap();
+        assert!(dest.join(".git/shallow").exists());
+
+        write(&origin.join("c"), "c");
+        git_in(&origin, &["add", "-A"]);
+        git_in(&origin, &["commit", "-qm", "c"]);
+        let out = fetch_in_child(&url, &dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        assert!(!err.contains("was rewritten"), "{err}");
+        assert_eq!(
+            git_in(&dest, &["rev-parse", "HEAD"]),
+            git_in(&origin, &["rev-parse", "HEAD"])
+        );
+    }
+
+    #[test]
+    fn fast_forward_child() {
+        let (Ok(url), Ok(dest)) = (
+            std::env::var("ARMADAI_FF_URL"),
+            std::env::var("ARMADAI_FF_DEST"),
+        ) else {
+            return;
+        };
+        GitFetcher.fetch(&url, Path::new(&dest)).unwrap();
     }
 
     #[test]
