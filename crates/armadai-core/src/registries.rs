@@ -211,6 +211,18 @@ pub fn mask_url_secrets(text: &str, url: &str) -> String {
 ///   unsafe, path-traversal-shaped directory name) can never produce a key
 ///   equal to `.`/`..`, since the hash suffix is always appended.
 pub fn cache_key(url: &str) -> String {
+    if is_plain_url(url) {
+        return short_key(url);
+    }
+    let prefix = readable_prefix(url);
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(url.as_bytes());
+    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}~{hex}")
+}
+
+/// The readable prefix of [`cache_key`].
+fn readable_prefix(url: &str) -> String {
     let sanitized: String = redact_url(url)
         .split(['?', '#'])
         .next()
@@ -227,18 +239,39 @@ pub fn cache_key(url: &str) -> String {
         .collect();
 
     let prefix = sanitized.trim_matches(|c| c == '.' || c == '_');
-    let prefix = if prefix.is_empty() { "src" } else { prefix };
+    if prefix.is_empty() { "src" } else { prefix }.to_string()
+}
 
-    if is_plain_url(url) {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        url.hash(&mut hasher);
-        let hash = hasher.finish() as u32;
-        return format!("{prefix}-{hash:08x}");
-    }
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(url.as_bytes());
-    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    format!("{prefix}~{hex}")
+/// `<prefix>-<8 hex>`: the short form, for a plain URL.
+fn short_key(url: &str) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    let hash = hasher.finish() as u32;
+    format!("{}-{hash:08x}", readable_prefix(url))
+}
+
+/// The cache key rc.15 and earlier gave `url`, when it differs from [`cache_key`]:
+/// a URL with an uppercase letter that the old rule took for plain (#492). `None`
+/// otherwise (the key did not change). For reading a cache those versions left,
+/// never for writing one.
+pub fn cache_key_before_492(url: &str) -> Option<String> {
+    (is_plain_url_before_492(url) && !is_plain_url(url)).then(|| short_key(url))
+}
+
+/// `is_plain_url` as rc.15 and earlier wrote it (uppercase allowed): only for
+/// [`cache_key_before_492`], to find a cache those versions left behind.
+fn is_plain_url_before_492(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    !scheme.is_empty()
+        && scheme.chars().all(|c| c.is_ascii_lowercase())
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '/'))
+        && rest.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && rest.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '-')
+        && url.len() <= 60
 }
 
 /// A URL that [`cache_key`]'s readable prefix maps one-to-one: a lowercase
@@ -594,6 +627,22 @@ starters:
         );
     }
 
+    /// The key rc.15 measured for this URL (the value the pre-#492 test froze).
+    #[test]
+    fn cache_key_before_492_is_the_short_key_rc15_gave() {
+        assert_eq!(
+            cache_key_before_492("https://github.com/Dr0drigues/armadai-starters"),
+            Some("https___github.com_Dr0drigues_armadai-starters-7d70fef7".to_string())
+        );
+        // Lowercase: the key did not change.
+        assert_eq!(
+            cache_key_before_492("https://github.com/github/awesome-copilot.git"),
+            None
+        );
+        // Long under both rules (uppercase scheme).
+        assert_eq!(cache_key_before_492("HTTPS://example.com/a"), None);
+    }
+
     #[test]
     fn cache_key_of_a_url_with_an_uppercase_letter_is_long() {
         assert_eq!(
@@ -619,8 +668,9 @@ starters:
         ] {
             let (ka, kb) = (cache_key(a), cache_key(b));
             assert_ne!(ka.to_lowercase(), kb.to_lowercase());
-            // The short form's 32-bit hash is all that would tell them apart: both keys
-            // must carry the long SHA-256 suffix, as the uppercase one does.
+            // The short form's 32-bit hash is all that would tell them apart: at least the
+            // key of the URL with an uppercase letter carries the long `~` suffix (both do
+            // for the forged pair).
             assert!(ka.contains('~') || kb.contains('~'), "{ka} / {kb}");
         }
     }
