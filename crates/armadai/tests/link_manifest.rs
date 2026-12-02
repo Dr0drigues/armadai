@@ -1049,6 +1049,118 @@ mod tests {
         assert_eq!(std::fs::read(&victim).unwrap(), victim_content);
     }
 
+    /// Issue #367, severity: a forged entry `.claude/x/../link/f` (`x`
+    /// absent, `.claude/link` a symlink to a directory outside the
+    /// project) whose digest matches the outside file `f`. The `..`
+    /// cancels the missing `x`, so the entry really names `link/f`,
+    /// which the filesystem sends outside. It must be refused and `f`
+    /// must survive.
+    ///
+    /// Mutation this catches: the former `resolve_real`, which dropped to
+    /// a purely lexical resolution at the `..` and so saw `.claude/link/f`
+    /// as inside the trusted root.
+    #[test]
+    #[cfg(unix)]
+    fn unlink_refuses_an_entry_that_reaches_a_link_through_a_cancelled_missing_component() {
+        let dir = project_minimal();
+        let canon = std::fs::canonicalize(dir.path()).unwrap();
+        let root = canon.join("project");
+        let config = isolated_config(&canon);
+
+        let (link_ok, _, link_stderr) =
+            run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(link_ok, "link must succeed: stderr={link_stderr}");
+
+        let outside = canon.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let victim = outside.join("f");
+        let content = b"outside-content";
+        std::fs::write(&victim, content).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join(".claude/link")).unwrap();
+
+        let forged = [
+            "version: 1",
+            "targets:",
+            "  claude:",
+            "    linked_at: \"2026-01-01T00:00:00Z\"",
+            "    root: .claude",
+            "    created_dirs: []",
+            "    entries:",
+            "      - path: .claude/x/../link/f",
+            "        produced_by: { kind: agent, name: solo }",
+            "        outcome: created",
+            &format!("        digest: \"{}\"", sha256_digest(content)),
+            "",
+        ]
+        .join("\n");
+        std::fs::write(manifest_path(&root), forged).unwrap();
+
+        let (ok, _, stderr) = run_armadai(&root, &config, &["unlink", "--target", "claude"]);
+        assert!(victim.exists(), "the outside file must survive");
+        assert_eq!(std::fs::read(&victim).unwrap(), content);
+        assert!(!ok, "a refusal exits non-zero: stderr={stderr}");
+        let expected = "  refused: manifest entry '.claude/x/../link/f' for target 'claude' \
+             resolves outside its trusted root \u{2014} ignoring it; the manifest's own text \
+             does not put it there \u{2014} something on the filesystem does, most likely a \
+             symlink along the path; inspect the target directory before retrying";
+        assert!(
+            stderr.lines().any(|l| l == expected),
+            "exact refusal line expected: stderr={stderr}"
+        );
+        assert!(stderr.contains("manifest item(s) were refused"), "{stderr}");
+    }
+
+    /// Issue #367, wording: a `created_dirs` entry that names the target
+    /// root through an alias of the project root and a `..` that cancels
+    /// a missing component names the root *in its own text*, so the
+    /// manifest is blamed, not the filesystem.
+    ///
+    /// Mutation this catches: the former `resolve_real`, which fell back
+    /// to the lexical resolution and so missed the `IsTargetRoot` arm of
+    /// `decide_created_dir`, blaming the filesystem instead.
+    #[test]
+    #[cfg(unix)]
+    fn unlink_names_the_root_for_a_created_dir_spelled_through_an_alias_and_a_cancelled_component()
+    {
+        let dir = project_minimal();
+        let canon = std::fs::canonicalize(dir.path()).unwrap();
+        let root = canon.join("project");
+        let config = isolated_config(&canon);
+
+        let (link_ok, _, link_stderr) =
+            run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(link_ok, "link must succeed: stderr={link_stderr}");
+
+        let alias = canon.join("alias");
+        std::os::unix::fs::symlink(&root, &alias).unwrap();
+        let spelled = format!("{}/x/../.claude", alias.display());
+
+        let forged = [
+            "version: 1",
+            "targets:",
+            "  claude:",
+            "    linked_at: \"2026-01-01T00:00:00Z\"",
+            "    root: .claude",
+            &format!("    created_dirs: [\"{spelled}\"]"),
+            "    entries: []",
+            "",
+        ]
+        .join("\n");
+        std::fs::write(manifest_path(&root), forged).unwrap();
+
+        let (ok, _, stderr) = run_armadai(&root, &config, &["unlink", "--target", "claude"]);
+        assert!(!ok, "a refusal exits non-zero: stderr={stderr}");
+        let expected = format!(
+            "  refused: recorded directory '{spelled}' for target 'claude' names the \
+             target's own root \u{2014} ignoring it; the manifest may be corrupt or forged"
+        );
+        assert!(
+            stderr.lines().any(|l| l == expected),
+            "exact line expected: {expected}\nstderr={stderr}"
+        );
+        assert!(root.join(".claude").is_dir(), "nothing removed");
+    }
+
     /// Design review R6 (important): `link ; link ; unlink` must remove
     /// everything the first `link` wrote. Relinking after no config
     /// change — or after a change that doesn't affect a given file — is

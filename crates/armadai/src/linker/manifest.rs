@@ -357,19 +357,22 @@ fn resolve_lexical(project_root: &Path, field: &Path) -> PathBuf {
 }
 
 /// Resolve `field` into its real, symlink-free location as far as the
-/// filesystem allows *right now*: canonicalise the longest existing
-/// prefix, then re-append whatever suffix doesn't exist yet, lexically —
-/// there is nothing on disk to resolve for a path that isn't there, and
-/// that lexical append happens for *every* call whose `field` has any
-/// missing tail component, not just as a rare fallback. `project_root`
-/// existing or not has no bearing on it either way — it almost always
-/// exists.
+/// filesystem allows *right now*: components are walked one by one,
+/// canonicalising each that exists; the first absent one starts a tail
+/// that is appended lexically — there is nothing on disk to resolve for a
+/// path that isn't there.
 ///
-/// The pure-lexical [`resolve`] fallback below is narrower than that: it
-/// only fires when canonicalising the longest existing prefix this
-/// function actually found still fails (a permission error, for
-/// instance) — never merely because some suffix of `field` doesn't exist
-/// yet.
+/// A `..` after an absent component cancels it (an absent component is
+/// not a link), and once the absent tail is empty again the walk goes back
+/// to the real filesystem: `x/../link/f` with `x` absent reaches `link`
+/// for real, and follows it (issue #367 — the former code dropped to a
+/// purely lexical resolution there and read `link/f` as inside the
+/// project). A `..` with no absent tail is the physical parent of the
+/// canonical path, as the kernel does it.
+///
+/// The pure-lexical [`resolve`] is only the fallback when a component
+/// that exists cannot be canonicalised (a permission error, for instance)
+/// or when the joined path is relative.
 ///
 /// This exists because lexical normalisation alone is **not** a security
 /// boundary against a symlink, and a review measured exactly that: with
@@ -387,28 +390,41 @@ pub fn resolve_real(project_root: &Path, field: &Path) -> PathBuf {
         project_root.join(field)
     };
 
-    let mut existing = joined.clone();
-    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
-    while !existing.exists() {
-        match existing.file_name() {
-            Some(name) => suffix.push(name.to_os_string()),
-            None => break,
-        }
-        match existing.parent() {
-            Some(p) => existing = p.to_path_buf(),
-            None => break,
-        }
+    if !joined.is_absolute() {
+        return resolve(project_root, field);
     }
 
-    match std::fs::canonicalize(&existing) {
-        Ok(mut canon) => {
-            for part in suffix.into_iter().rev() {
-                canon.push(part);
+    // `real` is always canonical; `pending` is the absent tail, which is
+    // not a link, so a `..` simply cancels its last component.
+    let mut real = PathBuf::new();
+    let mut pending: Vec<std::ffi::OsString> = Vec::new();
+    for component in joined.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => {
+                real = PathBuf::from(component.as_os_str())
             }
-            canon
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if pending.pop().is_none() {
+                    real.pop();
+                }
+            }
+            Component::Normal(name) if !pending.is_empty() => pending.push(name.to_os_string()),
+            Component::Normal(name) => {
+                let next = real.join(name);
+                if next.exists() {
+                    match std::fs::canonicalize(&next) {
+                        Ok(canon) => real = canon,
+                        Err(_) => return resolve(project_root, field),
+                    }
+                } else {
+                    pending.push(name.to_os_string());
+                }
+            }
         }
-        Err(_) => resolve(project_root, field),
     }
+    real.extend(pending);
+    real
 }
 
 /// Whether `candidate` (an entry's `path`, or a `created_dirs` path)
@@ -2079,7 +2095,27 @@ targets:
         // Deliberately do NOT create `root/a` — it must never need to
         // exist for this to resolve correctly.
         let resolved = resolve_real(root, Path::new("a/../b"));
-        assert_eq!(resolved, root.join("b"));
+        assert_eq!(resolved, std::fs::canonicalize(root).unwrap().join("b"));
+    }
+
+    /// Issue #367: once the `..` has cancelled the absent `x`, the walk
+    /// is back on the real filesystem and must follow `link`.
+    ///
+    /// Mutations this catches: the former `resolve_real` (lexical after the
+    /// `..`); the spec's variant that stays lexical after the first absent
+    /// component; a `ParentDir` that does not pop `pending`.
+    #[test]
+    #[cfg(unix)]
+    fn resolve_real_follows_a_link_reached_after_a_missing_component_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("project");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+
+        let resolved = resolve_real(&root, Path::new("x/../link/f"));
+        assert_eq!(resolved, std::fs::canonicalize(&outside).unwrap().join("f"));
     }
 
     // ── root_confirmed (issue #348: no direct unit tests before this) ─
