@@ -702,7 +702,11 @@ fn check_entry(
         match lock::keep_commit(&clone, commit) {
             Ok(true) => {}
             Ok(false) => {
-                let snapshot = cache::snapshot_dir_in(registry, &source.url, &lock.pack, &r.id());
+                let snapshot = cache::store_path_to_read(
+                    registry,
+                    &source.url,
+                    &Path::new(&lock.pack).join(r.id()),
+                );
                 if !snapshot.is_dir() {
                     gone = true;
                     if lost.insert((source.url.clone(), commit.clone())) {

@@ -1225,3 +1225,85 @@ fn vars_yaml_alone_makes_a_pack_project_use_variables() {
     )];
     assert_eq!(file_lines(&text), want, "{text}");
 }
+
+// A cache left under the key rc.15 gave a URL with an uppercase letter (#492).
+
+const URL_UP: &str = "https://example.com/Org/packs.git";
+
+/// A project referencing `demo` from `URL_UP`, locked at `C1`, with the snapshot of `C1`
+/// under `key` in this machine's cache.
+fn upper_env(key: &str) -> Env {
+    let env = Env::new(&[
+        (
+            ".armadai/project.yaml",
+            "schema_version: 1\ncoordinator: lead\npolicy:\n  delegation: strict\npack: { name: demo, source: 'https://example.com/Org/packs.git', version: latest }\n",
+        ),
+        (
+            ".armadai/pack.lock",
+            &format!(
+                "format: 1\npack: demo\nsource: '{URL_UP}'\nresolved:\n  version: 1.0.0\n  commit: '{C1}'\n"
+            ),
+        ),
+    ]);
+    let dir = env
+        .dir
+        .path()
+        .join("config/registry/packs")
+        .join(key)
+        .join("demo")
+        .join(C1);
+    for (p, c) in [
+        (
+            "project.yaml",
+            "schema_version: 1\ntargets: [claude]\n".to_string(),
+        ),
+        ("agents/lead.md", agent("lead")),
+        ("agents/dev.md", agent("dev")),
+        (
+            "flows/ship.yaml",
+            "steps:\n  build: { agent: dev }\nlinks: []\n".to_string(),
+        ),
+    ] {
+        put(&dir, p, &c);
+    }
+    env
+}
+
+#[test]
+fn link_and_the_gate_read_a_snapshot_left_under_the_rc15_key() {
+    let old = armadai_core::registries::cache_key_before_492(URL_UP).unwrap();
+    let new = armadai_core::registries::cache_key(URL_UP);
+    assert_ne!(old.to_lowercase(), new.to_lowercase());
+    let env = upper_env(&old);
+    let registry = env.dir.path().join("config/registry");
+    let before = tree(&registry);
+
+    // (1) link compiles from the old folder: same outputs as with the current key
+    let text = env.ok(&["link", "--target", "claude"], &[]);
+    assert!(
+        text.lines()
+            .any(|l| l == "claude: pack demo: compiled (1.0.0 (111111111111), from the cache)"),
+        "{text}"
+    );
+    let baseline = upper_env(&new);
+    baseline.ok(&["link", "--target", "claude"], &[]);
+    let linked = env.outputs();
+    assert!(linked.contains_key(Path::new(".claude/agents/dev.md")));
+    assert_eq!(linked, baseline.outputs());
+
+    // (2) the gate allows what the pack's flow allows
+    let payload = json!({
+        "cwd": env.root().to_string_lossy(),
+        "tool_name": "Agent",
+        "agent_type": "",
+        "tool_input": {"subagent_type": "dev", "description": "[ship/build] work"},
+    })
+    .to_string();
+    let out = env.run(&["__claude-policy-gate"], &[], &payload);
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+
+    // (3) nothing was written in the cache, and the current key was not created
+    assert_eq!(tree(&registry), before);
+    assert!(!registry.join("packs").join(&new).exists());
+}

@@ -4178,3 +4178,79 @@ fn sync_recovers_from_a_rewritten_history() {
     ok(&again);
     assert!(!again.err.contains("was rewritten"), "{}", again.err);
 }
+
+#[cfg(unix)]
+#[test]
+fn pack_sync_moves_a_project_off_the_rc15_cache() {
+    use armadai_core::registries::{cache_key, cache_key_before_492};
+    let env = Env::new();
+    let url = "https://example.com/Packs/demo.tar.gz";
+    env.registries(&[url]);
+    let path = archive_path(&env);
+    ok(&env.run(&["pack", "add", "demo"], &[("PATH", &path)]));
+
+    // play rc.15: both folders sit under the key it gave the URL
+    let (new, old) = (cache_key(url), cache_key_before_492(url).unwrap());
+    assert_ne!(new.to_lowercase(), old.to_lowercase());
+    let reg = env.config().join("registry");
+    for zone in ["packs", "starters"] {
+        std::fs::rename(reg.join(zone).join(&new), reg.join(zone).join(&old)).unwrap();
+    }
+    let held = |zone: &str| tree(&reg.join(zone).join(&old));
+    let (packs_before, starters_before) = (held("packs"), held("starters"));
+    assert!(!packs_before.is_empty() && !starters_before.is_empty());
+
+    // the source moves on to 1.1.0, the lock stays on 1.0.0
+    let newer = archive_of(
+        &env,
+        &[
+            ("armadai-packs.yaml", &index("1.1.0")),
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            ("demo/marker", "1.1.0"),
+        ],
+    );
+
+    // (1) link reads the old folder
+    ok(&env.run(&["link", "--target", "claude"], &[]));
+    assert!(env.root().join(".claude/agents/a.md").is_file());
+
+    // (2) pack sync takes the locked snapshot over under the current key
+    let sync = env.run(&["pack", "sync"], &[("PATH", &newer)]);
+    ok(&sync);
+    assert!(!sync.err.contains("warn:"), "{}", sync.err);
+    let lock = env.text(".armadai/pack.lock");
+    let hex = lock
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("digest: sha256:"))
+        .unwrap()
+        .trim_matches('"')
+        .to_string();
+    let snapshot = reg
+        .join("packs")
+        .join(&new)
+        .join("demo")
+        .join(format!("sha256-{hex}"));
+    assert!(snapshot.join("agents/a.md").is_file());
+    let versions = std::fs::read_to_string(env.versions_path(url)).unwrap();
+    assert!(versions.contains("- version: \"1.1.0\""), "{versions}");
+    assert!(!versions.contains("\"1.0.0\""), "{versions}");
+
+    // (3) the old folders were never written
+    assert_eq!(held("packs"), packs_before);
+    assert_eq!(held("starters"), starters_before);
+
+    // (4) the current key is enough: the old folders can go
+    for zone in ["packs", "starters"] {
+        std::fs::rename(
+            reg.join(zone).join(&old),
+            env.dir.path().join(format!("gone-{zone}")),
+        )
+        .unwrap();
+    }
+    ok(&env.run(&["link", "--target", "claude"], &[]));
+}

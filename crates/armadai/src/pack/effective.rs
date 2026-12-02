@@ -344,7 +344,7 @@ pub(crate) fn snapshot_path_of(
     }
     let source = super::source::real_url(&lock.source)?;
     Ok((
-        super::cache::snapshot_dir_in(registry, &source, &lock.pack, &id),
+        super::cache::store_path_to_read(registry, &source, &Path::new(&lock.pack).join(&id)),
         id,
     ))
 }
