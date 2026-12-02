@@ -10,12 +10,12 @@
 - `link` reports a pack variable left as is outside the files that are rendered (`<target>: file <path>: approximated ({{var.x}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`), only in a project that uses variables. The frontmatter, and `project.yaml` outside its `native` key, are not covered yet (#583) (#547).
 - `skills sync` and `skills add` put `--` before the URL given to `git`, and refuse an invalid source before any `git` call (`Invalid source '<source>'. A source cannot start with '-'.`, or owner and repo outside letters, digits, `.`, `_` and `-`), with the source masked. `skills add` also names the three accepted forms (`owner/repo`, `owner/repo/skill-name` or a GitHub URL) (#543).
 - `grant`: a duration whose end is out of range now stops with `the end of grant <level> is out of range`.
-- `link` and `unlink` could delete a file outside the project when a forged link manifest held a path whose `..` follows a missing folder and then crosses a symbolic link; such an entry is now refused and nothing is deleted (#367).
+- `link` and `unlink` could delete a file outside the project when a forged link manifest, for example one committed in a cloned repository, held a path whose `..` follows a missing folder and then crosses a symbolic link; such an entry is now refused and nothing is deleted (#367).
 
 ### Changed
 
 - `armadai herdr watch` opens its pane to the right of the active pane (was below).
-- A source whose URL contains an uppercase letter (for example a GitHub owner with an uppercase letter) gets a longer cache folder name, so that two sources that differ only by case never share a folder on a case-insensitive disk. Until the first `pack sync` or `pack update` fetches the source again, `link` stops and says to run `armadai pack sync`. The old folder is neither deleted nor read; it stays in `registry/starters/` or `registry/packs/` under your ArmadAI config folder, delete it by hand (#492).
+- A source whose URL contains an uppercase letter (for example a GitHub owner with an uppercase letter) gets a longer cache folder name, so that two sources that differ only by case never share a folder on a case-insensitive disk. Nothing stops after the update: until the next `pack sync` or `pack update` fetches the source again, the old folder is read, never written. After that, the old folder is no longer used and can be deleted by hand from `registry/starters/` or `registry/packs/` under your ArmadAI config folder (#492).
 
 ### Fixed
 
