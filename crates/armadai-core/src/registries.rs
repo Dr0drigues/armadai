@@ -242,9 +242,10 @@ pub fn cache_key(url: &str) -> String {
 }
 
 /// A URL that [`cache_key`]'s readable prefix maps one-to-one: a lowercase
-/// `scheme://`, then only `[A-Za-z0-9.-]` and `/` (each `/` becomes `_`, nothing else
+/// `scheme://`, then only `[a-z0-9.-]` and `/` (each `/` becomes `_`, nothing else
 /// changes), starting and ending with a character the prefix does not trim, and short
-/// enough not to be truncated.
+/// enough not to be truncated. An uppercase letter is excluded: on a case-insensitive
+/// disk (APFS, NTFS) two prefixes that differ only by case name the same folder (#492).
 fn is_plain_url(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
@@ -253,9 +254,9 @@ fn is_plain_url(url: &str) -> bool {
         && scheme.chars().all(|c| c.is_ascii_lowercase())
         && rest
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '/'))
-        && rest.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && rest.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '-')
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '/'))
+        && rest.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && rest.ends_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && url.len() <= 60
 }
 
@@ -584,13 +585,39 @@ starters:
         );
     }
 
-    /// A plain URL keeps the cache directory earlier versions used: no new sync.
+    /// A lowercase plain URL keeps the cache directory earlier versions used: no new sync.
     #[test]
     fn cache_key_of_a_plain_url_is_unchanged() {
         assert_eq!(
-            cache_key("https://github.com/Dr0drigues/armadai-starters"),
-            "https___github.com_Dr0drigues_armadai-starters-7d70fef7"
+            cache_key("https://github.com/github/awesome-copilot.git"),
+            "https___github.com_github_awesome-copilot.git-7d3d803f"
         );
+    }
+
+    #[test]
+    fn cache_key_of_a_url_with_an_uppercase_letter_is_long() {
+        assert_eq!(
+            cache_key("https://github.com/Dr0drigues/armadai-starters"),
+            "https___github.com_Dr0drigues_armadai-starters~e53a3f000eaf5e4d76ac8a5fe71bac25"
+        );
+    }
+
+    /// Compared case-insensitively: on APFS/NTFS two keys that differ by case are one folder.
+    #[test]
+    fn cache_keys_differ_beyond_case() {
+        for (a, b) in [
+            (
+                "https://example.com/Org/Repo",
+                "https://example.com/org/repo",
+            ),
+            ("https://github.com/A/b", "https://github.com/a/b"),
+        ] {
+            let (ka, kb) = (cache_key(a), cache_key(b));
+            assert_ne!(ka.to_lowercase(), kb.to_lowercase());
+            // The short form's 32-bit hash is all that would tell them apart: both keys
+            // must carry the long SHA-256 suffix, as the uppercase one does.
+            assert!(ka.contains('~') || kb.contains('~'), "{ka} / {kb}");
+        }
     }
 
     #[test]

@@ -15,6 +15,7 @@
 ### Changed
 
 - `armadai herdr watch` opens its pane to the right of the active pane (was below).
+- A source whose URL contains an uppercase letter (the default source `github.com/Dr0drigues/armadai-starters` included) gets a longer cache folder name, so that two sources that differ only by case never share a folder on a case-insensitive disk: it is synchronised again once. The old folder is neither deleted nor read; it stays in `registry/starters/` or `registry/packs/` under your ArmadAI config folder, delete it by hand (#492).
 
 ### Fixed
 
