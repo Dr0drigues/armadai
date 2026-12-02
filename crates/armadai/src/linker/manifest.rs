@@ -400,9 +400,8 @@ pub fn resolve_real(project_root: &Path, field: &Path) -> PathBuf {
     let mut pending: Vec<std::ffi::OsString> = Vec::new();
     for component in joined.components() {
         match component {
-            Component::Prefix(_) | Component::RootDir => {
-                real = PathBuf::from(component.as_os_str())
-            }
+            // push, not assign: on Windows `C:\\p` is a `Prefix` then a `RootDir`
+            Component::Prefix(_) | Component::RootDir => real.push(component.as_os_str()),
             Component::CurDir => {}
             Component::ParentDir => {
                 if pending.pop().is_none() {

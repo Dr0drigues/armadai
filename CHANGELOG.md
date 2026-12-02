@@ -10,7 +10,7 @@
 - `link` reports a pack variable left as is outside the files that are rendered (`<target>: file <path>: approximated ({{var.x}} left as is: only the native key of project.yaml, agents, templates, commands and SKILL.md are rendered; write \{{ for a literal)`), only in a project that uses variables. The frontmatter, and `project.yaml` outside its `native` key, are not covered yet (#583) (#547).
 - `skills sync` and `skills add` put `--` before the URL given to `git`, and refuse an invalid source before any `git` call (`Invalid source '<source>'. A source cannot start with '-'.`, or owner and repo outside letters, digits, `.`, `_` and `-`), with the source masked. `skills add` also names the three accepted forms (`owner/repo`, `owner/repo/skill-name` or a GitHub URL) (#543).
 - `grant`: a duration whose end is out of range now stops with `the end of grant <level> is out of range`.
-- `unlink` could delete a file outside the project. A manifest entry whose path has a `..` that cancels an absent folder and then goes through a link (`.claude/x/../link/f`, `x` absent, `.claude/link` pointing outside) was read as inside the project, and the file it reached was deleted when its digest matched. It is now refused, and nothing is deleted. Only a forged manifest could do it: `link` never writes such a path (#367).
+- `link` and `unlink` could delete a file outside the project when a forged link manifest held a path whose `..` follows a missing folder and then crosses a symbolic link; such an entry is now refused and nothing is deleted (#367).
 
 ### Changed
 

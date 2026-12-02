@@ -1110,6 +1110,56 @@ mod tests {
         assert!(stderr.contains("manifest item(s) were refused"), "{stderr}");
     }
 
+    /// Issue #367, `link` side: the same forged entry, read by `link` as a
+    /// stale file of the previous link, must not delete the outside file.
+    ///
+    /// Mutation this catches: the former `resolve_real`.
+    #[test]
+    #[cfg(unix)]
+    fn link_does_not_remove_a_stale_entry_that_reaches_a_link_through_a_cancelled_missing_component()
+     {
+        let dir = project_minimal();
+        let canon = std::fs::canonicalize(dir.path()).unwrap();
+        let root = canon.join("project");
+        let config = isolated_config(&canon);
+
+        let (link_ok, _, link_stderr) =
+            run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(link_ok, "link must succeed: stderr={link_stderr}");
+
+        let outside = canon.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let victim = outside.join("f");
+        let content = b"outside-content";
+        std::fs::write(&victim, content).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join(".claude/link")).unwrap();
+
+        let forged = [
+            "version: 1",
+            "targets:",
+            "  claude:",
+            "    linked_at: \"2026-01-01T00:00:00Z\"",
+            "    root: .claude",
+            "    created_dirs: []",
+            "    entries:",
+            "      - path: .claude/x/../link/f",
+            "        produced_by: { kind: agent, name: solo }",
+            "        outcome: created",
+            &format!("        digest: \"{}\"", sha256_digest(content)),
+            "",
+        ]
+        .join("\n");
+        std::fs::write(manifest_path(&root), forged).unwrap();
+
+        let (_, stdout, stderr) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(victim.exists(), "stdout={stdout}\nstderr={stderr}");
+        assert_eq!(std::fs::read(&victim).unwrap(), content);
+        assert!(
+            !format!("{stdout}{stderr}").contains("removed: no longer produced"),
+            "stdout={stdout}\nstderr={stderr}"
+        );
+    }
+
     /// Issue #367, wording: a `created_dirs` entry that names the target
     /// root through an alias of the project root and a `..` that cancels
     /// a missing component names the root *in its own text*, so the
