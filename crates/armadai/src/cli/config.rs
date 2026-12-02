@@ -96,6 +96,7 @@ fn starters_dir_add(path: &str) -> anyhow::Result<()> {
         // read from the current directory, it would be a cloned repository's (#490)
         anyhow::bail!("{path} is a relative path: give an absolute one");
     }
+    let _lock = lock_config()?;
     let mut config = app_config::try_load_user_config()?;
 
     if config.starters_dirs.contains(&path.to_string()) {
@@ -119,6 +120,7 @@ fn starters_dir_add(path: &str) -> anyhow::Result<()> {
 
 /// Remove a custom starter directory from config.yaml.
 fn starters_dir_remove(path: &str) -> anyhow::Result<()> {
+    let _lock = lock_config()?;
     let mut config = app_config::try_load_user_config()?;
 
     let before = config.starters_dirs.len();
@@ -140,6 +142,31 @@ fn starters_dir_remove(path: &str) -> anyhow::Result<()> {
     );
 
     Ok(())
+}
+
+/// Serialises the read-modify-write of config.yaml (#489): a sibling file, never the
+/// config itself (it is replaced by rename), never deleted. Held until dropped.
+fn lock_config() -> anyhow::Result<std::fs::File> {
+    use anyhow::Context as _;
+    let ctx = || {
+        format!(
+            "cannot write next to {}",
+            app_config::config_file_path().display()
+        )
+    };
+    // next to the nominal path, not to the target of a linked config.yaml
+    let dir = app_config::config_dir();
+    std::fs::create_dir_all(&dir).with_context(ctx)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = opts.open(dir.join("config.yaml.lock")).with_context(ctx)?;
+    crate::file_lock::lock_exclusive(&file).with_context(ctx)?;
+    Ok(file)
 }
 
 /// Write `dirs` as the `starters_dirs` of config.yaml, touching nothing else in the file
