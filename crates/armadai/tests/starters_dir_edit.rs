@@ -333,15 +333,14 @@ fn concurrent_adds_keep_every_directory() {
             assert!(ok, "round {round}: {err}");
         }
         let text = std::fs::read_to_string(&path).unwrap();
-        let mut got: Vec<&str> = text
-            .lines()
-            .map(str::trim_end)
-            .filter(|l| l.starts_with("  - /opt/conc-") || l.starts_with("- /opt/conc-"))
-            .collect();
-        got.sort();
-        let mut want: Vec<String> = (0..10).map(|i| format!("  - /opt/conc-{i}")).collect();
-        want.sort();
-        assert_eq!(got, want, "round {round}: {text}");
+        // the order of concurrent adds varies: strip each expected line (once), the rest is CONFIG
+        let mut rest = text.clone();
+        for i in 0..10 {
+            let line = format!("  - /opt/conc-{i}\r\n");
+            assert_eq!(rest.matches(&line).count(), 1, "round {round}: {text}");
+            rest = rest.replacen(&line, "", 1);
+        }
+        assert_eq!(rest, CONFIG, "round {round}: {text}");
     }
 }
 
@@ -385,7 +384,7 @@ fn a_lock_file_that_is_a_link_is_not_followed() {
         "cannot write next to {}",
         dir.path().join("cfg/config.yaml").display()
     );
-    assert!(err.lines().any(|l| l.contains(&want)), "{err}");
+    assert!(err.lines().any(|l| l == format!("Error: {want}")), "{err}");
     assert!(!elsewhere.exists(), "the link was followed");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), CONFIG);
 }
