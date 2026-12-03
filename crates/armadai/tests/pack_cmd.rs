@@ -4398,3 +4398,173 @@ fn add_escapes_a_failing_source() {
     );
     assert!(run.err_has(&want), "{}", run.err);
 }
+
+// ---- #502: the messages of `pack` quote what a source or a project file holds ----
+
+/// `text` with each ESC in the form `printable` shows it.
+fn shown_esc(text: &str) -> String {
+    text.replace('\u{1b}', "\\u{1b}")
+}
+
+#[test]
+fn sync_escapes_an_invalid_pack_name_from_the_index() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    put(
+        &env.origin(),
+        "armadai-packs.yaml",
+        "format: 1\npacks:\n  - name: \"bad\\e[31m\"\n    path: demo\n    version: 1.0.0\n",
+    );
+    git(&env.origin(), &["add", "-A"]);
+    git(&env.origin(), &["commit", "-qm", "hostile name"]);
+    env.registries(&[&env.url()]);
+    let run = env.run(&["pack", "sync"], &[]);
+    assert!(
+        run.err_has(
+            "  warn: pack bad\\u{1b}[31m has an invalid name or version id: bad\\u{1b}[31m"
+        ),
+        "{}{}",
+        run.out,
+        run.err
+    );
+    assert!(!run.err.contains('\u{1b}'), "{:?}", run.err);
+}
+
+#[test]
+fn sync_escapes_the_project_source_and_name_it_notes_and_syncs() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    // a source whose address holds an ESC: the origin folder is renamed
+    let hostile = env.dir.path().join("origin\u{1b}[31m");
+    std::fs::rename(env.origin(), &hostile).unwrap();
+    let url = format!("file://{}", hostile.display());
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!(
+            "schema_version: 1\npack: {{ name: \"demo\\e[31m\", source: \"{}\", version: '^1' }}\n",
+            url.replace('\u{1b}', "\\e")
+        ),
+    );
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: \"{}\"\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: '{c1}'\n",
+            url.replace('\u{1b}', "\\e")
+        ),
+    );
+    let run = env.run(&["pack", "sync"], &[]);
+    let shown = shown_esc(&url);
+    let note = format!(
+        "note: {shown} comes from .armadai/project.yaml (pack demo\\u{{1b}}[31m), not from your registries.yaml"
+    );
+    assert!(run.err_has(&note), "{}{}", run.out, run.err);
+    let synced = format!("Synced {shown}: 1 pack(s), 1 version(s)");
+    assert!(run.out_has(&synced), "{}{}", run.out, run.err);
+}
+
+#[test]
+fn add_escapes_the_cached_versions_it_lists() {
+    let env = Env::new();
+    let url = "https://example.com/hostile.git";
+    seed_versions(
+        &env,
+        url,
+        "format: 1\npacks:\n  demo:\n    path: demo\n    versions:\n      - { version: \"1.0.0-\\e[31m\", tag: demo-v1.0.0, commit: '1111111111111111111111111111111111111111' }\n",
+    );
+    env.registries(&[url]);
+    let (path, _) = fake_tools(env.dir.path());
+    let r = env.run(&["pack", "add", "demo@^9"], &[("PATH", &path)]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: no cached version of pack demo matches ^9 (cached: 1.0.0-\\u{1b}[31m): run `armadai pack sync`"),
+        "{}",
+        r.err
+    );
+}
+
+/// A project that references `demo` under a name holding an ESC (escaped YAML).
+fn hostile_name_project(env: &Env, range: &str, commit: &str) {
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!(
+            "schema_version: 1\npack: {{ name: \"demo\\e[31m\", source: '{}', version: '{range}' }}\n",
+            env.url()
+        ),
+    );
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: '{}'\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: '{commit}'\n",
+            env.url()
+        ),
+    );
+}
+
+#[test]
+fn update_outside_the_range_escapes_the_project_pack_name() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    hostile_name_project(&env, "^1", &c1);
+    let r = env.run(&["pack", "update", "2.0.0"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: pack demo\\u{1b}[31m 2.0.0 is outside the range ^1 of .armadai/project.yaml; nothing was changed: change pack.version there to move to it"),
+        "{}{}",
+        r.out,
+        r.err
+    );
+}
+
+#[test]
+fn update_with_no_matching_version_escapes_the_project_pack_name() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    hostile_name_project(&env, "^3", &c1);
+    let r = env.run(&["pack", "update"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err.lines().any(|l| l
+            .starts_with("Error: no cached version of pack demo\\u{1b}[31m matches ^3 (cached: ")),
+        "{}{}",
+        r.out,
+        r.err
+    );
+    assert!(!r.err.contains('\u{1b}'), "{:?}", r.err);
+}
+
+#[test]
+fn sync_escapes_the_lock_commit_it_cites_in_the_tag_warnings() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    env.registries(&[&env.url()]);
+    // a lock whose commit holds an ESC (escaped YAML): the tag points elsewhere
+    env.reference(&env.url(), "^1", &c1);
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: '{}'\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: \"c\\e[31m0123456789abcdef\"\n",
+            env.url()
+        ),
+    );
+    let moved = env.run(&["pack", "sync"], &[]);
+    // id12 keeps 12 bytes: `c`, ESC, `[31m`, then `012345`
+    let line = format!(
+        "  warn: tag demo-v1.0.0 of pack demo now points to {}, .armadai/pack.lock says c\\u{{1b}}[31m012345: the lock is kept (link uses its commit)",
+        id12(&c1)
+    );
+    assert!(moved.err_has(&line), "{}{}", moved.out, moved.err);
+    // the tag is gone: the other message
+    git(&env.origin(), &["tag", "-d", "demo-v1.0.0"]);
+    let gone = env.run(&["pack", "sync"], &[]);
+    let line = "  warn: tag demo-v1.0.0 of pack demo no longer exists, .armadai/pack.lock keeps c\\u{1b}[31m012345";
+    assert!(gone.err_has(line), "{}{}", gone.out, gone.err);
+}

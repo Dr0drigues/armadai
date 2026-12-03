@@ -6,6 +6,7 @@
 //! every reader of a recorded source goes through [`real_url`] first.
 
 use armadai_core::registries::{RegistrySource, redact_url};
+use armadai_core::starter::printable;
 
 use crate::starters_registry::effective_starter_sources;
 
@@ -69,14 +70,15 @@ pub fn real_url_in(recorded: &str, known: &[RegistrySource]) -> anyhow::Result<S
         .iter()
         .filter(|s| redact_url(&s.url) == recorded)
         .collect();
+    let shown = printable(recorded);
     match hits.as_slice() {
         [one] => Ok(one.url.clone()),
         [] => anyhow::bail!(
-            "the source {recorded} matches none of your sources (registries.yaml): add it \
+            "the source {shown} matches none of your sources (registries.yaml): add it \
              there, with its credentials"
         ),
         many => anyhow::bail!(
-            "the source {recorded} matches {} entries of your registries.yaml, which differ \
+            "the source {shown} matches {} entries of your registries.yaml, which differ \
              only by their credentials: keep one",
             many.len()
         ),
@@ -141,5 +143,24 @@ mod tests {
         ] {
             assert_eq!(recorded(secret), shown, "{secret}");
         }
+    }
+
+    #[test]
+    fn a_masked_source_that_matches_nothing_or_several_is_escaped() {
+        let hostile = "https://***@example.com/a\u{1b}[31m.git";
+        assert_eq!(
+            real_url_in(hostile, &[]).unwrap_err().to_string(),
+            "the source https://***@example.com/a\\u{1b}[31m.git matches none of your sources (registries.yaml): add it there, with its credentials"
+        );
+        let entry = |pass: &str| RegistrySource {
+            url: format!("https://u:{pass}@example.com/a\u{1b}[31m.git"),
+            kind: None,
+        };
+        assert_eq!(
+            real_url_in(hostile, &[entry("one"), entry("two")])
+                .unwrap_err()
+                .to_string(),
+            "the source https://***@example.com/a\\u{1b}[31m.git matches 2 entries of your registries.yaml, which differ only by their credentials: keep one"
+        );
     }
 }

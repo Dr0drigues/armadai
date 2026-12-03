@@ -18,6 +18,7 @@ use std::path::Path;
 
 use anyhow::{bail, ensure};
 use armadai_core::registries::RegistrySource;
+use armadai_core::starter::printable;
 
 use self::cache::{Available, valid_name};
 use self::lock::{PackLock, Resolved};
@@ -157,11 +158,13 @@ fn resolve_in(
             "none".to_string()
         } else {
             all.iter()
-                .map(|a| a.version.as_str())
+                .map(|a| printable(&a.version))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
         // `pack add` has no `pack.version` to change yet
+        // `name` is the project's, unvalidated: shown escaped (the range already parsed)
+        let name = printable(name);
         let way_out = match (in_project_yaml, what) {
             (false, _) => String::new(),
             (true, "pack") => ", or change pack.version in .armadai/project.yaml".to_string(),
@@ -298,7 +301,8 @@ fn in_range(d: &status::Declared, version: &str) -> anyhow::Result<()> {
         resolve::best(&range, std::slice::from_ref(&one)).is_some(),
         "pack {} {} is outside the range {} of .armadai/project.yaml; nothing was changed: \
          change pack.version there to move to it",
-        d.name,
+        // `one.version` and `d.version` are semver text; the name is the project's
+        printable(&d.name),
         one.version,
         d.version
     );

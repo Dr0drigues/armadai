@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use armadai_core::starter::{printable, printable_text};
+
 use crate::starters_registry::{git_failure, path_arg};
 
 pub const LOCK: &str = ".armadai/pack.lock";
@@ -161,8 +163,8 @@ fn read_file(p: &Path, shown: &str) -> anyhow::Result<Option<LockFile>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => anyhow::bail!("{}: {e}", p.display()),
     };
-    let raw: RawLock =
-        armadai_model::yaml::from_str(&text).map_err(|e| anyhow::anyhow!("{shown}: {e}"))?;
+    let raw: RawLock = armadai_model::yaml::from_str(&text)
+        .map_err(|e| anyhow::anyhow!("{shown}: {}", printable_text(&e.to_string())))?;
     raw.into_file(shown).map(Some)
 }
 
@@ -333,7 +335,9 @@ pub fn tag_moved(
     };
     anyhow::ensure!(
         valid_tag(pack, tag),
-        "pack {pack} has an invalid name or version id: {tag}"
+        "pack {} has an invalid name or version id: {}",
+        printable(pack),
+        printable(tag)
     );
     let dir = path_arg(clone)?;
     let rev = format!("refs/tags/{tag}^{{commit}}");
@@ -364,7 +368,8 @@ pub fn keep_commit(clone: &Path, commit: &str) -> anyhow::Result<bool> {
     // a commit becomes a `git` argument and a ref name: only a hex id passes
     anyhow::ensure!(
         crate::pack::cache::valid_id(commit) && !commit.starts_with("sha256-"),
-        "invalid commit id: {commit}"
+        "invalid commit id: {}",
+        printable(commit)
     );
     let dir = path_arg(clone)?;
     let rev = format!("{commit}^{{commit}}");
@@ -951,5 +956,31 @@ mod tests {
             format!("pack pin refused: {}", broken(&gone.join(".git")))
         );
         assert!(!absent.exists());
+    }
+
+    #[test]
+    fn tag_moved_escapes_the_name_and_tag_it_refuses() {
+        let resolved = Resolved {
+            version: "1.0.0".into(),
+            tag: Some("p\u{1b}-v1.0.0".into()),
+            commit: Some("a".repeat(40)),
+            digest: None,
+        };
+        assert_eq!(
+            tag_moved(Path::new("."), "p\u{1b}", &resolved)
+                .unwrap_err()
+                .to_string(),
+            "pack p\\u{1b} has an invalid name or version id: p\\u{1b}-v1.0.0"
+        );
+    }
+
+    #[test]
+    fn keep_commit_escapes_the_commit_it_refuses() {
+        assert_eq!(
+            keep_commit(Path::new("."), "c\u{1b}")
+                .unwrap_err()
+                .to_string(),
+            "invalid commit id: c\\u{1b}"
+        );
     }
 }
