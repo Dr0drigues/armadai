@@ -1376,10 +1376,21 @@ fn both(out: &Output) -> String {
 #[test]
 fn no_message_shows_the_fragment_token_of_the_rc15_folder_name() {
     let (env, current) = token_env(&[
+        ("pack.yaml", "name: demo\n"),
         ("project.yaml", PACK_MANIFEST),
         ("agents/one.md", &agent("One")),
+        (
+            "skills/s/SKILL.md",
+            "---\nname: s\ndescription: d\n---\nS\n",
+        ),
+        ("skills/s/scripts/run.sh", "echo hi\n"),
     ]);
-    for args in [&["link"][..], &["pack", "status"][..], &["list"][..]] {
+    for args in [
+        &["link"][..],
+        &["pack", "status"][..],
+        &["list"][..],
+        &["skills", "show", "s"][..],
+    ] {
         let out = env.run(args, &[], "");
         let text = both(&out);
         assert!(!text.contains(TOKEN), "{args:?}: {text}");
@@ -1426,6 +1437,36 @@ fn a_link_in_a_snapshot_under_the_rc15_folder_is_refused_without_its_token() {
     let line = format!(
         "Error: the pack holds a symbolic link, refused: {}",
         current.join("agents/evil.md").display()
+    );
+    assert!(err.lines().any(|l| l == line), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn pack_test_names_the_current_key_never_the_rc15_folder() {
+    let (env, current) = token_env(&[
+        (
+            "pack.yaml",
+            "name: demo\ndescription: d\nformat: 1\ntests:\n  - \"t.sh\"\n",
+        ),
+        ("t.sh", "exit 0\n"),
+    ]);
+    let real = format!("https://example.com/p.tar.gz#{TOKEN}");
+    let old_dir = env
+        .dir
+        .path()
+        .join("config/registry/packs")
+        .join(armadai_core::registries::cache_key_rc15(&real).unwrap())
+        .join("demo")
+        .join(C1);
+    std::os::unix::fs::symlink("/etc/hosts", old_dir.join("evil.md")).unwrap();
+    let out = env.run(&["pack", "test"], &[], "");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(!both(&out).contains(TOKEN), "{err}");
+    let line = format!(
+        "Error: the pack holds a symbolic link, refused: {}",
+        current.join("evil.md").display()
     );
     assert!(err.lines().any(|l| l == line), "{err}");
 }

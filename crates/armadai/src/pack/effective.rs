@@ -284,12 +284,25 @@ fn snapshot(
 }
 
 /// An error that names `real` names `shown` instead.
-fn shown_in(e: anyhow::Error, real: &Path, shown: &Path) -> anyhow::Error {
+pub(crate) fn shown_in(e: anyhow::Error, real: &Path, shown: &Path) -> anyhow::Error {
     if real == shown {
         return e;
     }
     let text = format!("{e:#}").replace(&real.display().to_string(), &shown.display().to_string());
     anyhow::Error::msg(text)
+}
+
+/// The path to show for the locked snapshot of the team pack: under the current cache key.
+pub(crate) fn snapshot_shown(
+    root: &Path,
+    lock: &PackLock,
+    registry: &Path,
+) -> anyhow::Result<PathBuf> {
+    let (_, id) = snapshot_path_of(root, lock, Kind::Pack, registry)?;
+    let url = super::source::real_url(&lock.source)?;
+    Ok(super::cache::snapshot_dir_in(
+        registry, &url, &lock.pack, &id,
+    ))
 }
 
 /// Where the locked snapshot of the team pack is (or would be) in the cache, and its id;
