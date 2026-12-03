@@ -676,6 +676,10 @@ starters:
                 "https___example.com_p.tar.gz_Tok3nSecret99~c4ef6a894f93d56c0b6e4e4688ca110b",
             ),
             (
+                "https://u:p@example.com/p.tar.gz#tok",
+                "https_______example.com_p.tar.gz_tok~46a64b1411c2261c26dd85be8a580916",
+            ),
+            (
                 "https://example.com/p.tar.gz#frag?x=1",
                 "https___example.com_p.tar.gz_frag~916d90df921bf7d9a7b86bdfba818873",
             ),
