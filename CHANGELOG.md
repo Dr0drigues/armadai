@@ -7,6 +7,9 @@
 ### Changed
 
 - Project registries are not carried into the new format, on purpose: `armadai validate` refuses a `registries:` key in `.armadai/project.yaml` (`invalid-yaml`, unknown field), `armadai migrate` reports each source it drops and, for skills and starters, the entries to paste, and registries are declared in your user `registries.yaml` (documented in `docs/wiki/project-format.md`) (#479).
+- The panes opened by `armadai herdr watch` and `armadai herdr open-team` run the `armadai` binary you typed, by its absolute path, instead of the one found in your login `PATH`; if that path cannot be read, they run `armadai` from `PATH` as before.
+- With `herdr` on, the `### Sessions` paragraph that `link --target claude` writes says that the answer of `hc send` arrives as `<hc from="…">…</hc>` or as plain text with no tag (a shell terminal receives plain text). Run `armadai link` to update `CLAUDE.md`.
+- Closing the space opened by `armadai herdr open-team` ends its sessions and the flow status pane (measured with herdr-app 0.1.18 and herdr-core 0.1.22; nothing changes in ArmadAI): the limit noted in rc.15 was seen with herdr-app 0.1.16; if a session stays alive, `hc kill <name>` still stops it.
 
 ### Fixed
 

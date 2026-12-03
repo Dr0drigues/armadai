@@ -1,6 +1,6 @@
 # Herdr.app
 
-Opt-in integration with Herdr.app (versions read: app 0.1.16, core 0.1.21). ArmadAI never starts Herdr and never
+Opt-in integration with Herdr.app (versions read: app 0.1.16, core 0.1.21; `hc send` and closing measured with herdr-app 0.1.18 and herdr-core 0.1.22). ArmadAI never starts Herdr and never
 calls its binaries from `link`: for Herdr, `link` only writes text in `CLAUDE.md`. Everything else is an explicit command you
 run, or a label set by the flow recorder.
 
@@ -44,14 +44,14 @@ this order:
 The binaries are taken from `PATH` alone: put `~/.local/bin` there. Each call is made without a shell, one argument
 each. A failed call stops the command with `<call> failed: <reason>` (the error of the tool, else the first line of
 its stderr, else `exit status <n>`, `killed by signal <n>`; `unexpected output` when a call succeeds without the JSON or id expected; the system error when the binary cannot be launched), exit code 1. The calls already made are not undone: after a failed
-`open-team`, close the space in the app and stop the named sessions it started with `hc kill <name>`: closing the space does not stop a session started with `--no-parent` (measured).
+`open-team`, close the space in the app: that ends the sessions it started and the flow status pane (measured with herdr-app 0.1.18 and herdr-core 0.1.22; an earlier trial with herdr-app 0.1.16 saw them stay alive: if one does, stop it with `hc kill <name>`).
 
 - **`armadai herdr watch`** opens `armadai flow status --watch` in a new pane to the right of the active pane, and prints
   `opened flow status --watch in a new Herdr pane`. The size is not adjustable (`pane.split` takes no size argument): the pane takes half of the active pane.
-  The pane starts in the project folder and runs the `armadai` found in your login `PATH`, not the binary that typed the command: an older one that does not know `herdr` closes the pane ("Terminal failed to start"). Sessions started by Herdr take your login environment, not that of the calling terminal.
+  The pane starts in the project folder and runs the `armadai` binary that typed the command, by its absolute path (if that path cannot be read, the `armadai` of your login `PATH`); replacing that file (`armadai update`) makes the pane run the new version. Sessions started by Herdr take your login environment, not that of the calling terminal.
 - **`armadai herdr open-team`** opens one space for the project (named after `name:` of the project, else its folder),
   with the coordinator in the first tab and `flow status --watch` in a pane below, then one tab per declared session,
-  started with `hc run --name <name> --no-parent`, the tab renamed to the session name once the app has it. The app can show the tabs in another order than declared (seen in the trial), and the window switches to the new space (measured). The coordinator runs the first of the project's targets that Herdr
+  started with `hc run --name <name> --no-parent`, the tab renamed to the session name once the app has it. Closing the space ends the coordinator, the pane and the sessions (measured with herdr-app 0.1.18 and herdr-core 0.1.22). The app can show the tabs in another order than declared (seen in the trial), and the window switches to the new space (measured). The coordinator runs the first of the project's targets that Herdr
   can start (`claude`, `codex`, `opencode`); none (Copilot alone) is refused with
   `no target of this project runs in Herdr (claude, codex or opencode); targets: <list>`.
 
@@ -74,4 +74,5 @@ carry them.
 - `hc send` types the answer into the target terminal: if the sender is not an interactive Claude session (for example `claude -p` from a shell), the answer lands in that shell, as plain text with no tag.
 - A cloned repository can switch `herdr` on for you: read `.armadai/project.yaml` of a repository you do not trust before running these commands. The label calls `hc` for you too.
 - The terminal UI of Herdr is not supported.
-- Not measured, left to the real trial: whether a shipped layout of the app shows an arbitrary label; the form under which a `hc send` message reaches an interactive session, with or without `<hc from=...>` (the trial sender was `claude -p`, and a capture of the receiving session showed the question as plain text, no tag visible); `hc send` with a `codex` session; the rendering of the animated `flow status` pane; whether sessions started with `--no-parent` survive closing the parent pane by its close button (closing the space leaves them alive, measured).
+- Closing a pane by its close button ends the pane and what runs in it; closing the space ends every terminal of it, sessions started with `--no-parent` included (measured with herdr-app 0.1.18 and herdr-core 0.1.22).
+- Not measured, left to the real trial: whether a shipped layout of the app shows an arbitrary label; `hc send` with a `codex` session; the rendering of the animated `flow status` pane.
