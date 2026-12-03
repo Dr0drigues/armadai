@@ -20,6 +20,8 @@ Les faits de ce plan ont été relevés par des agents `Explore` en lecture seul
 - Décision de `lead` sous mandat (journal, 2026-12-02) : la PR 2 `fix/v1b-archives-messages` part de `master` après la fusion de la PR 1 (option A du § 1).
 - Q2 du plan, B6 hors du chemin de synchronisation : « Issue de suite (Recommandé) ». Les messages de `link`, `pack update`, `pack pin` et `models sync` relevés à la fin de T7 vont à l'issue #594, hors de ce lot.
 
+- Après la revue de branche de la PR 1 (2026-12-02) : ligne `### Security` de #367, « Dire « dépôt cloné » (Recommandé) » ; impact de #492 à la mise à jour, « Relire l'ancien dossier (Recommandé) » (T3b) ; URL à fragment, « Étendre le repli (Recommandé) », en mesurant d'abord (T3c) ; « ok pour la rc.16 après la PR 1 ».
+
 Ordre des réponses au journal (2026-12-02) : spec Q1 #479, Q2 #492, Q3 #501 (16:30) ; règle outil tiers, règles de test, cadre Q1 B3 verrou et Q2 B6 sortie des outils (16:32) ; plan Q1 B6 « À chaque source » (16:50) ; plan Q2 B6 « Issue de suite » (17:04).
 
 ### 0.2 Règles applicables (armadai-rules)
@@ -68,7 +70,7 @@ Ordre des réponses au journal (2026-12-02) : spec Q1 #479, Q2 #492, Q3 #501 (16
   - `pack-referents.yaml` (`pack/referents.rs:11-16`) porte le projet ;
   - le manifeste (`InstalledPack.source`) porte l'URL ou le dossier.
 
-  La clé ne nomme que des dossiers : le cache, `versions.yaml` sous `packs/<clé>/` et les dossiers de transit `.armadai-staging-<clé>+<rand>`, que `sweep_orphans` relit par `split_once('+')` (`~` y reste sans effet). **Conséquence** : aucun document de rc.15 à relire. Seul l'ancien dossier reste sur disque, sans être relu.
+  La clé ne nomme que des dossiers : le cache, `versions.yaml` sous `packs/<clé>/` et les dossiers de transit `.armadai-staging-<clé>+<rand>`, que `sweep_orphans` relit par `split_once('+')` (`~` y reste sans effet). **Conséquence** : aucun document de rc.15 à relire. Seul l'ancien dossier reste sur disque ; depuis T3b et T3c, il est relu (jamais écrit) jusqu'au prochain `pack sync`.
 - **Lu** : la doc ne décrit pas la forme de `<clé>`. Le CHANGELOG #544 (section `## Unreleased`, Security) donne le modèle de la ligne de renommage.
 
 **B5 (tar).**
@@ -99,7 +101,13 @@ flowchart LR
     T1["T1 adapter : B1 resolve_real"]
     T2["T2 cli : B3 config.yaml.lock"]
     T3["T3 schema : B4 cache_key"]
+    T3ba["T3b-a schema : clé de rc.15"]
+    T3bb["T3b-b cli : repli de lecture, reprise par pack sync"]
+    T3c["T3c : repli étendu aux URL à fragment, chemin lu / montré"]
   end
+  T3 --> T3ba
+  T3ba -->|"cache_key_before_492"| T3bb
+  T3bb -->|"store_path_to_read"| T3c
   subgraph PR2["PR 2 : fix/v1b-archives-messages (part de master après fusion de PR 1)"]
     T4["T4 schema : B6 printable, printable_text"]
     T5["T5 cli : B5 décodage de tar"]
@@ -125,12 +133,12 @@ Les flèches portent la dépendance : une fonction dont la tâche suivante a bes
 
 ## 2. PR 1 : tâches
 
-**État (2026-12-02, tête `2463b7d`).**
+**État (2026-12-03, tête `c849861`).**
 - T1 approuvée par `guardian` (`358d424`), T2 approuvée (`f7b2a90`), T3 approuvée (`1b4b445`).
-- Revue de la branche par `reviewer` à `2463b7d` : `rejected-task` sur T3. Avec une source à majuscule, toute commande qui lit le projet sort en code 1 (`… is not in the local cache: run \`armadai pack sync\``) et le gate refuse toute délégation sous `policy.delegation: strict`, jusqu'au premier `pack sync`. S'y ajoutent deux lignes de rejet : `CHANGELOG.md:18` et `registries.rs:622-624`.
-- Dimitri a tranché le 2026-12-02 (« Relire l'ancien dossier », « Dire « dépôt cloné » »).
-- **Reste à faire : T3b.** D'abord T3b-a (`schema-specialist`), puis T3b-b (`cli-specialist`), chacune relue par `guardian`. Ensuite ré-revue de la branche par `reviewer`, puis validation (dont la sonde Windows de T1).
-- T1, T2 et T3 ne sont pas à refaire.
+- Revue de la branche par `reviewer` à `2463b7d` : `rejected-task` sur T3 (avec une source à majuscule, toute commande qui lit le projet sortait en code 1 et le gate refusait toute délégation sous `policy.delegation: strict`, jusqu'au premier `pack sync` ; plus deux lignes de rejet, `CHANGELOG.md:18` et un commentaire de `registries.rs`). Dimitri a tranché le 2026-12-02 (« Relire l'ancien dossier », « Dire « dépôt cloné » »), puis « Étendre le repli (Recommandé) » aux URL à fragment.
+- T3b-a approuvée (`937d09a`). T3b-b approuvée (`c5604ce`, après le rejet de `32966d5`). T3c construite (`6f5fb0a`, `4192a30`, `947acbe`, `c849861`), **en ré-revue** par `guardian` après le rejet de `6f5fb0a`.
+- **Suite** : approbation de T3c, nouvelle revue de la branche par `reviewer`, validation par `validator` (dont la sonde Windows de T1), essai par script (`essai.sh`, § 4), fusion de la PR 1, puis release `1.0.0-rc.16` (Dimitri, 2026-12-02 : « ok pour la rc.16 après la PR 1 ») et l'issue de durcissement (manifeste de link commité, non gardé).
+- T1, T2, T3, T3b-a et T3b-b ne sont pas à refaire.
 
 ### T1 (adapter-specialist) — B1 : `resolve_real` suit un `..` après une composante absente (#367)
 
@@ -253,11 +261,11 @@ Tests (`starters_dir_edit.rs`, `#[cfg(unix)]`) :
 
 ### T3 (schema-specialist) — B4 : clé longue pour une URL qui a une majuscule (#492)
 
-**Livré** (`b9c3ca7` + `1b4b445` ; en ré-revue par `guardian` après le rejet de `b9c3ca7`).
+**Livré** (`b9c3ca7` + `1b4b445`, approuvée par `guardian` à `1b4b445`, après le rejet de `b9c3ca7`). L'arrêt de `link` après la mise à jour, mesuré ici, est levé par T3b et T3c (repli sur l'ancien dossier).
 - **Le défaut de #492 est réel, mais par collision forgée**, pas accidentelle : avant le correctif, la paire `https://files.example.com/U/aLIce/StarTERpack.Tar.gz` / `https://files.example.com/U/ALICE/StaRTerpAck.Tar.gz` donnait la même clé `…-831ece12` (condensat de 32 bits), donc un seul dossier sur APFS (mesuré par `guardian`). Le correctif ferme le cas.
 - **La mutation prévue pour `cache_keys_differ_beyond_case` était fausse** : revenir à `is_ascii_alphanumeric` ne pouvait pas faire rougir le test, puisque deux clés courtes aux condensats différents diffèrent déjà en minuscules. Ajouts à `1b4b445` : la paire forgée ci-dessus, et une assertion qui exige le suffixe long `~` (`registries.rs:607-627`).
 - **Il n'y a pas de « source par défaut » `Dr0drigues`** (§ 0.3, B4) : l'URL `https://github.com/Dr0drigues/armadai-starters` n'est qu'une donnée de test. La spec (B4) et ce plan le disaient à tort ; le CHANGELOG ne le dit plus (rejet de `guardian` sur `b9c3ca7`).
-- **Mesuré** : après la mise à jour, pour une source dont l'URL a une majuscule, `link` et `list` s'arrêtent et disent de lancer `armadai pack sync`, jusqu'au premier `pack sync` ou `pack update`. Le CHANGELOG le dit (`CHANGELOG.md:18`).
+- **Mesuré à T3, puis levé par T3b** : sans repli, après la mise à jour, pour une source dont l'URL a une majuscule, `link` et `list` s'arrêtaient et disaient de lancer `armadai pack sync`. Depuis T3b, rien ne s'arrête : l'ancien dossier est lu jusqu'au prochain `pack sync`. `CHANGELOG.md:18` dit l'état final (T3b-b).
 - `is_plain_url` : `registries.rs:249-261`. Tests : `cache_key_of_a_plain_url_is_unchanged` (l.590, `https___github.com_github_awesome-copilot.git-7d3d803f`), `cache_key_of_a_url_with_an_uppercase_letter_is_long` (l.598, `https___github.com_Dr0drigues_armadai-starters~e53a3f000eaf5e4d76ac8a5fe71bac25`), `cache_keys_differ_beyond_case` (l.607). Doc : `starter-packs.md:105-107`.
 
 Fichiers : `crates/armadai-core/src/registries.rs`, `docs/wiki/starter-packs.md`, `CHANGELOG.md`.
@@ -276,10 +284,21 @@ Tests (`registries.rs`) :
 - [x] Les tests d'intégration appellent `cache_key()` et suivent d'eux-mêmes. Les sites de `7d70fef7` relevés plus haut sont mis à jour.
 - [x] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
 - [x] Doc `starter-packs.md` (paragraphe du cache, l.105-107) : une phrase. Le dossier d'une source garde un nom lisible ; une URL qui contient une majuscule prend un nom suivi d'un condensat long, pour que deux sources qui ne diffèrent que par la casse ne partagent jamais un dossier sur un disque insensible à la casse.
-- [x] CHANGELOG `### Changed` (`CHANGELOG.md:18`), sur le modèle de la ligne #544. Une source dont l'URL contient une majuscule change de dossier de cache ; jusqu'au premier `pack sync` ou `pack update`, `link` (et `list`, mesuré) s'arrête et dit de lancer `armadai pack sync`. L'ancien dossier n'est ni supprimé ni relu ; il reste sous `registry/starters/` ou `registry/packs/` du dossier de config, à supprimer à la main (#492). Aucune « source par défaut » n'est citée : il n'y en a pas.
+- [x] CHANGELOG `### Changed` (`CHANGELOG.md:18`), sur le modèle de la ligne #544 : une source dont l'URL contient une majuscule change de dossier de cache (#492). Aucune « source par défaut » n'est citée : il n'y en a pas. Le texte de T3 (« `link` s'arrête jusqu'au premier `pack sync` ou `pack update` », « l'ancien dossier n'est ni supprimé ni relu ») est **remplacé** par celui de T3b-b (`c5604ce`) : rien ne s'arrête, l'ancien dossier est lu jusqu'au prochain `pack sync`.
 - Commit : `fix(core): give a source url with an uppercase letter the long cache key (#492)`.
 
 ### T3b — B4, suite : relire le cache laissé sous la clé de rc.15 (#492)
+
+**Livré** (T3b-a `937d09a`, approuvée ; T3b-b `7a7623c`, `32966d5`, `96415c9`, `c5604ce`, approuvée à `c5604ce` après le rejet de `32966d5`). Lignes actuelles (tête `c849861`) :
+- `cache_key_before_492` a été **renommée `cache_key_rc15`** par T3c (`registries.rs:265`), qui l'étend aux URL à fragment ; le texte de conception ci-dessous garde l'ancien nom là où il décrit T3b telle qu'elle a été planifiée. `readable_prefix` (l.230) et `short_key` (l.253) existent ; T3c a ajouté `prefix_of` (l.235), et `cache_key_rc15` calcule l'ancienne clé elle-même (elle n'appelle plus `short_key`).
+- `store_path_to_read` : `pack/cache.rs:100-116`. Lecteurs : `effective::snapshot_path_of` (`effective.rs:377-381`), `versions_in` (`cache.rs:258-263`), `check_entry` (`cli/pack.rs:705-709`), et la reprise de `ensure_snapshot_in` (`cache.rs:153-171`).
+- Reprise dans `ensure_snapshot_in` : le bras `_ if earlier != dest && earlier.symlink_metadata().is_ok_and(|m| m.is_dir())` (`cache.rs:162`). `symlink_metadata` ne suit pas un lien : un lien posé dans l'ancien dossier à la place d'un snapshot n'est pas copié (durcissement de `96415c9`, demandé par `guardian`). Le reste du bras est celui du plan (`copy_tree`, contrôle `tree_digest` pour une archive, puis `reject_escaping_links`, `make_read_only`, renommage).
+- `previous` de `sync_source_with` lu sous la clé courante seule : `versions_at(&current, &current)` (`cache.rs:295-296`).
+- Tests ajoutés à la reprise après le rejet de `32966d5` :
+  - `check_entry_takes_over_a_lost_commit_held_only_by_the_rc15_cache` (unitaire, `cli/pack.rs:927`) : le commit est perdu du clone, le snapshot n'existe que sous l'ancienne clé ; attendu `failed == 0`, aucun commit déclaré perdu, le snapshot repris sous la clé courante avec son contenu (`A\n`), l'ancien dossier identique à son relevé. Couvre aussi la reprise d'une source **git** ;
+  - `a_link_left_in_the_rc15_folder_is_not_copied` (unitaire, `cache.rs:640`) : un lien à la place du snapshot dans l'ancien dossier ; `ensure_snapshot_in` échoue et aucun snapshot n'est créé sous la clé courante.
+- **`pack update` seul ne reprend que la version qu'il verrouille** ; seul `pack sync` parcourt toutes les entrées du lock (`check_entry`) et reprend chaque snapshot que l'ancien dossier est seul à garder (mesure demandée par `guardian` au rejet de `32966d5`, confirmée par le code à `c5604ce`). D'où `CHANGELOG.md:7` (« until the first `pack sync` ») et `CHANGELOG.md:18` (« until the next `pack sync` ») : ni l'une ni l'autre ne cite `pack update`. L'ancien dossier ne sert plus qu'une fois que `pack sync` a tourné dans chaque checkout qui en lit un lock (remarque de `guardian` à `c5604ce`).
+- **Suggestion de `guardian` non faite** : `#[cfg(unix)]` sur tout le test `a_link_left_in_the_rc15_folder_is_not_copied`. Aujourd'hui seul l'appel à `symlink` porte l'attribut (`cache.rs:660`) ; hors Unix, le test tourne sans lien, `ensure_snapshot_in` échoue sur le commit absent du clone et le test passe sans rien prouver (**déduit**, non exécuté). Sans effet sur la CI (ubuntu) ; à faire au passage, sans tâche propre.
 
 **Origine.** `reviewer` a rejeté la branche à `2463b7d` (`rejected-task` sur T3), puis Dimitri a décidé, le 2026-12-02, mot pour mot :
 1. « Relire l'ancien dossier (Recommandé) ». Si le dossier de cache sous la nouvelle clé manque et que celui sous l'ancienne clé courte existe, on le lit en attendant le prochain `pack sync`, pour que rien ne casse à la mise à jour.
@@ -318,7 +337,7 @@ La tâche touche deux domaines. Elle se coupe donc en **T3b-a** (`schema-special
 flowchart LR
   subgraph core["armadai-core, registries.rs (T3b-a)"]
     ck["cache_key(url) : nouvelle clé"]
-    old["cache_key_before_492(url) : Option, clé de rc.15"]
+    old["cache_key_rc15(url) : Option, clé de rc.15 (T3c ; cache_key_before_492 à T3b-a)"]
   end
   subgraph cache["crates/armadai, pack/cache.rs (T3b-b)"]
     rd["store_path_to_read(registry, url, rel)"]
@@ -344,14 +363,14 @@ Le diagramme se lit ainsi :
 
 Fichiers : `crates/armadai-core/src/registries.rs`.
 
-- [ ] Garder l'ancienne règle sous un nom explicite :
+- [x] Garder l'ancienne règle sous un nom explicite :
   ```rust
   /// `is_plain_url` as rc.15 and earlier wrote it (uppercase allowed): only for
   /// [`cache_key_before_492`], to find a cache those versions left behind.
   fn is_plain_url_before_492(url: &str) -> bool
   ```
   C'est le corps d'avant T3 : `is_ascii_alphanumeric` dans `rest`, dans le `all` comme dans les `starts_with` et `ends_with`. Le reste ne change pas.
-- [ ] Extraire de `cache_key` la partie commune, sans changer son résultat :
+- [x] Extraire de `cache_key` la partie commune, sans changer son résultat :
   ```rust
   /// The readable prefix of [`cache_key`].
   fn readable_prefix(url: &str) -> String
@@ -359,7 +378,7 @@ Fichiers : `crates/armadai-core/src/registries.rs`.
   fn short_key(url: &str) -> String
   ```
   `cache_key` les appelle. Les tests existants de `cache_key` restent verts sans retouche.
-- [ ] Nouvelle fonction publique :
+- [x] Nouvelle fonction publique (renommée `cache_key_rc15` et réécrite par T3c) :
   ```rust
   /// The cache key rc.15 and earlier gave `url`, when it differs from [`cache_key`]:
   /// a URL with an uppercase letter that the old rule took for plain (#492). `None`
@@ -368,7 +387,7 @@ Fichiers : `crates/armadai-core/src/registries.rs`.
   pub fn cache_key_before_492(url: &str) -> Option<String>
   ```
   Elle rend `Some(short_key(url))` si `is_plain_url_before_492(url) && !is_plain_url(url)`, et `None` sinon. L'ancienne clé est donc **recalculée** par l'ancienne règle. Le haché court (`DefaultHasher`, 32 bits) est celui que `cache_key` donne aujourd'hui à une URL en minuscules : même fonction, même toolchain.
-- [ ] Correction du rejet, `registries.rs:622-624` (test `cache_keys_differ_beyond_case`). Le commentaire devient :
+- [x] Correction du rejet, `registries.rs:622-624` (aujourd'hui l.727-730) (test `cache_keys_differ_beyond_case`). Le commentaire devient :
   ```rust
   // The short form's 32-bit hash is all that would tell them apart: at least the key
   // of the URL with an uppercase letter carries the long `~` suffix (both do for the
@@ -387,7 +406,8 @@ Tests (`registries.rs`) :
   - retirer `&& !is_plain_url(url)` → rouge (`Some` pour la deuxième) ;
   - `short_key` au format `~` → rouge.
 - `cache_keys_differ_beyond_case` : le commentaire seul change, rien à muter.
-- [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
+- `cache_key_before_492_is_the_short_key_rc15_gave` est devenu `cache_key_rc15_is_the_key_rc15_gave` à T3c (`registries.rs:659`, voir T3c).
+- [x] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
 - Commit : `fix(core): keep the cache key rc.15 gave a url with an uppercase letter (#492)`.
 
 #### T3b-b (cli-specialist) — lire l'ancien dossier, écrire sous le nouveau
@@ -399,7 +419,7 @@ Dépend de T3b-a. Fichiers :
 - `crates/armadai/tests/pack_cmd.rs`, `crates/armadai/tests/pack_link.rs` ;
 - `CHANGELOG.md`.
 
-- [ ] La fonction unique de repli, dans `pack/cache.rs` :
+- [x] La fonction unique de repli, dans `pack/cache.rs` :
   ```rust
   /// `<registry>/packs/<cache_key(url)>/<rel>` when it exists; else the same path under
   /// the key rc.15 gave `url` ([`cache_key_before_492`]) when that one exists, until the
@@ -410,32 +430,32 @@ Dépend de T3b-a. Fichiers :
   Le repli se décide **chemin par chemin** (`symlink_metadata(...).is_ok()`), pas dossier par dossier. Raison : après le premier `pack sync`, le nouveau dossier existe, mais un snapshot verrouillé d'une version archive plus ancienne n'est encore que dans l'ancien (fait déduit ci-dessus). C'est la décision 1 appliquée à chaque chemin lu.
 
   Une URL en minuscules n'est pas concernée : `cache_key_before_492` y rend `None`, et la fonction rend le chemin neuf.
-- [ ] Les lecteurs passent par elle, et seulement eux :
+- [x] Les lecteurs passent par elle, et seulement eux :
   - `effective::snapshot_path_of` (`effective.rs:347`) : `store_path_to_read(registry, &source, &Path::new(&lock.pack).join(&id))` remplace `snapshot_dir_in`. Cela couvre `snapshot()` (tous les lecteurs du projet, le gate et le hook `grant`), `pack status` et `pack test`.
-  - `versions_in` (`cache.rs:224`) lit `store_path_to_read(registry, url, Path::new(VERSIONS_FILE))`. Il en extrait une fonction privée `fn versions_at(path: &Path) -> Option<Versions>`, avec le même avertissement.
+  - `versions_in` (`cache.rs:224`) lit `store_path_to_read(registry, url, Path::new(VERSIONS_FILE))`. Il en extrait une fonction privée `fn versions_at(path: &Path) -> Option<Versions>`, avec le même avertissement. T3c lui a donné un second argument, `versions_at(read, shown)` (`cache.rs:265`) : l'avertissement nomme le chemin sous la clé courante.
   - `check_entry` (`cli/pack.rs:705`, le test « commit perdu, snapshot présent ? ») : `store_path_to_read` à la place de `snapshot_dir_in`, pour qu'un snapshot gardé seulement par l'ancien dossier ne soit pas déclaré perdu.
-- [ ] Les écritures restent sous `cache_key`, sans changement :
+- [x] Les écritures restent sous `cache_key`, sans changement :
   - `snapshot_dir_in`, `store_dir_in` ;
   - le clone `registry.join("starters").join(cache_key(..))` (`cache.rs:135`, `253` ; `copy.rs:135` ; `cli/pack.rs:655`, `697`) ;
   - `source_cache_dir` et `find_pack`.
 
   Le constructeur relit chacun de ces sites et le confirme.
-- [ ] `sync_source_with` (`cache.rs:254`) lit son `previous` **sous la nouvelle clé seule** : `versions_at(&store_dir_in(registry, url).join(VERSIONS_FILE))`, jamais par le repli. Raison : la collision forgée de #492 (ci-dessous). Si l'ancien dossier est partagé par deux sources, son `versions.yaml` peut être celui de l'autre. Le reporter dans le nouveau `versions.yaml` ferait entrer dans la nouvelle clé des versions que la source ne donne pas. Coût : pour une source archive, le premier `pack sync` après la mise à jour ne liste que la version courante. Une version plus ancienne verrouillée reste lisible et reprise (étape suivante), mais `pack update --version <ancienne>` ne la trouve plus.
-- [ ] `ensure_snapshot_in` (`cache.rs:106`). Après `if dest.is_dir() { return Ok(dest) }`, et avant de toucher au clone, une étape nouvelle reprend un snapshot que l'ancien dossier détient :
+- [x] `sync_source_with` (`cache.rs:254`) lit son `previous` **sous la nouvelle clé seule** : `versions_at(&store_dir_in(registry, url).join(VERSIONS_FILE))`, jamais par le repli. Raison : la collision forgée de #492 (ci-dessous). Si l'ancien dossier est partagé par deux sources, son `versions.yaml` peut être celui de l'autre. Le reporter dans le nouveau `versions.yaml` ferait entrer dans la nouvelle clé des versions que la source ne donne pas. Coût : pour une source archive, le premier `pack sync` après la mise à jour ne liste que la version courante. Une version plus ancienne verrouillée reste lisible et reprise (étape suivante), mais `pack update --version <ancienne>` ne la trouve plus.
+- [x] `ensure_snapshot_in` (`cache.rs:106`). Après `if dest.is_dir() { return Ok(dest) }`, et avant de toucher au clone, une étape nouvelle reprend un snapshot que l'ancien dossier détient :
   - `let earlier = store_path_to_read(registry, &source.url, &Path::new(pack).join(&id));`
-  - si `earlier != dest && earlier.is_dir()` : `copy_tree(&earlier, &tree)` dans le même dossier de transit ;
+  - si `earlier != dest && earlier.is_dir()` : `copy_tree(&earlier, &tree)` dans le même dossier de transit. Livré avec `earlier.symlink_metadata().is_ok_and(|m| m.is_dir())` à la place de `is_dir()` (`96415c9`) : un lien de l'ancien dossier n'est pas suivi ;
   - pour une source archive, le même contrôle `tree_digest(&tree) == available.digest` qu'aujourd'hui, avec le même message ;
   - puis `reject_escaping_links`, `make_read_only` et le renommage en place, inchangés.
 
   On lit l'ancien dossier, on écrit dans le nouveau, rien n'est déplacé. Un snapshot git n'est pas revérifié (il porte le nom de son commit), comme quand `snapshot()` le lit. Ainsi, après `pack sync`, chaque entrée du lock a son snapshot sous la nouvelle clé, et l'ancien dossier peut être supprimé.
-- [ ] La zone `starters/` n'a **pas** de repli. Les commandes qui la lisent (`init --pack` par `find_pack`, `pin` et `record_origin` ; `pack add`, `pack update` et l'update en mode copie par `locate`) synchronisent la source dans la même exécution, ou en cas d'absence locale (`resolve_pack_dir`). Elles remplissent donc la nouvelle clé avant de la lire, comme pour toute source absente du cache. Seuls `pack/effective.rs` et `pack/status.rs`, qui ne touchent jamais au réseau, ont besoin du repli. Le constructeur confirme, pour `init --pack`, que `find_pack` manqué mène bien à la synchronisation.
-- [ ] **Collision forgée de #492 : pas de garde de plus.** Deux sources forgées peuvent avoir partagé l'ancien dossier.
+- [x] La zone `starters/` n'a **pas** de repli. Les commandes qui la lisent (`init --pack` par `find_pack`, `pin` et `record_origin` ; `pack add`, `pack update` et l'update en mode copie par `locate`) synchronisent la source dans la même exécution, ou en cas d'absence locale (`resolve_pack_dir`). Elles remplissent donc la nouvelle clé avant de la lire, comme pour toute source absente du cache. Seuls `pack/effective.rs` et `pack/status.rs`, qui ne touchent jamais au réseau, ont besoin du repli. Le constructeur confirme, pour `init --pack`, que `find_pack` manqué mène bien à la synchronisation.
+- [x] **Collision forgée de #492 : pas de garde de plus.** Deux sources forgées peuvent avoir partagé l'ancien dossier.
   - Les snapshots y portent le nom de leur contenu (commit, ou digest vérifié à l'écriture). Le repli lit donc, pour l'`id` du lock, le contenu que ce lock désigne, exactement comme avant la mise à jour.
-  - `versions.yaml` peut être celui de l'autre source. Le repli ne le lit que pour des notes et des listes (`pack status`, la note « version plus récente »), comme avant la mise à jour, et il n'entre jamais dans la nouvelle clé (étape `previous` ci-dessus).
+  - `versions.yaml` peut être celui de l'autre source. Le repli le lit partout où `versions_in` est appelé : pas seulement pour des notes et des listes (`pack status`, la note « version plus récente »), mais aussi pour `resolve_in` (choix d'une version), les `holders` (`pack/mod.rs`), l'update en mode copie (`copy.rs`) et `init --pack` (`init.rs`) (correction de la version précédente de ce plan, relevée par `guardian` au rejet de `32966d5`). Le risque est **inchangé par rapport à la rc.15**, qui lisait ce même fichier sous cette même clé. Il n'entre jamais dans la nouvelle clé (étape `previous` ci-dessus), et `pack add`, `pack update` et l'update en mode copie synchronisent la source avant de lire `versions_in`, donc lisent le fichier neuf.
   - Une garde par l'URL enregistrée n'est pas possible pour une source archive, où rien n'enregistre l'URL. Pour git, elle obligerait à lire `.git/config`, qui contient les identifiants.
 
   C'est donc acceptable comme avant la mise à jour, et le repli s'éteint de lui-même au premier `pack sync`.
-- [ ] Aucun texte visible nouveau : aucun message n'est ajouté ni changé. L'erreur `is not in the local cache` reste, pour un snapshot absent sous les deux clés.
+- [x] Aucun texte visible nouveau : aucun message n'est ajouté ni changé. L'erreur `is not in the local cache` reste, pour un snapshot absent sous les deux clés.
 
 Tests :
 - Unitaire `store_path_to_read_falls_back_to_the_rc15_key_only_when_needed` (`pack/cache.rs`). Registre jetable ; `rel = demo/<40 hex>`.
@@ -473,10 +493,62 @@ Tests :
 
   Ce dernier point fige le choix de la collision. Le constructeur dit, s'il le voit, quelle assertion rougit.
 - Les tests existants de `cache.rs`, `pack_link.rs`, `pack_effective.rs`, `pack_signal.rs`, `pack_cmd.rs` et `init_pack_sources.rs` restent verts, sans retouche.
-- [ ] Corrections de rejet et décision 2, dans `CHANGELOG.md` (anglais, texte proposé ; un écart se signale) :
-  - **ligne 18** (`### Changed`), en entier : « A source whose URL contains an uppercase letter (for example a GitHub owner with an uppercase letter) gets a longer cache folder name, so that two sources that differ only by case never share a folder on a case-insensitive disk. Nothing stops after the update: until the next `pack sync` or `pack update` fetches the source again, the old folder is read, never written. After that, the old folder is no longer used and can be deleted by hand from `registry/starters/` or `registry/packs/` under your ArmadAI config folder (#492). » ;
+- [x] Corrections de rejet et décision 2, dans `CHANGELOG.md` (anglais) :
+  - **ligne 18** (`### Changed`), texte livré à `c5604ce` : « A source whose URL contains an uppercase letter (for example a GitHub owner with an uppercase letter) gets a longer cache folder name, so that two sources that differ only by case never share a folder on a case-insensitive disk. Nothing stops after the update: until the next `pack sync` fetches the source again, the old folder is read, never written. After that, the old folder is no longer used and can be deleted by hand from `registry/starters/` or `registry/packs/` under your ArmadAI config folder (#492). » Le texte proposé d'abord disait « `pack sync` or `pack update` » ; il est faux, `pack update` ne reprend que la version qu'il verrouille (ci-dessus, Livré) ;
   - **ligne 13** (`### Security`, #367), en entier : « `link` and `unlink` could delete a file outside the project when a forged link manifest, for example one committed in a cloned repository, held a path whose `..` follows a missing folder and then crosses a symbolic link; such an entry is now refused and nothing is deleted (#367). »
-- Commit : `fix(pack): read a cache left under the rc.15 key until the next pack sync (#492)`. Le CHANGELOG va dans le même commit ; la ligne 13 peut aller dans un commit `docs(changelog): say a forged manifest may come from a cloned repository (#367)`, un seul type par sujet.
+- Commit : `fix(pack): read a cache left under the rc.15 key until the next pack sync (#492)`. Le CHANGELOG va dans le même commit ; la ligne 13 peut aller dans un commit `docs(changelog): say a forged manifest may come from a cloned repository (#367)`, un seul type par sujet. Livré : `7a7623c` (code et tests), `32966d5` (CHANGELOG 13 et 18), `96415c9` (lien non suivi, test de `check_entry` et reprise git), `c5604ce` (CHANGELOG 7 et 18 : `pack sync` seul).
+
+### T3c (cli-specialist) — B4, suite : le repli couvre aussi les URL à fragment (#492, #544)
+
+**Origine.** À l'approbation de T3b-a, `guardian` a relevé un point **déduit** : v1-a (#544) a changé le préfixe lisible d'une URL à `#fragment` (le fragment ne fait plus partie du nom), donc sa clé longue diffère aussi de celle de rc.15, avec le même arrêt de `link` jusqu'au `pack sync` et le même refus du gate sous `strict`. Dimitri, 2026-12-02 : « Étendre le repli (Recommandé) », en mesurant d'abord.
+
+**Livré** (`6f5fb0a`, rejeté par `guardian` ; correctifs `4192a30`, `947acbe`, `c849861`, **en ré-revue**). `6f5fb0a` touche à la fois `armadai-core` (`registries.rs`) et `crates/armadai` (`pack/cache.rs`, tests, CHANGELOG), contrairement à la coupe par domaine de T3b ; les correctifs ont été confiés à `cli-specialist`. Elle se relit comme une seule tâche.
+
+Mesure au binaire rc.15 (`pack add` sur une source locale, faux `curl`), avant tout code :
+- seules changent de nom, en plus des URL à majuscule, les **archives à fragment sans requête** : rc.15 coupait l'URL montrée au seul `?`, et le fragment restait dans le préfixe ;
+- une source **git avec fragment** est impossible en rc.15 : rien à relire ;
+- une URL dont le `?` précède le `#` garde sa clé (la requête avalait déjà le fragment), comme une URL à fragment vide.
+
+Conception livrée :
+
+```mermaid
+flowchart LR
+  url["URL de la source"] --> ck["cache_key : clé courante (préfixe sans ? ni #)"]
+  url --> rc["cache_key_rc15 : préfixe coupé au seul ?, identifiants retirés ; None si égale à cache_key"]
+  ck -->|"chemin montré"| shown["snapshot_dir_in, store_dir_in"]
+  rc -->|"chemin lu, si le courant manque"| read["store_path_to_read"]
+  read -->|"lu"| snap["snapshot() : (lu, montré)"]
+  shown -->|"montré"| snap
+  snap -->|"LockedPack.snapshot = montré"| msgs["messages de link, skills, conflits"]
+  snap -->|"erreur citant le lu"| si["shown_in(e, lu, montré)"]
+  read --> va["versions_at(lu, montré)"]
+  read --> pt["pack test : locked_shown + shown_in"]
+```
+
+Le nom du dossier de rc.15 peut contenir le **jeton du fragment** (`…_p.tar.gz_Tok3nSecret99~…`). Le repli le lit, mais **aucun message ne le montre** : chaque chemin lu sous l'ancienne clé a un double montré sous la clé courante, et une erreur qui cite le chemin lu est réécrite pour citer le chemin montré.
+
+- [x] `cache_key_rc15(url) -> Option<String>` (`registries.rs:265-286`) remplace `cache_key_before_492`. Elle recalcule la clé de rc.15 : préfixe pris de `redact_credentials(url)` (identifiants retirés, comme en rc.15) coupé au seul `?`, puis `prefix_of` (`registries.rs:235`) ; forme courte `-<8 hex>` si `is_plain_url_before_492`, sinon `~<32 hex>` du SHA-256 de l'URL entière. Elle rend `None` quand cette clé égale `cache_key(url)`.
+- [x] `store_path_to_read` appelle `cache_key_rc15` (`cache.rs:105`) ; rien d'autre ne change dans le repli.
+- [x] Chemin lu, chemin montré :
+  - `snapshot()` (`effective.rs:265-284`) rend `(lu, montré)` ; le montré est `snapshot_dir_in(registry, url, pack, id)`, sous la clé courante ;
+  - `LockedPack.snapshot` reçoit le **montré** (`effective.rs:445-449`, `470-474`) : les messages de conflit, de provenance et de `skills` le citent (`effective.rs:490-577`, `cli/skills.rs:519`, `527`) ;
+  - le lu sert aux lectures : `native_pack::files(&read)` et `StarterPack::load(&read)`, dont l'erreur passe par `shown_in(e, &read, &snap)` (`effective.rs:286-293`, appels l.437, 454, 457) ;
+  - `snapshot_shown` (`effective.rs:296-306`) donne le montré du pack d'équipe à `pack test` (`cli/pack_test.rs:241`, `locked_shown` l.262-267), qui passe aussi ses erreurs par `shown_in` (l.247-250) ;
+  - `versions_at(read, shown)` (`cache.rs:265`) : l'avertissement `… is not readable` nomme le chemin sous la clé courante (`versions_in`, l.258-263).
+- [x] Aucun texte visible nouveau : les messages gardent leur texte, seul le chemin cité change pour celui de la clé courante.
+
+Tests (les mutations ci-dessous sont celles qui doivent les faire rougir ; ce plan ne les a pas vues, `guardian` les rejoue en ré-revue) :
+- `cache_key_rc15_is_the_key_rc15_gave` (`registries.rs:659`) : sept URL, chacune égale à la clé que le binaire rc.15 a donnée (majuscule dans le chemin, hôte à majuscule `https://Example.com/x`, fragment, majuscule et fragment, fragment-jeton, identifiants et fragment — ajouté à `4192a30` sur le rejet de `6f5fb0a`, fragment suivi de `?`) ; cinq URL rendent `None` (minuscules, requête, requête puis fragment, fragment vide, schéma en majuscules). Mutations : couper aussi au `#` ; garder les identifiants dans le préfixe ; retirer le `None` de l'égalité.
+- `link_and_the_gate_read_a_snapshot_left_under_the_rc15_key` (`pack_link.rs:1277`) : boucle sur l'URL à majuscule et l'URL à fragment ; ligne de rapport exacte `claude: pack demo: compiled (1.0.0 (111111111111), from the cache)`, sorties égales à celles de la référence, gate muet et en succès, registre identique octet pour octet, aucun dossier sous la clé courante.
+- `no_message_shows_the_fragment_token_of_the_rc15_folder_name` (`pack_link.rs:1377`) : plusieurs commandes de lecture sur un projet dont le dossier rc.15 porte le jeton ; aucune sortie ne contient le jeton, et l'avertissement de `versions.yaml` illisible nomme le chemin sous la clé courante.
+- `a_link_in_a_snapshot_under_the_rc15_folder_is_refused_without_its_token` (`pack_link.rs:1417`, `#[cfg(unix)]`) : la ligne entière `Error: the pack holds a symbolic link, refused: <clé courante>/agents/evil.md`, sans jeton.
+- `pack_test_names_the_current_key_never_the_rc15_folder` (`pack_link.rs:1446`, `#[cfg(unix)]`, ajouté à `c849861`) : même chose pour `pack test`, ligne `Error: the pack holds a symbolic link, refused: <clé courante>/evil.md`.
+- Mutations attendues des quatre tests d'intégration : `cache_key_rc15` qui coupe aussi au `#` (repli raté pour l'URL à fragment) ; `shown_in` qui rend l'erreur telle quelle ; `snapshot()` qui met le lu dans `LockedPack.snapshot` ; `versions_at` qui montre le lu ; `pack test` sans `shown_in`.
+- [x] CHANGELOG #544 (`CHANGELOG.md:7`) réécrite : pour une source à fragment, rien ne s'arrête ; jusqu'au premier `pack sync`, `link` lit l'ancien dossier sans l'écrire ; ensuite il ne sert plus ; son nom peut contenir le jeton, donc le supprimer à la main une fois la source synchronisée. Texte livré à `6f5fb0a` :
+  « The token in the fragment of a source URL (`#…`) is masked as `#***`, like a query, in the lock, in messages and in the name of the cache folder. For a source with a fragment, the cache folders therefore change name (same hash, no token in the readable part). Nothing stops after the update: until the first `pack sync` fetches the source again, `link` reads the old folder, never writes it; after that the old folder is no longer used. Its name may hold the token, so delete it by hand once the source is synced: it stays in `registry/packs/` and `registry/starters/` under your ArmadAI config folder (`ARMADAI_CONFIG_DIR` when set, else `$XDG_CONFIG_HOME/armadai`, else `~/.config/armadai`) (#544). »
+- Commits : `6f5fb0a fix(core): read the rc.15 cache folder of a source URL with a fragment too (#492, #544)`, `4192a30 test(core): pin the credentials part of the rc.15 cache key (#492)`, `947acbe fix(pack): never show the rc.15 folder name, which may hold a fragment token, in a message (#544, #492)`, `c849861 fix(pack): pack test names the snapshot under the current cache key, never the rc.15 folder (#544, #492)`.
+
+Rejet de `6f5fb0a` par `guardian`, mot pour mot du journal : « (1) fallback reads rc.15 dirs whose name holds the fragment token, and two messages print that path (versions_at warn, native_pack symlink refusal) - measured; (2) credentials part of cache_key_rc15 untested ». (1) est traité par `947acbe` et `c849861` (séparation lu / montré, `pack test` compris), (2) par `4192a30`.
 
 ## 3. PR 2 : tâches (`fix/v1b-archives-messages`, depuis `master` après fusion de PR 1)
 
@@ -754,6 +826,7 @@ Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_D
 - PR 1 :
   - (B3) 10 `armadai config starters-dir add /opt/essai-<i>` lancés ensemble, puis `armadai config starters-dir list` : 10 lignes ; 10 `remove` ensemble : 0 ligne. Les deux, 5 fois.
   - (B4) `armadai pack add` (ou `init --pack`) d'une source archive locale servie par un faux `curl`, dont l'URL a une majuscule : le dossier de cache a le suffixe `~<32 hex>`.
+  - (B4, repli de T3b et T3c) un cache laissé sous la clé de rc.15 (dossier renommé à la main, pour une URL à majuscule et pour une archive à fragment-jeton) : `armadai link` réussit sans rien écrire dans le registre, aucune sortie ne contient le jeton ; puis `armadai pack sync` réussit, et `link` réussit encore une fois l'ancien dossier déplacé hors du registre.
   - (B1) Le manifeste forgé du critère 2 : `armadai unlink` refuse, et le fichier extérieur est présent.
   - (B1, hors script, par `validator`) sonde Windows de `resolve_real` : racine `C:\…`, racine verbatim `\\?\…`, entrées de manifeste écrites avec `/` (T1, Livré).
 - PR 2 :

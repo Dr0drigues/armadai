@@ -61,11 +61,16 @@ Crate : `armadai` (`cli/config.rs`, `file_lock.rs`).
 
 Constat (existe encore). `cache_key` (`armadai-core/src/registries.rs:213`) : pour une URL « simple » (`is_plain_url`, l.248 : schéma minuscule, `[A-Za-z0-9.-]` et `/`, 60 caractères au plus), la clé est `<préfixe>-<8 hex>`, un condensat de 32 bits (`DefaultHasher`, tronqué en `u32`) ; le préfixe est présenté comme injectif, ce qui est faux sur APFS/NTFS quand deux URL ne diffèrent que par la casse (le préfixe garde la casse, deux préfixes ne diffèrent que par elle). Le condensat 32 bits se collisionne en 0,05 s (mesure de l'issue, non rejouée). `DefaultHasher` n'a pas de stabilité garantie entre versions de Rust : le test `cache_key_of_a_plain_url_is_unchanged` fige une valeur. Aucun test ne couvre la casse.
 
-Comportement attendu (recommandation, Q2 option A). Une URL simple n'a la clé `<préfixe>-<8 hex>` que si tout son chemin est en minuscules ; une URL simple contenant une majuscule reçoit la clé longue `<préfixe>~<32 hex>` (SHA-256), comme les autres. Conséquence : les URL en minuscules (cas général) gardent leur dossier ; les URL avec majuscule se resynchronisent une fois dans un nouveau dossier, l'ancien reste. Jusqu'à ce `pack sync` (ou `pack update`), `link` et `list` s'arrêtent et disent de lancer `armadai pack sync` (mesuré à T3). Correction du 2026-12-02 : il n'y a pas de source de starters par défaut ; la version précédente en citait une à tort.
+Comportement attendu (recommandation, Q2 option A). Une URL simple n'a la clé `<préfixe>-<8 hex>` que si tout son chemin est en minuscules ; une URL simple contenant une majuscule reçoit la clé longue `<préfixe>~<32 hex>` (SHA-256), comme les autres. Conséquence : les URL en minuscules (cas général) gardent leur dossier ; les URL avec majuscule se resynchronisent une fois dans un nouveau dossier, l'ancien reste. Correction du 2026-12-02 : il n'y a pas de source de starters par défaut ; la version précédente en citait une à tort.
 
-Mesuré à T3 : le défaut est réel, par collision **forgée** du condensat de 32 bits (deux URL qui ne diffèrent que par la casse, même clé `…-831ece12`, un seul dossier sur APFS), pas par hasard.
+Mesuré à T3 : le défaut est réel, par collision **forgée** du condensat de 32 bits (deux URL qui ne diffèrent que par la casse, même clé `…-831ece12`, un seul dossier sur APFS), pas par hasard. Mesuré aussi à T3 : sans autre mesure, après la mise à jour, `link`, `list` et toute commande qui lit le projet s'arrêtaient jusqu'au `pack sync`, et le gate refusait toute délégation sous `policy.delegation: strict` (revue de branche, 2026-12-02).
 
-Crate : `armadai-core` (`registries.rs`), doc `starter-packs.md`.
+Repli sur l'ancien dossier (décisions de Dimitri) :
+- 2026-12-02, « Relire l'ancien dossier (Recommandé) » : si un chemin du magasin `packs/` manque sous la nouvelle clé et existe sous la clé de rc.15, il est lu là, jamais écrit, jusqu'au prochain `pack sync`. `pack sync` reprend sous la nouvelle clé chaque snapshot verrouillé que seul l'ancien dossier garde, puis l'ancien dossier ne sert plus et peut être supprimé à la main. `pack update` seul ne reprend que la version qu'il verrouille. Rien ne s'arrête à la mise à jour (plan, T3b).
+- 2026-12-02, « Étendre le repli (Recommandé) » : le même repli couvre les sources dont l'URL a un `#fragment`, dont le dossier a aussi changé de nom avec #544 (v1-a). Mesuré au binaire rc.15 : seules les archives à fragment sans requête changent de nom ; une source git à fragment était impossible en rc.15 (plan, T3c).
+- Le nom du dossier laissé par rc.15 pour une URL à fragment **peut contenir le jeton du fragment**. Le repli le lit, mais aucun message ne le montre : un chemin lu sous l'ancienne clé est toujours cité sous la clé courante. Les notes de version disent de supprimer ce dossier à la main une fois la source synchronisée.
+
+Crates : `armadai-core` (`registries.rs`), `armadai` (`pack/cache.rs`, `pack/effective.rs`, `cli/pack.rs`, `cli/pack_test.rs`), doc `starter-packs.md`.
 
 ### B5. tar.gz à nom unicode en locale C (#501)
 
@@ -113,7 +118,7 @@ Essai réel avec Dimitri : `armadai config starters-dir add` en parallèle (B3),
 
 - B1 : voir le doute sur la gravité (plus qu'un libellé ?) ; le plan l'exécute d'abord. Un test qui ne combine pas les trois conditions (`..` après manquant, alias de chemin, racine canonique) ne prouve rien : le test les combine.
 - B3 : un test de concurrence qui passe à vide est le défaut classique ; la mutation (retirer le verrou) doit le rendre rouge, répété 5 fois. Un verrou sur un fichier voisin suppose un dossier de config inscriptible.
-- B4 : les utilisateurs d'URL avec majuscule resynchronisent une fois et gardent un ancien dossier mort ; à dire dans les notes de version. Le test qui figeait une URL à majuscule change de valeur.
+- B4 : les utilisateurs d'URL avec majuscule (ou à fragment) resynchronisent une fois ; l'ancien dossier est lu jusque-là, puis reste mort sur disque, et son nom peut contenir un jeton ; à dire dans les notes de version. Le test qui figeait une URL à majuscule change de valeur.
 - B5 : ambiguïté du décodage si bsdtar n'échappe pas un `\` littéral ; mesure obligatoire sur les deux tars avant d'écrire (GNU tar est disponible sur le poste, `gtar` 1.35, mesuré au plan : les deux mesures se font en local).
 - B6 : le balayage des sites est mécanique ; un site oublié laisse la classe ouverte. Le critère 6 se joue sur chaque commande, et le plan liste les sites relus.
 - Le lot est à la limite de taille (10 critères) : découpe proposée, deux PR. PR1 « chemins et cache » : B1, B3, B4. PR2 « archives et messages » : B5, B6, B2. Si le plan les juge faibles, une seule PR.
