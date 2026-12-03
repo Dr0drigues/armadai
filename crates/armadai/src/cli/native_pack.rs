@@ -12,6 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
+use armadai_core::starter::printable;
 
 const IGNORED: &str = "ignored-pack-file";
 const TEST_PATH: &str = "pack-test-path-escapes";
@@ -50,7 +51,7 @@ pub fn files(pack_dir: &Path) -> anyhow::Result<PackFiles> {
             if meta.file_type().is_symlink() {
                 bail!(
                     "the pack holds a symbolic link, refused: {}",
-                    path.display()
+                    printable(&path.display().to_string())
                 );
             }
             let rel = path.strip_prefix(pack_dir)?.to_path_buf();
@@ -110,7 +111,10 @@ pub(crate) fn read_listed(
         if meta.file_type().is_symlink() {
             let to_dir = std::fs::metadata(&path).is_ok_and(|m| m.is_dir());
             if strict && (listed(&rel) || to_dir) {
-                bail!("{} is a symbolic link, refused", path.display());
+                bail!(
+                    "{} is a symbolic link, refused",
+                    printable(&path.display().to_string())
+                );
             }
             // not strict: a link to a file is read through, to look at it only
             if !strict
@@ -383,7 +387,7 @@ pub fn install(
         for d in ds.iter().filter(|d| d.code != IGNORED) {
             eprintln!("{}", d.render());
         }
-        bail!("pack '{name}' is invalid; nothing was written");
+        bail!("pack '{}' is invalid; nothing was written", printable(name));
     }
     let base = root.join(".armadai");
     let had_project = base.join("project.yaml").is_file();
@@ -471,7 +475,10 @@ pub fn install(
         for d in &introduced {
             eprintln!("(rolled back) {}", d.render());
         }
-        bail!("pack '{name}' would make the project invalid; nothing was written");
+        bail!(
+            "pack '{}' would make the project invalid; nothing was written",
+            printable(name)
+        );
     }
     crate::linker::manifest::ensure_gitignore(root).context("cannot write .armadai/.gitignore")?;
 
@@ -487,9 +494,10 @@ pub fn install(
         for (id, a) in p.automations.iter().filter(|(id, _)| new(id)) {
             let event = armadai_model::yaml::to_string(&a.event).unwrap_or_default();
             anstream::eprintln!(
-                "{w}  warn: automation {id} runs `{}` on {} (it becomes a hook of the target){w:#}",
-                a.run,
-                event.trim()
+                "{w}  warn: automation {} runs `{}` on {} (it becomes a hook of the target){w:#}",
+                printable(id),
+                printable(&a.run),
+                printable(event.trim())
             );
         }
     }
@@ -511,8 +519,9 @@ pub fn install(
         n => format!(", {n} command(s)"),
     };
     anstream::println!(
-        "{o}Created .armadai/ from pack{o:#} {a}'{name}'{a:#}: {m}{} agent(s), {} skill(s), \
+        "{o}Created .armadai/ from pack{o:#} {a}'{}'{a:#}: {m}{} agent(s), {} skill(s), \
          {} flow(s), {} automation(s){templates}{commands}{m:#}",
+        printable(name),
         count("agents"),
         count("skills"),
         count("flows"),

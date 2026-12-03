@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use armadai_core::starter::{PackKind, StarterPack};
+use armadai_core::starter::{PackKind, StarterPack, printable, printable_text};
 use armadai_model::pack::{Layer, OverlayError};
 use armadai_model::{Diagnostic, Origins, Project};
 
@@ -183,7 +183,8 @@ pub(crate) fn standards_missing(name: &str, lock_exists: bool) -> String {
 pub(crate) fn lock_missing(name: &str) -> String {
     format!(
         ".armadai/project.yaml references pack {name} but .armadai/pack.lock is missing: \
-         run `armadai pack update`"
+         run `armadai pack update`",
+        name = printable(name)
     )
 }
 
@@ -274,7 +275,7 @@ fn snapshot(
             "{} {} {} ({}) is not in the local cache: run `armadai pack sync`",
             kind.word(),
             lock.pack,
-            lock.resolved.version,
+            printable(&lock.resolved.version),
             id12(&id)
         );
     }
@@ -340,18 +341,20 @@ pub(crate) fn snapshot_path_of(
         if pinned {
             bail!(
                 "the pack pin of this checkout is for {word} {} from {}, but .armadai/project.yaml \
-                 references {name} from {}: run armadai pack unpin",
-                lock.pack,
-                redact_url(&lock.source),
-                redact_url(&source)
+                 references {} from {}: run armadai pack unpin",
+                printable(&lock.pack),
+                printable(&redact_url(&lock.source)),
+                printable(&name),
+                printable(&redact_url(&source))
             );
         }
         bail!(
-            ".armadai/pack.lock is for {word} {} from {}, but .armadai/project.yaml references {name} \
+            ".armadai/pack.lock is for {word} {} from {}, but .armadai/project.yaml references {} \
              from {}: run `armadai pack update`",
-            lock.pack,
-            redact_url(&lock.source),
-            redact_url(&source)
+            printable(&lock.pack),
+            printable(&redact_url(&lock.source)),
+            printable(&name),
+            printable(&redact_url(&source))
         );
     }
     let available = Available {
@@ -364,14 +367,15 @@ pub(crate) fn snapshot_path_of(
     if id.is_empty() {
         bail!(
             "{word} {} has a version without commit or digest",
-            lock.pack
+            printable(&lock.pack)
         );
     }
     for (bad, ok) in [(&lock.pack, valid_name(&lock.pack)), (&id, valid_id(&id))] {
         if !ok {
             bail!(
-                "{word} {} has an invalid name or version id: {bad}",
-                lock.pack
+                "{word} {} has an invalid name or version id: {}",
+                printable(&lock.pack),
+                printable(bad)
             );
         }
     }
@@ -493,7 +497,11 @@ fn build(
                         Layer::Standards(i) => standards[i].snapshot.join("project.yaml"),
                         _ => base.join("project.yaml"),
                     };
-                    anyhow::anyhow!("{}: {message}", file.display())
+                    anyhow::anyhow!(
+                        "{}: {}",
+                        file.display(),
+                        printable_text(&message)
+                    )
                 }
             })?;
         files = stacked.files;
@@ -1777,5 +1785,112 @@ mod tests {
         };
         assert_ne!(mode(".armadai/skills/s/run.sh"), 0);
         assert_eq!(mode(".armadai/skills/s/SKILL.md"), 0);
+    }
+
+    /// A project that references `name` (escaped YAML) from `URL`, with a lock for `pack`.
+    fn hostile_fx(name_yaml: &str, lock_pack: &str, version: &str, commit: Option<&str>) -> Fx {
+        let fx = Fx::new();
+        put(
+            fx.root.path(),
+            ".armadai/project.yaml",
+            &format!("pack: {{ name: \"{name_yaml}\", source: '{URL}', version: latest }}\n"),
+        );
+        let mut l = lock(C1);
+        l.pack = lock_pack.into();
+        l.resolved.version = version.into();
+        l.resolved.commit = commit.map(str::to_string);
+        lock::write(fx.root.path(), &l.into()).unwrap();
+        fx
+    }
+
+    #[test]
+    fn a_missing_lock_escapes_the_project_pack_name() {
+        let fx = Fx::new();
+        put(
+            fx.root.path(),
+            ".armadai/project.yaml",
+            &format!("pack: {{ name: \"d\\e[31m\", source: '{URL}', version: latest }}\n"),
+        );
+        std::fs::remove_file(fx.root.path().join(lock::LOCK)).unwrap();
+        assert_eq!(
+            fx.err(),
+            ".armadai/project.yaml references pack d\\u{1b}[31m but .armadai/pack.lock is missing: run `armadai pack update`"
+        );
+    }
+
+    #[test]
+    fn a_lock_for_another_pack_escapes_both_names() {
+        let fx = hostile_fx("d\\e", "o\u{1b}", "1.0.0", Some(C1));
+        assert_eq!(
+            fx.err(),
+            ".armadai/pack.lock is for pack o\\u{1b} from https://example.com/packs.git, but .armadai/project.yaml references d\\u{1b} from https://example.com/packs.git: run `armadai pack update`"
+        );
+    }
+
+    #[test]
+    fn a_pin_for_another_pack_escapes_both_names() {
+        let fx = hostile_fx("demo", "o\u{1b}", "1.0.0", Some(C1));
+        std::fs::create_dir_all(fx.root.path().join(".git")).unwrap();
+        lock::pin(fx.root.path()).unwrap();
+        put(
+            fx.root.path(),
+            ".armadai/project.yaml",
+            &format!("pack: {{ name: \"d\\e\", source: '{URL}', version: latest }}\n"),
+        );
+        assert_eq!(
+            fx.err(),
+            "the pack pin of this checkout is for pack o\\u{1b} from https://example.com/packs.git, but .armadai/project.yaml references d\\u{1b} from https://example.com/packs.git: run armadai pack unpin"
+        );
+    }
+
+    #[test]
+    fn a_lock_without_commit_or_digest_escapes_its_pack() {
+        let fx = hostile_fx("p\\e", "p\u{1b}", "1.0.0", None);
+        assert_eq!(
+            fx.err(),
+            "pack p\\u{1b} has a version without commit or digest"
+        );
+    }
+
+    #[test]
+    fn a_lock_with_an_invalid_name_or_id_escapes_what_it_cites() {
+        let fx = hostile_fx("p\\e", "p\u{1b}", "1.0.0", Some(C1));
+        assert_eq!(
+            fx.err(),
+            "pack p\\u{1b} has an invalid name or version id: p\\u{1b}"
+        );
+        let fx = hostile_fx("demo", "demo", "1.0.0", Some("c\u{1b}"));
+        assert_eq!(
+            fx.err(),
+            "pack demo has an invalid name or version id: c\\u{1b}"
+        );
+    }
+
+    #[test]
+    fn a_missing_snapshot_escapes_the_locked_version() {
+        let fx = hostile_fx("demo", "demo", "1.0.0-a\u{1b}", Some(C1));
+        assert_eq!(
+            fx.err(),
+            "pack demo 1.0.0-a\\u{1b} (111111111111) is not in the local cache: run `armadai pack sync`"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_pack_project_yaml_escapes_the_parse_error() {
+        let fx = Fx::new();
+        let dir = fx.snapshot(
+            C1,
+            &[(
+                "project.yaml",
+                "schema_version: 1\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+            )],
+        );
+        assert_eq!(
+            fx.err(),
+            format!(
+                "{}: duplicate mapping key: \\u{{202e}}k at line 3, column 1",
+                dir.join("project.yaml").display()
+            )
+        );
     }
 }

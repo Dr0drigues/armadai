@@ -524,7 +524,7 @@ fn init_project_from_pack(root: &Path, pack_name: &str, force: bool) -> anyhow::
         }
         Some(n) => anyhow::bail!(
             "pack '{}' uses format {n}; this armadai reads format 1: update armadai",
-            pack.name
+            printable(&pack.name)
         ),
         None => {}
     }
@@ -569,7 +569,7 @@ fn init_project_from_pack(root: &Path, pack_name: &str, force: bool) -> anyhow::
     let m = crate::cli::style::muted();
     anstream::println!(
         "{o}Created .armadai/ from pack{o:#} {a}'{}'{a:#}: {m}{} agent(s), {} skill(s){m:#}",
-        pack.name,
+        printable(&pack.name),
         report
             .written
             .iter()

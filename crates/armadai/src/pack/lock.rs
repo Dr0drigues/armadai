@@ -203,7 +203,9 @@ pub fn pinned_refusal(pin: &LockFile) -> String {
     };
     let (name, version) = l.map_or(("", ""), |l| (&l.pack, &l.resolved.version));
     format!(
-        "refused: this checkout pins {kind} {name} {version} (armadai pack pin); run armadai pack unpin first"
+        "refused: this checkout pins {kind} {} {} (armadai pack pin); run armadai pack unpin first",
+        printable(name),
+        printable(version)
     )
 }
 
@@ -981,6 +983,28 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "invalid commit id: c\\u{1b}"
+        );
+    }
+
+    #[test]
+    fn read_file_escapes_its_parse_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("pack.lock");
+        std::fs::write(&p, "format: 1\n\"\u{202e}k\": 1\n").unwrap();
+        assert_eq!(
+            read_file(&p, "shown.lock").unwrap_err().to_string(),
+            "shown.lock: unknown field `\\u{202e}k`, expected one of format, pack, source, resolved, standards at line 2, column 1"
+        );
+    }
+
+    #[test]
+    fn the_pin_refusal_escapes_the_pack_and_version() {
+        let mut l = entry();
+        l.pack = "p\u{1b}".into();
+        l.resolved.version = "1\u{202e}".into();
+        assert_eq!(
+            pinned_refusal(&l.into()),
+            "refused: this checkout pins pack p\\u{1b} 1\\u{202e} (armadai pack pin); run armadai pack unpin first"
         );
     }
 }

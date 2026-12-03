@@ -1071,3 +1071,105 @@ fn rust_standards_keeps_an_existing_rust_conventions_skill() {
     );
     assert_eq!(armadai_model::validate(&env.root()), vec![]);
 }
+
+// ---- #502: what `init --pack` quotes from a pack is shown escaped ----
+
+/// A pack name holding an ESC and U+202E (escaped YAML), and how it is shown.
+const HOSTILE_NAME: &str = "\"n\\e[31m\\u202e\"";
+const SHOWN_NAME: &str = "n\\u{1b}[31m\\u{202e}";
+
+fn hostile_pack(env: &Env, format: &str, extra: &[(&str, &str)]) -> PathBuf {
+    let pack_yaml = format!("format: {format}\nname: {HOSTILE_NAME}\ndescription: d\n");
+    let mut files = vec![
+        ("pack.yaml", pack_yaml.as_str()),
+        ("project.yaml", "schema_version: 1\ntargets: [claude]\n"),
+        ("agents/a.md", "---\ndescription: d\n---\nA\n"),
+    ];
+    files.extend_from_slice(extra);
+    env.pack("hostile", &files)
+}
+
+#[test]
+fn init_pack_escapes_the_pack_name_it_says_it_created() {
+    let env = Env::new();
+    let pack = hostile_pack(&env, "1", &[]);
+    let (ok, out, err) = env.init(&pack, &[]);
+    assert!(ok, "{out}\n{err}");
+    let line = format!(
+        "Created .armadai/ from pack '{SHOWN_NAME}': 1 agent(s), 0 skill(s), 0 flow(s), 0 automation(s)"
+    );
+    assert!(out.lines().any(|l| l == line), "{out}");
+}
+
+#[test]
+fn init_pack_escapes_the_pack_name_of_an_unsupported_format() {
+    let env = Env::new();
+    let pack = hostile_pack(&env, "2", &[]);
+    let (ok, _, err) = env.init(&pack, &[]);
+    let line = format!(
+        "Error: pack '{SHOWN_NAME}' uses format 2; this armadai reads format 1: update armadai"
+    );
+    assert!(!ok && err.lines().any(|l| l == line), "{err}");
+}
+
+#[test]
+fn init_pack_escapes_the_pack_name_it_refuses_as_invalid() {
+    let env = Env::new();
+    let pack = hostile_pack(&env, "1", &[("flows/bad.yaml", "bogus: 1\n")]);
+    let (ok, _, err) = env.init(&pack, &[]);
+    let line = format!("Error: pack '{SHOWN_NAME}' is invalid; nothing was written");
+    assert!(!ok && err.lines().any(|l| l == line), "{err}");
+}
+
+#[test]
+fn init_pack_escapes_the_automation_it_announces() {
+    let env = Env::new();
+    let pack = hostile_pack(
+        &env,
+        "1",
+        &[(
+            "automations/fmt.yaml",
+            "event: after-tool\nrun: \"echo \\e[31m\\u202e\"\n",
+        )],
+    );
+    let (ok, out, err) = env.init(&pack, &[]);
+    assert!(ok, "{out}\n{err}");
+    let line = "  warn: automation fmt runs `echo \\u{1b}[31m\\u{202e}` on after-tool (it becomes a hook of the target)";
+    assert!(err.lines().any(|l| l == line), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_pack_escapes_the_link_it_refuses() {
+    let env = Env::new();
+    let pack = hostile_pack(&env, "1", &[]);
+    std::os::unix::fs::symlink("a.md", pack.join("agents/l\u{1b}.md")).unwrap();
+    let (ok, _, err) = env.init(&pack, &[]);
+    let line = format!(
+        "Error: the pack holds a symbolic link, refused: {}/agents/l\\u{{1b}}.md",
+        pack.display()
+    );
+    assert!(!ok && err.lines().any(|l| l == line), "{err}");
+}
+
+#[test]
+fn init_pack_escapes_the_pack_name_of_a_legacy_pack() {
+    let env = Env::new();
+    let pack = env.pack(
+        "old",
+        &[
+            (
+                "pack.yaml",
+                &format!("name: {HOSTILE_NAME}\ndescription: Old\nagents: [dev]\n"),
+            ),
+            (
+                "agents/dev.md",
+                "# Dev\n\n## Metadata\n- provider: anthropic\n\n## System Prompt\n\nYou code.\n",
+            ),
+        ],
+    );
+    let (ok, out, err) = env.init(&pack, &[]);
+    assert!(ok, "{out}\n{err}");
+    let line = format!("Created .armadai/ from pack '{SHOWN_NAME}': 1 agent(s), 0 skill(s)");
+    assert!(out.lines().any(|l| l == line), "{out}");
+}

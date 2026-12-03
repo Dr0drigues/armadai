@@ -100,7 +100,7 @@ impl Undo {
         {
             eprintln!(
                 "  warn: could not put the record of pack {} back: {e}",
-                self.pack
+                printable(&self.pack)
             );
         }
     }
@@ -110,13 +110,16 @@ impl Undo {
             return format!(
                 "pack {} {} was not applied: link failed, so the files of .armadai/, the record \
                  of the pack and the files link had written are back as they were",
-                self.pack, self.version
+                printable(&self.pack),
+                printable(&self.version)
             );
         }
         format!(
             "{} {} {} was not applied: link failed, so .armadai/pack.lock, the referent \
              record and the files link had written are back as they were",
-            self.what, self.pack, self.version
+            self.what,
+            printable(&self.pack),
+            printable(&self.version)
         )
     }
 }
@@ -501,7 +504,11 @@ fn update_locks(
         && let Some(d) = dropped.first()
     {
         first = Some(("standards", d.pack.clone(), d.resolved.version.clone()));
-        changed.push(format!("standards {} {}", d.pack, d.resolved.version));
+        changed.push(format!(
+            "standards {} {}",
+            printable(&d.pack),
+            printable(&d.resolved.version)
+        ));
     }
     let Some((what, name, v)) = first else {
         if let Some(t) = &team_new {
@@ -693,7 +700,8 @@ pub fn add_in(
         } else if let Some(p) = v.get("pack") {
             let there = p.get("name").and_then(|n| n.as_str()).unwrap_or(name);
             bail!(
-                ".armadai/project.yaml already references pack {there}: use `armadai pack update`"
+                ".armadai/project.yaml already references pack {}: use `armadai pack update`",
+                printable(there)
             );
         }
     }
@@ -734,7 +742,7 @@ pub fn add_in(
                     "pack {name} is in several of your sources ({}): pass --source <url>",
                     holders
                         .iter()
-                        .map(|s| source::recorded(&s.url))
+                        .map(|s| printable(&source::recorded(&s.url)))
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
@@ -809,4 +817,38 @@ pub fn add_in(
         )],
         undo: Some(undo),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn undo(record: Option<(std::path::PathBuf, crate::linker::manifest::InstalledPack)>) -> Undo {
+        Undo {
+            what: "standards",
+            pack: "p\u{1b}".into(),
+            version: "1\u{202e}".into(),
+            files: Vec::new(),
+            dirs: Vec::new(),
+            record,
+        }
+    }
+
+    #[test]
+    fn the_undo_message_escapes_the_pack_and_version() {
+        assert_eq!(
+            undo(None).message(),
+            "standards p\\u{1b} 1\\u{202e} was not applied: link failed, so .armadai/pack.lock, the referent record and the files link had written are back as they were"
+        );
+        let installed = crate::linker::manifest::InstalledPack {
+            source: "embedded".into(),
+            version: None,
+            id: None,
+            files: Default::default(),
+        };
+        assert_eq!(
+            undo(Some((std::path::PathBuf::new(), installed))).message(),
+            "pack p\\u{1b} 1\\u{202e} was not applied: link failed, so the files of .armadai/, the record of the pack and the files link had written are back as they were"
+        );
+    }
 }

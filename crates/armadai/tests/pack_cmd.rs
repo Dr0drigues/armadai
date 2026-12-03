@@ -4530,8 +4530,7 @@ fn update_with_no_matching_version_escapes_the_project_pack_name() {
     let r = env.run(&["pack", "update"], &[]);
     assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
     assert!(
-        r.err.lines().any(|l| l
-            .starts_with("Error: no cached version of pack demo\\u{1b}[31m matches ^3 (cached: ")),
+        r.err_has("Error: no cached version of pack demo\\u{1b}[31m matches ^3 (cached: none): run `armadai pack sync`, or change pack.version in .armadai/project.yaml"),
         "{}{}",
         r.out,
         r.err
@@ -4567,4 +4566,116 @@ fn sync_escapes_the_lock_commit_it_cites_in_the_tag_warnings() {
     let gone = env.run(&["pack", "sync"], &[]);
     let line = "  warn: tag demo-v1.0.0 of pack demo no longer exists, .armadai/pack.lock keeps c\\u{1b}[31m012345";
     assert!(gone.err_has(line), "{}{}", gone.out, gone.err);
+}
+
+#[test]
+fn sync_escapes_an_unreadable_index() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    put(
+        &env.origin(),
+        "armadai-packs.yaml",
+        "format: 1\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+    );
+    git(&env.origin(), &["add", "-A"]);
+    git(&env.origin(), &["commit", "-qm", "hostile index"]);
+    env.registries(&[&env.url()]);
+    let run = env.run(&["pack", "sync"], &[]);
+    let file = env
+        .config()
+        .join("registry/starters")
+        .join(armadai_core::registries::cache_key(&env.url()))
+        .join("armadai-packs.yaml");
+    let line = format!(
+        "  warn: {} is not readable: duplicate mapping key: \\u{{202e}}k at line 3, column 1",
+        file.display()
+    );
+    assert!(run.err_has(&line), "{}{}", run.out, run.err);
+    assert!(!run.err.contains('\u{202e}'), "{:?}", run.err);
+}
+
+#[test]
+fn sync_escapes_an_unreadable_versions_file() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    env.registries(&[&env.url()]);
+    seed_versions(
+        &env,
+        &env.url(),
+        "format: 1\npacks:\n  \"\u{202e}k\": {path: x}\n  \"\u{202e}k\": {path: y}\n",
+    );
+    let run = env.run(&["pack", "sync"], &[]);
+    let line = format!(
+        "  warn: {} is not readable: duplicate mapping key: \\u{{202e}}k at line 4, column 3",
+        env.versions_path(&env.url()).display()
+    );
+    assert!(run.err_has(&line), "{}{}", run.out, run.err);
+    assert!(!run.err.contains('\u{202e}'), "{:?}", run.err);
+}
+
+#[test]
+fn add_escapes_the_pack_name_the_project_already_references() {
+    let env = Env::new();
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!(
+            "schema_version: 1\npack: {{ name: \"d\\e[31m\", source: '{URL}', version: '^1' }}\n"
+        ),
+    );
+    let r = env.run(&["pack", "add", "demo"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: .armadai/project.yaml already references pack d\\u{1b}[31m: use `armadai pack update`"),
+        "{}",
+        r.err
+    );
+}
+
+#[test]
+fn add_in_several_sources_escapes_their_urls() {
+    let env = Env::new();
+    let (a, b) = (
+        "https://example.com/a\u{1b}[31m.git",
+        "https://example.com/b\u{202e}.git",
+    );
+    let body = "format: 1\npacks:\n  demo:\n    path: demo\n    versions:\n      - { version: 1.0.0, tag: demo-v1.0.0, commit: '1111111111111111111111111111111111111111' }\n";
+    seed_versions(&env, a, body);
+    seed_versions(&env, b, body);
+    put(
+        &env.config(),
+        "registries.yaml",
+        "starters:\n  - url: \"https://example.com/a\\e[31m.git\"\n  - url: \"https://example.com/b\\u202e.git\"\n",
+    );
+    let (path, _) = fake_tools(env.dir.path());
+    let r = env.run(&["pack", "add", "demo"], &[("PATH", &path)]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: pack demo is in several of your sources (https://example.com/a\\u{1b}[31m.git, https://example.com/b\\u{202e}.git): pass --source <url>"),
+        "{}",
+        r.err
+    );
+}
+
+#[test]
+fn sync_escapes_the_locked_version_in_its_note() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    env.publish("1.1.0");
+    git(&env.origin(), &["tag", "demo-v1.1.0"]);
+    env.registries(&[&env.url()]);
+    env.reference(&env.url(), "^1", &c1);
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: '{}'\nresolved:\n  version: \"1.0.0-a\\e[31m\"\n  tag: demo-v1.0.0\n  commit: '{c1}'\n",
+            env.url()
+        ),
+    );
+    let run = env.run(&["pack", "sync"], &[]);
+    let line = "note: pack demo 1.1.0 is in the cache (locked: 1.0.0-a\\u{1b}[31m): run `armadai pack update`";
+    assert!(run.err_has(line), "{}{}", run.out, run.err);
+    assert!(!run.err.contains('\u{1b}'), "{:?}", run.err);
 }
