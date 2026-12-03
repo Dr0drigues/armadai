@@ -100,6 +100,8 @@ fn watch_opens_one_pane() {
         "echo '{ \"pane\": \"p1\", \"terminal\": \"t3\" }'",
     );
     e.fake("hc", "");
+    // first in PATH: the pane must run the binary that typed the command, not this one
+    e.fake("armadai", "");
     let out = e.watch();
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
@@ -107,7 +109,8 @@ fn watch_opens_one_pane() {
         "opened flow status --watch in a new Herdr pane\n"
     );
     let app = e.bins.path().join("herdr-app").display().to_string();
-    let argv = r#"["armadai","flow","status","--watch"]"#;
+    let argv = serde_json::to_string(&[env!("CARGO_BIN_EXE_armadai"), "flow", "status", "--watch"])
+        .unwrap();
     assert_eq!(
         e.calls(),
         vec![vec![
@@ -117,7 +120,7 @@ fn watch_opens_one_pane() {
             "--direction".into(),
             "right".into(),
             "--argv".into(),
-            argv.into()
+            argv
         ]]
     );
 }
@@ -365,7 +368,9 @@ const TEAM_SUCCESS: &str = "opened Herdr space `demo`\n  coordinator  claude\n  
 fn team_calls(e: &Env, renames: usize) -> Vec<Vec<String>> {
     let (app, hc, root) = (e.app(), e.hc(), e.root());
     let new = format!(r#"{{"name":"demo","folder":"{root}","argv":["claude"]}}"#);
-    let argv = r#"["armadai","flow","status","--watch"]"#;
+    let argv =
+        &serde_json::to_string(&[env!("CARGO_BIN_EXE_armadai"), "flow", "status", "--watch"])
+            .unwrap();
     let run = |name: &str, kind: &str| {
         v(&[
             &hc,

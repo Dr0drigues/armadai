@@ -114,11 +114,22 @@ pub(crate) fn call(bin: &Path, args: &[String], what: &str) -> anyhow::Result<St
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// The program of a flow status pane: the running binary by its absolute path, so that the
+/// pane does not depend on the login PATH; `armadai` when that path is missing or not UTF-8
+/// (the argv is JSON).
+fn status_argv(exe: std::io::Result<PathBuf>) -> [String; 4] {
+    let exe = exe
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_string))
+        .unwrap_or_else(|| "armadai".to_string());
+    [exe, "flow".into(), "status".into(), "--watch".into()].map(String::from)
+}
+
 pub fn execute(what: HerdrCommand) -> anyhow::Result<()> {
     let ready = guard()?;
     match what {
         HerdrCommand::Watch => {
-            let argv = serde_json::to_string(&["armadai", "flow", "status", "--watch"])?;
+            let argv = serde_json::to_string(&status_argv(std::env::current_exe()))?;
             let args =
                 ["do", "pane.split", "--direction", "right", "--argv", &argv].map(String::from);
             call(&ready.herdr_app, &args, "herdr-app do pane.split")?;
@@ -235,7 +246,7 @@ fn open_team(ready: &Ready) -> anyhow::Result<()> {
         .and_then(|t| field(t, "pane"))
         .ok_or_else(|| unexpected(what))?;
 
-    let argv = serde_json::to_string(&["armadai", "flow", "status", "--watch"])?;
+    let argv = serde_json::to_string(&status_argv(std::env::current_exe()))?;
     app(
         &[
             "do",
@@ -294,6 +305,7 @@ fn open_team(ready: &Ready) -> anyhow::Result<()> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::os::unix::ffi::OsStringExt;
     use std::os::unix::fs::PermissionsExt;
 
     /// A fake `herdr-app` logging each call (NUL-separated, one line per call); `tab.rename`
@@ -320,6 +332,27 @@ mod tests {
     }
 
     const MS: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn status_argv_uses_the_running_binary() {
+        let want = |p: &str| {
+            ["flow", "status", "--watch"]
+                .map(String::from)
+                .into_iter()
+                .fold(vec![p.to_string()], |mut v, a| {
+                    v.push(a);
+                    v
+                })
+        };
+        assert_eq!(
+            status_argv(Ok("/opt/x/armadai-a".into())).to_vec(),
+            want("/opt/x/armadai-a")
+        );
+        let err = std::io::Error::other("gone");
+        assert_eq!(status_argv(Err(err)).to_vec(), want("armadai"));
+        let bad = std::ffi::OsString::from_vec(b"/opt/\xff/armadai".to_vec());
+        assert_eq!(status_argv(Ok(bad.into())).to_vec(), want("armadai"));
+    }
 
     #[test]
     fn rename_tab_waits_for_the_tab() {
