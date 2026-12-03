@@ -836,14 +836,9 @@ description: Minimal pack
         )
         .unwrap();
 
-        let orig = std::env::var("ARMADAI_STARTERS_DIRS").ok();
         let env_val = format!("{}:{}", dir1.path().display(), dir2.path().display());
-        // SAFETY: This test modifies the global environment which is unsafe in Rust 2024.
-        // This is the only test touching ARMADAI_STARTERS_DIRS, but must still be run
-        // with `--test-threads=1` for safety.
-        unsafe {
-            std::env::set_var("ARMADAI_STARTERS_DIRS", &env_val);
-        }
+        let _guard = crate::test_support::IsolatedConfigDir::enter()
+            .with_var("ARMADAI_STARTERS_DIRS", Some(&env_val));
 
         let dirs = all_starters_dirs();
         // Both dirs should be present (dir2 exists even though empty)
@@ -859,13 +854,6 @@ description: Minimal pack
         // The env pack should be findable
         let found = find_pack("env-pack").unwrap().map(|f| f.dir);
         assert_eq!(found, Some(pack_dir.clone()));
-
-        // Restore
-        // SAFETY: Restoring original env state at end of test scope.
-        match orig {
-            Some(v) => unsafe { std::env::set_var("ARMADAI_STARTERS_DIRS", v) },
-            None => unsafe { std::env::remove_var("ARMADAI_STARTERS_DIRS") },
-        }
     }
 
     const BIDI: [(u32, u32); 9] = [

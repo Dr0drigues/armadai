@@ -456,41 +456,19 @@ shell:
 
     #[test]
     fn test_config_dir_respects_env() {
-        let _guard = crate::test_support::env_lock();
-        // Save and restore env
-        let orig = std::env::var("ARMADAI_CONFIG_DIR").ok();
-        // SAFETY: This test modifies the global environment which is unsafe in Rust 2024.
-        // Serialised via `env_lock()` to avoid data races with other tests.
-        unsafe {
-            std::env::set_var("ARMADAI_CONFIG_DIR", "/tmp/test-armadai-config");
-        }
+        let _guard = crate::test_support::IsolatedConfigDir::enter()
+            .with_var("ARMADAI_CONFIG_DIR", Some("/tmp/test-armadai-config"));
         assert_eq!(config_dir(), PathBuf::from("/tmp/test-armadai-config"));
-        // Restore
-        match orig {
-            // SAFETY: Restoring original env state at end of test scope.
-            Some(v) => unsafe { std::env::set_var("ARMADAI_CONFIG_DIR", v) },
-            None => unsafe { std::env::remove_var("ARMADAI_CONFIG_DIR") },
-        }
     }
 
     #[test]
     fn test_user_dirs() {
-        let _guard = crate::test_support::env_lock();
-        let orig = std::env::var("ARMADAI_CONFIG_DIR").ok();
-        // SAFETY: This test modifies the global environment which is unsafe in Rust 2024.
-        // Serialised via `env_lock()` to avoid data races with other tests.
-        unsafe {
-            std::env::set_var("ARMADAI_CONFIG_DIR", "/tmp/armadai-test");
-        }
+        let _guard = crate::test_support::IsolatedConfigDir::enter()
+            .with_var("ARMADAI_CONFIG_DIR", Some("/tmp/armadai-test"));
         assert_eq!(user_agents_dir(), PathBuf::from("/tmp/armadai-test/agents"));
         assert_eq!(
             registry_cache_dir(),
             PathBuf::from("/tmp/armadai-test/registry")
         );
-        match orig {
-            // SAFETY: Restoring original env state at end of test scope.
-            Some(v) => unsafe { std::env::set_var("ARMADAI_CONFIG_DIR", v) },
-            None => unsafe { std::env::remove_var("ARMADAI_CONFIG_DIR") },
-        }
     }
 }

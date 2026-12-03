@@ -1675,20 +1675,10 @@ pub(crate) mod archive_tests {
         let dest = dir.path().join("out");
         let res = {
             // the tar children inherit the process environment: set it under the lock
-            let _g = armadai_core::test_support::env_lock();
-            let old = std::env::var_os("LC_ALL");
-            // SAFETY: serialised by `env_lock`, restored below
-            unsafe { std::env::set_var("LC_ALL", "C") };
+            let _g = armadai_core::test_support::IsolatedConfigDir::enter()
+                .with_var("LC_ALL", Some("C"));
             let archive = tar_gz(dir.path(), "u", |root| write(&root.join("é.md"), "body"));
-            let res = extract_archive(&archive, &dest, "lbl", EXTRACT_LIMITS);
-            // SAFETY: as above
-            unsafe {
-                match old {
-                    Some(v) => std::env::set_var("LC_ALL", v),
-                    None => std::env::remove_var("LC_ALL"),
-                }
-            }
-            res
+            extract_archive(&archive, &dest, "lbl", EXTRACT_LIMITS)
         };
         res.unwrap();
         assert_eq!(fs::read_to_string(dest.join("é.md")).unwrap(), "body");
@@ -1997,22 +1987,12 @@ pub(crate) mod archive_tests {
     fn extract_archive_escapes_an_unsafe_entry_name() {
         let dir = tempfile::tempdir().unwrap();
         let res = {
-            let _g = armadai_core::test_support::env_lock();
-            let old = std::env::var_os("LC_ALL");
-            // SAFETY: serialised by `env_lock`, restored below
-            unsafe { std::env::set_var("LC_ALL", "C") };
+            let _g = armadai_core::test_support::IsolatedConfigDir::enter()
+                .with_var("LC_ALL", Some("C"));
             let archive = tar_gz(dir.path(), "n", |root| {
                 write(&root.join("..\\\u{1b}[31m.md"), "x")
             });
-            let res = extract_archive(&archive, &dir.path().join("out"), "lbl", EXTRACT_LIMITS);
-            // SAFETY: as above
-            unsafe {
-                match old {
-                    Some(v) => std::env::set_var("LC_ALL", v),
-                    None => std::env::remove_var("LC_ALL"),
-                }
-            }
-            res
+            extract_archive(&archive, &dir.path().join("out"), "lbl", EXTRACT_LIMITS)
         };
         assert_eq!(
             res.unwrap_err().to_string(),

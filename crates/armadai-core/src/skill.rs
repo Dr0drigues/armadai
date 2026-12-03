@@ -330,52 +330,36 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_registry_line_never_reaches_outside_the_skills_folder() {
-        let _guard = crate::test_support::env_lock();
-        let dir = tempfile::tempdir().unwrap();
-        // SAFETY: serialised via `env_lock()`; restored below.
-        unsafe {
-            std::env::set_var("ARMADAI_CONFIG_DIR", dir.path());
-        }
-        let skills = dir.path().join("skills");
+        let guard = crate::test_support::IsolatedConfigDir::enter();
+        let dir = guard.config_dir();
+        let skills = dir.join("skills");
         let put = |p: &std::path::Path, text: &str| {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, text).unwrap();
         };
         // `../victim`, marked with the name the line resolves to
-        put(
-            &dir.path().join("victim/.armadai-version"),
-            "0.0.1 x\nvictim\n",
-        );
+        put(&dir.join("victim/.armadai-version"), "0.0.1 x\nvictim\n");
         // a link at a recorded name, to a folder whose marker names that name
         put(
-            &dir.path().join("real/linked/.armadai-version"),
+            &dir.join("real/linked/.armadai-version"),
             "0.0.1 x\nlinked\n",
         );
         std::fs::create_dir_all(&skills).unwrap();
-        std::os::unix::fs::symlink(dir.path().join("real/linked"), skills.join("linked")).unwrap();
+        std::os::unix::fs::symlink(dir.join("real/linked"), skills.join("linked")).unwrap();
         put(
             &skills.join(EXTRACTED_REGISTRY),
             "../victim\nlinked\nc:victim\na\\b\n",
         );
         install_embedded_skills(false).unwrap();
-        assert!(dir.path().join("victim").exists());
+        assert!(dir.join("victim").exists());
         assert!(std::fs::symlink_metadata(skills.join("linked")).is_ok());
-        assert!(dir.path().join("real/linked/.armadai-version").exists());
-        // SAFETY: restoring the env at the end of the test.
-        unsafe {
-            std::env::remove_var("ARMADAI_CONFIG_DIR");
-        }
+        assert!(dir.join("real/linked/.armadai-version").exists());
     }
 
     #[test]
     fn test_install_embedded_skills() {
-        let _guard = crate::test_support::env_lock();
-        let dir = tempfile::tempdir().unwrap();
-        // SAFETY: This test modifies the global environment which is unsafe in Rust 2024.
-        // Serialised via `env_lock()` to avoid data races with other tests.
-        unsafe {
-            std::env::set_var("ARMADAI_CONFIG_DIR", dir.path());
-        }
+        let guard = crate::test_support::IsolatedConfigDir::enter();
+        let dir = guard.config_dir();
 
         let count = install_embedded_skills(false).unwrap();
         assert!(
@@ -384,7 +368,7 @@ mod tests {
         );
 
         // Verify skills are installed
-        let skills_dir = dir.path().join("skills");
+        let skills_dir = dir.join("skills");
         assert!(
             skills_dir
                 .join("armadai-agent-authoring")
@@ -505,10 +489,5 @@ mod tests {
                 .join("format.md")
                 .exists()
         );
-
-        // SAFETY: Cleaning up env state at end of test scope.
-        unsafe {
-            std::env::remove_var("ARMADAI_CONFIG_DIR");
-        }
     }
 }

@@ -27,65 +27,80 @@ pub fn classify_model_tier(id: &str, provider: &str) -> Option<ModelTier> {
         return None;
     }
 
-    match provider {
-        "anthropic" => {
-            if id.contains("haiku") {
-                Some(ModelTier::Fast)
-            } else if id.contains("opus") {
-                Some(ModelTier::Max)
-            } else if id.contains("sonnet") {
-                Some(ModelTier::Pro)
-            } else {
-                None
-            }
-        }
-        "google" => {
-            if id.contains("flash") {
-                Some(ModelTier::Fast)
-            } else if id.contains("pro") {
-                Some(ModelTier::Pro)
-            } else {
-                None
-            }
-        }
-        "openai" => {
-            if id.ends_with("-pro") {
-                // The `-pro` line is the Max tier, `o3-pro` included — this
-                // enum's own doc-comment names it as the example.
-                Some(ModelTier::Max)
-            } else if is_openai_reasoning_id(id) {
-                // The rest of the o-series (`o1`, `o3`, `o3-mini`,
-                // `o4-mini`) is a *reasoning* line, not a rung on the chat
-                // price ladder these three tiers describe — so it claims no
-                // tier at all rather than an ill-fitting one.
-                //
-                // `mini` in an o-series id names a smaller *reasoning*
-                // model, not a cheap chat one: `o4-mini` costs $1.10/$4.40
-                // per Mtok against `gpt-4o-mini`'s $0.15/$0.60 (models.dev,
-                // read 2026-08-28). Filed under Fast, it was 7x the price of
-                // the tier's own example model, and `latest:fast` answered
-                // with it (issue #404).
-                //
-                // `is_openai_reasoning_id` also replaces `starts_with("o")`,
-                // which matched every id beginning with that letter,
-                // moderation and omni models included.
-                None
-            } else if id.ends_with("-astra") {
-                // GPT-6 line (https://developers.openai.com/api/docs/models,
-                // read 2026-11-10): `-astra` is the flagship ("complex
-                // reasoning and coding"), so Max; `-luna` is "most
-                // efficient", the cheapest, so Fast (next branch). `-sol` and
-                // `-terra` stay Pro through the `gpt-` rule below.
-                Some(ModelTier::Max)
-            } else if id.ends_with("-luna") || id.contains("mini") || id.contains("nano") {
-                Some(ModelTier::Fast)
-            } else if id.starts_with("gpt-") {
-                Some(ModelTier::Pro)
-            } else {
-                None
-            }
-        }
-        _ => None,
+    CLASSIFIERS
+        .iter()
+        .find(|(vendor, _)| *vendor == provider)
+        .and_then(|(_, classify)| classify(id))
+}
+
+type Classifier = fn(&str) -> Option<ModelTier>;
+
+/// Every vendor whose model ids this module classifies, with its classifier:
+/// the one list, walked by the tier-ladder test too (#424). A vendor goes here,
+/// not in a `provider == "x"` test elsewhere, or the ladder test cannot see it.
+pub(crate) const CLASSIFIERS: &[(&str, Classifier)] = &[
+    ("anthropic", classify_anthropic),
+    ("google", classify_google),
+    ("openai", classify_openai),
+];
+
+fn classify_anthropic(id: &str) -> Option<ModelTier> {
+    if id.contains("haiku") {
+        Some(ModelTier::Fast)
+    } else if id.contains("opus") {
+        Some(ModelTier::Max)
+    } else if id.contains("sonnet") {
+        Some(ModelTier::Pro)
+    } else {
+        None
+    }
+}
+
+fn classify_google(id: &str) -> Option<ModelTier> {
+    if id.contains("flash") {
+        Some(ModelTier::Fast)
+    } else if id.contains("pro") {
+        Some(ModelTier::Pro)
+    } else {
+        None
+    }
+}
+
+fn classify_openai(id: &str) -> Option<ModelTier> {
+    if id.ends_with("-pro") {
+        // The `-pro` line is the Max tier, `o3-pro` included — this
+        // enum's own doc-comment names it as the example.
+        Some(ModelTier::Max)
+    } else if is_openai_reasoning_id(id) {
+        // The rest of the o-series (`o1`, `o3`, `o3-mini`,
+        // `o4-mini`) is a *reasoning* line, not a rung on the chat
+        // price ladder these three tiers describe — so it claims no
+        // tier at all rather than an ill-fitting one.
+        //
+        // `mini` in an o-series id names a smaller *reasoning*
+        // model, not a cheap chat one: `o4-mini` costs $1.10/$4.40
+        // per Mtok against `gpt-4o-mini`'s $0.15/$0.60 (models.dev,
+        // read 2026-08-28). Filed under Fast, it was 7x the price of
+        // the tier's own example model, and `latest:fast` answered
+        // with it (issue #404).
+        //
+        // `is_openai_reasoning_id` also replaces `starts_with("o")`,
+        // which matched every id beginning with that letter,
+        // moderation and omni models included.
+        None
+    } else if id.ends_with("-astra") {
+        // GPT-6 line (https://developers.openai.com/api/docs/models,
+        // read 2026-11-10): `-astra` is the flagship ("complex
+        // reasoning and coding"), so Max; `-luna` is "most
+        // efficient", the cheapest, so Fast (next branch). `-sol` and
+        // `-terra` stay Pro through the `gpt-` rule below.
+        Some(ModelTier::Max)
+    } else if id.ends_with("-luna") || id.contains("mini") || id.contains("nano") {
+        Some(ModelTier::Fast)
+    } else if id.starts_with("gpt-") {
+        Some(ModelTier::Pro)
+    } else {
+        None
     }
 }
 
@@ -1285,11 +1300,6 @@ mod tests {
     const CATALOG_2026_07_20: &str = include_str!("model_resolution/catalog-2026-07-20.json");
     const CATALOG_2026_08_28: &str = include_str!("model_resolution/catalog-2026-08-28.json");
 
-    /// Every vendor whose models this module classifies. A vendor absent
-    /// from this list resolves to [`fallback_model_for_tier`]'s hardcoded
-    /// table, which carries no catalog prices to compare.
-    const CLASSIFIED_VENDORS: &[&str] = &["anthropic", "google", "openai"];
-
     /// The per-Mtok price the seeded catalog quotes for `id`.
     fn cached_price(vendor: &str, id: &str) -> Option<(f64, f64)> {
         load_cached_models(vendor)?
@@ -1339,7 +1349,7 @@ mod tests {
         )
         .expect("write models cache");
 
-        for vendor in CLASSIFIED_VENDORS {
+        for (vendor, _) in CLASSIFIERS {
             for (lower, upper) in [
                 (ModelTier::Fast, ModelTier::Pro),
                 (ModelTier::Pro, ModelTier::Max),
@@ -1350,10 +1360,10 @@ mod tests {
                 // price would let this assertion pass by having nothing to
                 // compare, which is the one way a ladder test can go quiet.
                 let lo = cached_price(vendor, &lo_id).unwrap_or_else(|| {
-                    panic!("{date}/{vendor}: {lower:?} answered {lo_id}, which the catalog does not price")
+                    panic!("{date}/{vendor}: {lower:?} answered {lo_id}, which the catalog does not price (add the vendor to model_resolution/catalog-*.json)")
                 });
                 let hi = cached_price(vendor, &hi_id).unwrap_or_else(|| {
-                    panic!("{date}/{vendor}: {upper:?} answered {hi_id}, which the catalog does not price")
+                    panic!("{date}/{vendor}: {upper:?} answered {hi_id}, which the catalog does not price (add the vendor to model_resolution/catalog-*.json)")
                 });
                 assert!(
                     !strictly_cheaper(hi, lo),
