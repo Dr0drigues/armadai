@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::agent::AgentMode;
 use super::agent_source;
 use super::config::{registry_cache_dir, user_agents_dir, user_prompts_dir, user_skills_dir};
 use super::orchestration::OrchestrationConfig;
@@ -20,33 +19,14 @@ const PROJECT_FILENAMES: &[&str] = &["armadai.yaml", "armadai.yml"];
 // Data model
 // ---------------------------------------------------------------------------
 
-/// Default settings applied to all agents in the project.
+/// Legacy `defaults:` section, from the removed execution engine. Only the
+/// presence of each key is read, by `migrate`, which reports the section as
+/// dropped; whatever a key holds is ignored.
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default)]
 pub struct ProjectDefaults {
-    pub mode: Option<AgentMode>,
-    /// Orchestration config overrides. Still parsed, read by no command
-    /// since the execution engine was removed (step 0).
-    pub orchestration: Option<OrchestrationDefaults>,
-}
-
-/// Project-level orchestration configuration overrides.
-///
-/// These are the `defaults.orchestration` values in `armadai.yaml`.
-/// For the full orchestration topology (teams, coordinator), see
-/// `OrchestrationConfig` at the top-level `orchestration:` key.
-#[derive(Debug, Clone, Deserialize, Default)]
-#[serde(default)]
-pub struct OrchestrationDefaults {
-    pub max_rounds: Option<u32>,
-    pub max_laps: Option<u32>,
-    pub consensus_threshold: Option<f32>,
-    pub divergence_threshold: Option<f32>,
-    pub majority_threshold: Option<f32>,
-    pub similarity_threshold: Option<f32>,
-    pub token_budget: Option<u64>,
-    pub agent_timeout_secs: Option<u64>,
-    pub convergence_rounds: Option<u32>,
+    pub mode: Option<serde::de::IgnoredAny>,
+    pub orchestration: Option<serde::de::IgnoredAny>,
 }
 
 /// Project-level configuration declared in `armadai.yaml`.
@@ -585,7 +565,7 @@ link:
 
         assert_eq!(config.skills.len(), 2);
         assert_eq!(config.sources.len(), 2);
-        assert_eq!(config.defaults.mode, Some(AgentMode::Guided));
+        assert!(config.defaults.mode.is_some());
 
         let link = config.link.unwrap();
         assert_eq!(link.target.as_deref(), Some("claude"));
@@ -597,7 +577,15 @@ link:
     fn test_defaults_mode_parsing() {
         let yaml = "defaults:\n  mode: guided\n";
         let config: ProjectConfig = armadai_model::yaml::from_str(yaml).unwrap();
-        assert_eq!(config.defaults.mode, Some(AgentMode::Guided));
+        assert!(config.defaults.mode.is_some());
+    }
+
+    #[test]
+    fn a_legacy_defaults_section_loads_whatever_it_holds() {
+        let yaml = "defaults:\n  mode: not-a-mode\n  orchestration:\n    max_rounds: [1, 2]\n";
+        let config: ProjectConfig = armadai_model::yaml::from_str(yaml).unwrap();
+        assert!(config.defaults.mode.is_some());
+        assert!(config.defaults.orchestration.is_some());
     }
 
     #[test]
