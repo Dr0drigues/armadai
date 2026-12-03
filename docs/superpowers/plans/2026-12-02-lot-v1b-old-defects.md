@@ -835,7 +835,23 @@ Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_D
 
 ## 5. Mesures consignées en cours de lot
 
-(À remplir par T5 : les 8 listages de l'étape de mesure, avec la commande, l'outil et la locale. T6 et T7 y ajoutent leurs mesures : stderr de `tar` sur un nom à ESC, erreurs de `serde-saphyr`.)
+### T5 : échappement de `tar` dans `tar -tzf` (mesuré le 2026-12-03, bsdtar 3.5.3 / libarchive 3.7.4 et GNU tar 1.35, macOS)
+
+Fichiers de l'essai : `é.md`, `a\b.md` (un `\` réel), `a\101.md` (`\` réel suivi de chiffres), `t<TAB>x.md`, `c<ESC>[31m.md`, `n<LF>x.md`, `r<CR>x.md`. Commande : `LC_ALL=<loc> <outil> -tzf <archive>`, les deux archives (`tar -czf`, `gtar -czf`) listées par les deux outils, locales `C` et `fr_FR.UTF-8` (`en_US.UTF-8` n'est pas plus parlante : même famille UTF-8). Les 8 listages concordent sur ce tableau (noms listés, tels qu'imprimés) :
+
+| Nom réel | Locale `C` (bsdtar et GNU tar) | Locale UTF-8 (bsdtar et GNU tar) |
+|---|---|---|
+| `é.md` | GNU : `\303\251.md` ; bsdtar : `e\314\201.md` (il relit le nom sous sa forme décomposée sur APFS) | `é.md` brut |
+| `a\b.md` | `a\\b.md` (`\` doublé) | `a\\b.md` |
+| `a\101.md` | `a\\101.md` (doublé, donc jamais confondu avec `\101`) | `a\\101.md` |
+| `t<TAB>x.md` | `t\tx.md` | `t\tx.md` |
+| `c<ESC>[31m.md` | `c\033[31m.md` | `c\033[31m.md` |
+| `n<LF>x.md` | `n\nx.md` (une seule ligne) | `n\nx.md` |
+| `r<CR>x.md` | `r\rx.md` | `r\rx.md` |
+
+Réponses : (1) oui, les deux outils doublent un `\` réel ; (2) un octet >= 0x80 sort en `\ooo` à 3 chiffres en locale `C`, brut en UTF-8 ; un octet de contrôle sort en `\ooo` (ESC : `\033`), sauf `\t` `\n` `\r` ; (3) oui, un nom à LF tient sur une ligne. Aucune forme imprévue par la conception. `gtar` listant une archive de bsdtar affiche en plus des entrées `._*` (AppleDouble) et des avertissements `LIBARCHIVE.xattr` : propres à macOS, sans effet sur l'échappement.
+
+(T6 et T7 ajoutent leurs mesures ici : stderr de `tar` sur un nom à ESC, erreurs de `serde-saphyr`.)
 
 ## Questions pour Dimitri
 
