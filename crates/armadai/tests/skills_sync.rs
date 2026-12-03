@@ -283,3 +283,13 @@ fn pull_failure_escapes_git_stderr() {
     assert!(text.lines().any(|l| l == want), "{text}");
     assert!(!text.contains('\u{1b}'), "{text:?}");
 }
+
+/// `skills add` refuses a source that is no `owner/repo` with it escaped.
+#[test]
+fn skills_add_escapes_an_unparsable_source() {
+    let (stderr, lines) = add("x\u{1b}[31mRED");
+    let want = "Error: Invalid source 'x\\u{1b}[31mRED'. Use owner/repo, owner/repo/skill-name or a GitHub URL.";
+    assert!(stderr.lines().any(|l| l == want), "{stderr}");
+    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
+    assert!(lines.is_empty(), "{lines:?}");
+}

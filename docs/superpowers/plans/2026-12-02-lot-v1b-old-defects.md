@@ -691,6 +691,7 @@ Liste vérifiée des sites (lus le 2026-12-02) :
 | 11 | `sync.rs:97-101`, `sync_all` : `warn: failed to sync {}: {}` | `redact_url(source)` | `printable(&redact_url(source))` ; `e` est déjà sûre (sites 10, 12, 13) |
 | 12 | `sync.rs:117-123`, `git clone failed for {}: {}` | stderr de `git` | `printable_text(&mask_url_secrets(&stderr, url))` |
 | 13 | `sync.rs:136-142`, `git pull failed for {}: {}` | stderr de `git` | `printable_text(&mask_url_secrets(&stderr, source))` |
+| 14 | `cli/skills.rs:277`, `cmd_add`, `Invalid source '{}'. Use owner/repo, …` (frère du site 10, relevé par `guardian` au rejet de `d042eba`) | `redact_url(source)` | `printable(&redact_url(source))` ; test `skills_add_escapes_an_unparsable_source` (`skills_sync.rs`, ligne entière), mutation : retirer `printable` → rouge |
 
 Sites relus et **sûrs**, sans changement :
 - `mod.rs:88-91` (`git {} failed`, passé à `masked`) : argv constant et dossier du cache construit par `armadai`.
@@ -734,9 +735,16 @@ Tests de critère, de bout en bout (une commande, la sortie entière) :
 - `skills sync` : le test du site 12 est son test de critère.
 - `models_wiki.rs:144` (`models_sync_failure_is_one_error_line`) reste vert sans retouche : `printable_text` garde le `\n`, que `cli/models.rs` remplace toujours par `; `.
 
-Bilan : 13 sites, 12 tests de site (le site 6 dépend de la mesure ; les sites 10 et 11 partagent un test, avec une mutation chacun), plus 3 tests de critère.
+Bilan : 14 sites, 13 tests de site (le site 6 dépend de la mesure ; les sites 10 et 11 partagent un test, avec une mutation chacun), plus 3 tests de critère.
 
-- [ ] CHANGELOG `### Security` : les URL, noms d'entrée d'archive et sorties d'outils (`curl`, `git`, `tar`) cités dans les erreurs et les avertissements de synchronisation, et les valeurs de pack, d'index et de lock citées par `pack` et `init` (T7), n'envoient plus de caractère de contrôle ni de présentation bidirectionnelle au terminal (forme `\u{…}`) ; la stderr de `curl` est masquée (#502). T7 ne rajoute pas de ligne.
+**Écarts constatés à la construction de T6** (écrits après coup) :
+1. Site 2 : le plan ne détectait pas un échappement posé *avant* le masque, parce que `mask_url_secrets` masque aussi userinfo et requête isolément ; le test ajoute un second argument `https://h/q?sig=SECRET<ESC>SECRET` (ESC dans le secret). Et `hint: two\r` finit par `\r` que `trim()` retire : le test utilise `hint: two\rmore`.
+2. Site 7 : `tar_gz` archive `.`, le nom listé est `./..\<ESC>[31m.md`, d'où `'./..\\u{1b}[31m.md'`.
+3. Site 6 : mesure faite. `bsdtar` 3.5.3 et `gtar` 1.35 ne recopient pas l'ESC dans leur stderr ; `unzip -Z1` sur un `.zip` absent nommé `x<ESC>[31m.zip` le recopie brut. Le test (unitaire, `list_archive_entries`, zip absent, ignoré sans `unzip`) fait `starts_with` du préfixe + pas d'ESC + `contains` du chemin échappé, et non la chaîne entière : la stderr contient le dossier temporaire et la formulation propre à chaque version d'`unzip`.
+4. Masque du site 5 de bout en bout : le retirer ne rougit ni `pack sync` ni `pack add`, car `sync_warning` masque la ligne entière une seconde fois ; seul le test unitaire du site 5 le détecte (rouge).
+5. Sites 10 et 11 : un test pour deux, une mutation chacune, comme prévu.
+
+- [ ] CHANGELOG `### Security` : les URL, noms d'entrée d'archive et sorties d'outils (`curl`, `git`, `tar`) cités dans les erreurs et les avertissements de synchronisation, et les valeurs de pack, d'index et de lock citées par `pack` et `init` (T7), n'envoient plus de caractère de contrôle ni de présentation bidirectionnelle au terminal (forme `\u{…}`) ; la stderr de `curl` est masquée (#502). La ligne écrite par T6 (`d042eba`) ne cite que les valeurs de la synchronisation ; T7 la complète des valeurs de pack, d'index et de lock, sans nouvelle ligne.
 - Commit : `fix(cli): escape control and bidi characters where sync messages cite them (#502)`.
 
 ### T7 (cli-specialist) — B6 : sources de `pack` et `init` (#502)
