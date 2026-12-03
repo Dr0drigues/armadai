@@ -349,6 +349,8 @@ A map `{ claude|codex|copilot|opencode: <free YAML> }` accepted on the manifest,
 commands and automations. Only its keys are checked (they must be supported targets); its content is
 "native, not checked".
 
+Example: [running a Claude subagent in a worktree](link.md#running-a-subagent-in-a-worktree).
+
 ## Creating a project
 
 ```bash
