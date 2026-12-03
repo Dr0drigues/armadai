@@ -202,3 +202,84 @@ fn skills_info_ignores_the_repo_of_a_refused_source() {
         "{bad}"
     );
 }
+
+/// Run `armadai skills sync` for `yaml_url` (the text inside the double quotes of
+/// `registries.yaml`) under a fake `git` whose script is `git_script`; `pre` runs on the
+/// config dir first. Returns the raw stderr and the config dir.
+fn sync_script(
+    yaml_url: &str,
+    git_script: &str,
+    pre: impl Fn(&Path),
+) -> (Vec<u8>, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let git = bin.join("git");
+    std::fs::write(&git, format!("#!/bin/sh\n{git_script}\nexit 0\n")).unwrap();
+    std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let cfg = dir.path().join("cfg");
+    std::fs::create_dir(&cfg).unwrap();
+    std::fs::write(
+        cfg.join("registries.yaml"),
+        format!("skills:\n  - url: \"{yaml_url}\"\n"),
+    )
+    .unwrap();
+    pre(&cfg);
+    let out = Command::cargo_bin("armadai")
+        .unwrap()
+        .current_dir(dir.path())
+        .env("HOME", dir.path())
+        .env("ARMADAI_CONFIG_DIR", &cfg)
+        .env("PATH", path_with(&bin))
+        .args(["skills", "sync"])
+        .output()
+        .unwrap();
+    // keep the dir alive until here, then hand the path over for messages only
+    let cfg_path = cfg.clone();
+    drop(dir);
+    (out.stderr, cfg_path)
+}
+
+/// Sites `check_source` and `sync_all`: a source with a control character is refused, and
+/// its refusal shows it escaped, once in the reason and once in the `warn:` prefix.
+#[test]
+fn a_source_with_a_control_character_is_escaped_in_its_refusal() {
+    let (stderr, _) = sync_script("o\\e[31m/r", "exit 1", |_| {});
+    let stderr = String::from_utf8(stderr).unwrap();
+    let want = "  warn: failed to sync o\\u{1b}[31m/r: Invalid source 'o\\u{1b}[31m/r'. Owner and repo take only letters, digits, '.', '_' and '-', cannot start with '-' and cannot be '.' or '..'.";
+    assert!(stderr.lines().any(|l| l == want), "{stderr}");
+    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
+}
+
+/// Site `clone`: the stderr of `git clone` is escaped, its lines kept.
+#[test]
+fn sync_escapes_git_clone_stderr_and_keeps_its_lines() {
+    let script = r"if [ $1 = clone ]; then printf 'fatal: one\033[31m\342\200\256\nhint: two\n' >&2; exit 128; fi";
+    let (stderr, _) = sync_script("https://github.com/acme/tools", script, |_| {});
+    let text = String::from_utf8(stderr.clone()).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let first = "  warn: failed to sync https://github.com/acme/tools: git clone failed for https://github.com/acme/tools.git: fatal: one\\u{1b}[31m\\u{202e}";
+    let at = lines
+        .iter()
+        .position(|l| *l == first)
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(lines[at + 1], "hint: two", "{text}");
+    assert!(!stderr.contains(&0x1b), "{text:?}");
+    assert!(!text.contains('\u{202e}'), "{text:?}");
+}
+
+/// Site `pull`: the stderr of `git pull` is escaped.
+#[test]
+fn pull_failure_escapes_git_stderr() {
+    let script = r"if [ $1 = pull ]; then printf 'fatal: one\033[31m\n' >&2; exit 1; fi; [ $1 = clone ] && exit 1";
+    let (stderr, cfg) = sync_script("https://github.com/acme/tools", script, |cfg| {
+        std::fs::create_dir_all(cfg.join("skills-registry/repos/acme/tools/.git")).unwrap();
+    });
+    let text = String::from_utf8(stderr).unwrap();
+    let want = format!(
+        "  warn: failed to sync https://github.com/acme/tools: git pull failed for {}/skills-registry/repos/acme/tools: fatal: one\\u{{1b}}[31m",
+        cfg.display()
+    );
+    assert!(text.lines().any(|l| l == want), "{text}");
+    assert!(!text.contains('\u{1b}'), "{text:?}");
+}

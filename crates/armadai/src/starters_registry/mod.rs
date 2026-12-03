@@ -16,6 +16,7 @@ use armadai_core::registries::{
 #[cfg(test)]
 use armadai_core::starter::discover_packs;
 pub use armadai_core::starter::starters_cache_dir;
+use armadai_core::starter::{printable, printable_text};
 
 /// Cache dir for one source URL.
 pub fn source_cache_dir(url: &str) -> PathBuf {
@@ -81,10 +82,7 @@ impl StarterFetcher for GitFetcher {
             };
             match code {
                 Some(0) => {}
-                Some(1) => eprintln!(
-                    "  warn: the history of {} was rewritten at the source; its cache was reset to it",
-                    redact_url(url)
-                ),
+                Some(1) => eprintln!("{}", history_rewritten_warning(url)),
                 _ => anyhow::bail!(masked(
                     anyhow::anyhow!("git {} failed", args.join(" ")),
                     url
@@ -109,6 +107,14 @@ impl StarterFetcher for GitFetcher {
         }
         Ok(())
     }
+}
+
+/// The warning for a source whose history was rewritten, its URL masked then escaped.
+fn history_rewritten_warning(url: &str) -> String {
+    format!(
+        "  warn: the history of {} was rewritten at the source; its cache was reset to it",
+        printable(&redact_url(url))
+    )
 }
 
 fn run_git(args: &[&str]) -> anyhow::Result<()> {
@@ -154,8 +160,12 @@ fn masked(err: anyhow::Error, url: &str) -> anyhow::Error {
 /// The error for a failed `git` run, with any URL credential in argv or stderr masked.
 pub(crate) fn git_failure(args: &[&str], stderr: &str) -> String {
     let msg = format!("git {} failed: {}", args.join(" "), stderr.trim());
-    args.iter()
-        .fold(msg, |msg, arg| mask_url_secrets(&msg, arg))
+    // mask first: an escaped URL would no longer be found in the text
+    printable_text(
+        &args
+            .iter()
+            .fold(msg, |msg, arg| mask_url_secrets(&msg, arg)),
+    )
 }
 
 /// Check whether an archive entry's path is safe to extract under a fixed
@@ -329,7 +339,7 @@ fn list_archive_entries(
     if !status.success() {
         anyhow::bail!(
             "failed to list archive entries for {label}: {}",
-            String::from_utf8_lossy(&stderr)
+            printable_text(&String::from_utf8_lossy(&stderr))
         );
     }
     Ok(entries)
@@ -357,7 +367,8 @@ pub(crate) fn extract_archive(
     check_extracted_size(archive, is_zip, limits.bytes, label)?;
     if let Some(unsafe_entry) = entries.iter().find(|e| !archive_entry_is_safe(e)) {
         anyhow::bail!(
-            "refusing to extract archive {label}: unsafe entry path '{unsafe_entry}' (zip-slip guard)"
+            "refusing to extract archive {label}: unsafe entry path '{}' (zip-slip guard)",
+            printable(unsafe_entry)
         );
     }
 
@@ -470,7 +481,7 @@ impl StarterFetcher for ArchiveFetcher {
 /// and a partial pack is never visible. Both temp dirs are removed on return; ones a
 /// killed sync left behind are swept on the next sync (see [`sweep_orphans`]).
 fn fetch_archive(curl: &str, url: &str, dest: &Path, tmp_root: &Path) -> anyhow::Result<()> {
-    let shown = redact_url(url);
+    let shown = printable(&redact_url(url));
     let parent = dest
         .parent()
         .ok_or_else(|| anyhow::anyhow!("no parent directory for {}", dest.display()))?;
@@ -573,7 +584,13 @@ pub(crate) fn reject_escaping_links(root: &Path, label: &str) -> anyhow::Result<
             let path = entry?.path();
             let kind = std::fs::symlink_metadata(&path)?.file_type();
             if kind.is_symlink() {
-                let link = path.strip_prefix(&root).unwrap_or(&path).display();
+                let link = printable(
+                    &path
+                        .strip_prefix(&root)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string(),
+                );
                 match path.canonicalize() {
                     Err(_) => anyhow::bail!("refusing archive {label}: link '{link}' is dangling"),
                     Ok(t) if !t.starts_with(&root) => anyhow::bail!(
@@ -611,7 +628,7 @@ const DOWNLOAD_MAX_BYTES: &str = "104857600"; // 100 MiB
 /// `--globoff` keeps `{}`/`[]` in the URL literal instead of expanding to many requests.
 /// On any failure `out` is removed, so a truncated file is never extracted.
 pub(crate) fn download_to(curl: &str, url: &str, out: &Path) -> anyhow::Result<()> {
-    let shown = redact_url(url);
+    let shown = printable(&redact_url(url));
     if !url
         .get(..8)
         .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
@@ -648,7 +665,10 @@ pub(crate) fn download_to(curl: &str, url: &str, out: &Path) -> anyhow::Result<(
         anyhow::bail!(
             "download {shown} failed ({}): {}",
             output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
+            printable_text(&mask_url_secrets(
+                String::from_utf8_lossy(&output.stderr).trim(),
+                url
+            ))
         );
     }
     Ok(())
@@ -672,7 +692,10 @@ pub fn fetch_starter_source(source: &RegistrySource) -> anyhow::Result<PathBuf> 
 /// The warning for a source that failed to sync, with its credentials masked
 /// in the URL and in the error (git echoes its argv and URL).
 pub(crate) fn sync_warning(url: &str, err: &anyhow::Error) -> String {
-    let line = format!("  warn: failed to sync starter source {url}: {err}");
+    let line = format!(
+        "  warn: failed to sync starter source {}: {err}",
+        printable(&redact_url(url))
+    );
     mask_url_secrets(&line, url)
 }
 
@@ -1855,5 +1878,173 @@ pub(crate) mod archive_tests {
         let dest = dir.path().join("dest");
         assert!(extract_archive(&zip, &dest, "lbl", EXTRACT_LIMITS).is_err());
         assert!(!dest.join("demo/pack.yaml").exists());
+    }
+
+    // --- #502: every message of the sync path escapes the value it cites ---
+
+    #[test]
+    fn history_rewritten_warning_escapes_the_url() {
+        assert_eq!(
+            history_rewritten_warning("https://h/a\u{1b}[31m\u{202e}?sig=SECRETSECRET"),
+            "  warn: the history of https://h/a\\u{1b}[31m\\u{202e}?*** was rewritten at the source; its cache was reset to it"
+        );
+    }
+
+    #[test]
+    fn git_failure_masks_then_escapes_stderr() {
+        let msg = git_failure(
+            &[
+                "clone",
+                "--",
+                "https://u:SECRETSECRET@h/r\u{1b}",
+                // the ESC sits inside the secret: escaped first, it would no longer be found
+                "https://h/q?sig=SECRET\u{1b}SECRET",
+            ],
+            "fatal: one\u{1b}[31m\u{202e}\nhint: two\rmore",
+        );
+        assert_eq!(
+            msg,
+            "git clone -- https://***@h/r\\u{1b} https://h/q?*** failed: fatal: one\\u{1b}[31m\\u{202e}\nhint: two\\u{d}more"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fetch_archive_escapes_the_source_it_refuses() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = tar_gz(dir.path(), "esc", |root| {
+            write(&root.join("demo/pack.yaml"), "name: demo\n");
+            std::os::unix::fs::symlink("/", root.join("l")).unwrap();
+        });
+        let curl = fake_curl(dir.path(), &format!("cp '{}' \"$out\"", archive.display()));
+        let tmp_root = dir.path().join("tmp");
+        fs::create_dir_all(&tmp_root).unwrap();
+        let err = retry_busy(|| {
+            fetch_archive(
+                &curl,
+                "https://h/a\u{1b}[31m.tar.gz",
+                &dir.path().join("cache/src"),
+                &tmp_root,
+            )
+        })
+        .unwrap_err()
+        .to_string();
+        assert_eq!(
+            err,
+            "refusing archive https://h/a\\u{1b}[31m.tar.gz: link 'l' points outside the archive"
+        );
+    }
+
+    #[test]
+    fn download_to_escapes_the_url_it_refuses() {
+        let err = download_to("true", "http://h/a\u{1b}[31m\u{202e}", Path::new("unused"))
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "download http://h/a\\u{1b}[31m\\u{202e} refused: archive sources must use an https:// URL"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn download_to_masks_and_escapes_curl_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let curl = fake_curl(
+            dir.path(),
+            r"printf 'curl: (22) https://h/a.tar.gz?sig=SECRETSECRET\nsecond\r\033[31m\007\n' >&2; exit 22",
+        );
+        let out = dir.path().join("a.tar.gz");
+        let err = retry_busy(|| download_to(&curl, "https://h/a.tar.gz?sig=SECRETSECRET", &out))
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "download https://h/a.tar.gz?*** failed (exit status: 22): curl: (22) https://h/a.tar.gz?***\nsecond\\u{d}\\u{1b}[31m\\u{7}"
+        );
+    }
+
+    /// `unzip` echoes the path it cannot open raw (measured: `tar` does not), so a
+    /// missing `x<ESC>[31m.zip` puts an ESC on its stderr.
+    #[cfg(unix)]
+    #[test]
+    fn list_archive_entries_escapes_the_tool_stderr() {
+        if std::process::Command::new("unzip")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
+            return; // no `unzip` on this host
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("x\u{1b}[31m.zip");
+        let err = list_archive_entries(&missing, true, "lbl", EXTRACT_LIMITS)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.starts_with("failed to list archive entries for lbl: "),
+            "{err}"
+        );
+        assert!(!err.contains('\u{1b}'), "{err:?}");
+        assert!(err.contains("x\\u{1b}[31m.zip"), "{err}");
+    }
+
+    /// The name keeps its real backslash (so the guard refuses it) and its ESC is shown escaped.
+    #[cfg(unix)]
+    #[test]
+    fn extract_archive_escapes_an_unsafe_entry_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let res = {
+            let _g = armadai_core::test_support::env_lock();
+            let old = std::env::var_os("LC_ALL");
+            // SAFETY: serialised by `env_lock`, restored below
+            unsafe { std::env::set_var("LC_ALL", "C") };
+            let archive = tar_gz(dir.path(), "n", |root| {
+                write(&root.join("..\\\u{1b}[31m.md"), "x")
+            });
+            let res = extract_archive(&archive, &dir.path().join("out"), "lbl", EXTRACT_LIMITS);
+            // SAFETY: as above
+            unsafe {
+                match old {
+                    Some(v) => std::env::set_var("LC_ALL", v),
+                    None => std::env::remove_var("LC_ALL"),
+                }
+            }
+            res
+        };
+        assert_eq!(
+            res.unwrap_err().to_string(),
+            r"refusing to extract archive lbl: unsafe entry path './..\\u{1b}[31m.md' (zip-slip guard)"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reject_escaping_links_escapes_the_link_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink("/", dir.path().join("l\u{1b}[31m")).unwrap();
+        let err = reject_escaping_links(dir.path(), "lbl")
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "refusing archive lbl: link 'l\\u{1b}[31m' points outside the archive"
+        );
+    }
+
+    #[test]
+    fn sync_warning_escapes_and_masks_the_url() {
+        assert_eq!(
+            sync_warning(
+                "https://h/a\u{1b}[31m\u{202e}?sig=SECRETSECRET",
+                &anyhow::anyhow!("boom")
+            ),
+            "  warn: failed to sync starter source https://h/a\\u{1b}[31m\\u{202e}?***: boom"
+        );
+        let url = "https://h/x?sig=SECRETSECRET";
+        assert_eq!(
+            sync_warning(url, &anyhow::anyhow!("at {url}")),
+            "  warn: failed to sync starter source https://h/x?***: at https://h/x?***"
+        );
     }
 }

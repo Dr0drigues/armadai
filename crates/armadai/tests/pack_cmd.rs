@@ -4343,3 +4343,72 @@ fn pack_sync_refuses_an_archive_with_a_backslash_name() {
     );
     assert!(find_named(&env.config().join("registry/starters"), "a.md").is_empty());
 }
+
+// ---- #502: the messages of a failing source escape what it cites ----
+
+/// The source of `pack sync` and `pack add`, as `registries.yaml` writes it (escaped YAML),
+/// with an ESC, a bidi mark and a secret in its query.
+const HOSTILE_YAML: &str = "https://example.com/a\\e[31m\\u202eb.tar.gz?sig=SECRETSECRET";
+
+/// A `curl` that fails with exit 22 and a stderr full of control characters and the URL.
+fn hostile_curl(env: &Env) -> String {
+    let bin = env.dir.path().join("hostilebin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let curl = bin.join("curl");
+    std::fs::write(
+        &curl,
+        "#!/bin/sh\nwhile [ $# -gt 1 ]; do shift; done\n\
+         printf 'curl: (22) %s \\033[31m\\007 \\r\\342\\200\\256 end\\n' \"$1\" >&2\nexit 22\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
+}
+
+/// What a failing `HOSTILE_YAML` source shows: the URL masked then escaped, once in the
+/// prefix and once in the `curl` error, the `curl` stderr masked then escaped.
+const HOSTILE_SHOWN: &str = "https://example.com/a\\u{1b}[31m\\u{202e}b.tar.gz?***";
+const HOSTILE_DETAIL: &str = "failed (exit status: 22): curl: (22) https://example.com/a\\u{1b}[31m\\u{202e}b.tar.gz?*** \\u{1b}[31m\\u{7} \\u{d}\\u{202e} end";
+
+fn no_raw_control(text: &str) {
+    for bad in ['\u{1b}', '\u{7}', '\r', '\u{202e}'] {
+        assert!(!text.contains(bad), "{bad:?} in {text:?}");
+    }
+    assert!(!text.contains("SECRETSECRET"), "{text}");
+}
+
+#[test]
+fn sync_escapes_and_masks_a_failing_archive_source() {
+    let env = Env::new();
+    put(
+        &env.config(),
+        "registries.yaml",
+        &format!("starters:\n  - url: \"{HOSTILE_YAML}\"\n"),
+    );
+    let path = hostile_curl(&env);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    no_raw_control(&run.err);
+    let want = format!(
+        "  warn: failed to sync starter source {HOSTILE_SHOWN}: download {HOSTILE_SHOWN} {HOSTILE_DETAIL}"
+    );
+    assert!(run.err_has(&want), "{}", run.err);
+}
+
+#[test]
+fn add_escapes_a_failing_source() {
+    let env = Env::new();
+    let path = hostile_curl(&env);
+    let source = "https://example.com/a\u{1b}[31m\u{202e}b.tar.gz?sig=SECRETSECRET";
+    let run = env.run(
+        &["pack", "add", "demo", "--source", source],
+        &[("PATH", &path)],
+    );
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    no_raw_control(&run.err);
+    let want = format!(
+        "Error: warn: failed to sync starter source {HOSTILE_SHOWN}: download {HOSTILE_SHOWN} {HOSTILE_DETAIL}"
+    );
+    assert!(run.err_has(&want), "{}", run.err);
+}

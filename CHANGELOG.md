@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Security
+
+- The URLs, archive entry names and tool outputs (`curl`, `git`, `tar`, `unzip`) that the messages of a source synchronisation quote (`pack sync`, `pack add`, `init --pack`, `skills sync`, `skills add`, `update`, `models sync`) no longer send a control or bidirectional-text character to your terminal: each one is shown in the `\u{...}` form (a newline or a tab in a tool's output is kept). The stderr of `curl` is masked like the URL (#502).
+
 ### Fixed
 
 - A `.tar.gz` pack source with a non-ASCII file name is no longer refused when `tar` lists names in escaped form (the C locale, for example `LANG` empty): the escaping is decoded before the zip-slip guard, which is unchanged, so a real backslash in a name is still refused (#501).

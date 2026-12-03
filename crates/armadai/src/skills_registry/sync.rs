@@ -3,6 +3,7 @@ use std::process::Command;
 
 use armadai_core::config::skills_registry_dir;
 use armadai_core::registries::{mask_url_secrets, redact_url};
+use armadai_core::starter::{printable, printable_text};
 
 use crate::starters_registry::path_arg;
 
@@ -50,7 +51,7 @@ pub fn parse_source(source: &str) -> Option<(String, String)> {
 /// leave the cache directory: a source starting with `-`, an owner or repo outside
 /// `[A-Za-z0-9._-]`, starting with `-`, or equal to `.` / `..`.
 pub fn check_source(source: &str) -> anyhow::Result<(String, String)> {
-    let shown = redact_url(source);
+    let shown = printable(&redact_url(source));
     if source.starts_with('-') {
         anyhow::bail!("Invalid source '{shown}'. A source cannot start with '-'.");
     }
@@ -96,7 +97,7 @@ pub fn sync_all(sources: &[String]) -> anyhow::Result<Vec<PathBuf>> {
             Ok(dir) => dirs.push(dir),
             Err(e) => eprintln!(
                 "  warn: failed to sync {}: {}",
-                redact_url(source),
+                printable(&redact_url(source)),
                 mask_url_secrets(&e.to_string(), source)
             ),
         }
@@ -119,7 +120,7 @@ fn clone(url: &str, dest: &Path) -> anyhow::Result<()> {
         anyhow::bail!(
             "git clone failed for {}: {}",
             redact_url(url),
-            mask_url_secrets(&stderr, url)
+            printable_text(&mask_url_secrets(&stderr, url))
         );
     }
 
@@ -138,7 +139,7 @@ fn pull(repo: &Path, source: &str) -> anyhow::Result<()> {
         anyhow::bail!(
             "git pull failed for {}: {}",
             repo.display(),
-            mask_url_secrets(&stderr, source)
+            printable_text(&mask_url_secrets(&stderr, source))
         );
     }
 

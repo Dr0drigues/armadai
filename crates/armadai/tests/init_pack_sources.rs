@@ -604,3 +604,25 @@ fn an_ambiguity_escapes_control_characters_in_folders() {
     );
     assert_eq!(err, expected);
 }
+
+/// #502: a user source that fails to sync is announced with its URL escaped.
+#[test]
+fn init_pack_escapes_a_failing_source_warning() {
+    let env = Env::new();
+    std::fs::write(
+        env.path(&env.config).join("registries.yaml"),
+        "starters:\n  - url: \"https://p.example/x\\e[31mRED\\a\\u202e/s.tar.gz?sig=SECRETSECRET\"\n",
+    )
+    .unwrap();
+    let (ok, err) = env.run(&["init", "--pack", "nope"]);
+    assert!(!ok, "{err}");
+    let shown = "https://p.example/x\\u{1b}[31mRED\\u{7}\\u{202e}/s.tar.gz?***";
+    let prefix = format!(
+        "  warn: failed to sync starter source {shown}: download {shown} failed (exit status: "
+    );
+    assert!(err.lines().any(|l| l.starts_with(&prefix)), "{err}");
+    for bad in ['\u{1b}', '\u{7}', '\u{202e}'] {
+        assert!(!err.contains(bad), "{bad:?} in {err:?}");
+    }
+    assert!(!err.contains("SECRETSECRET"), "{err}");
+}
