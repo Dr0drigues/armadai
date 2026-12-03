@@ -458,32 +458,13 @@ mod tests {
             o = outer.path().display()
         );
         let dir = pack(&["tests/h.sh"], &[("tests/h.sh", &script)]);
-        let run = || {
-            // the child inherits the process environment: set it under the lock
-            let _g = armadai_core::test_support::env_lock();
-            let set = [
-                ("HOME", outer.path().to_path_buf()),
-                ("CLAUDE_CONFIG_DIR", outer.path().to_path_buf()),
-                ("ARMADAI_CONFIG_DIR", outer.path().to_path_buf()),
-            ];
-            let old: Vec<_> = set.iter().map(|(k, _)| (*k, std::env::var_os(k))).collect();
-            for (k, v) in &set {
-                // SAFETY: serialised by `env_lock`, restored below
-                unsafe { std::env::set_var(k, v) };
-            }
-            let r = run_pack(dir.path(), LIMIT).unwrap();
-            for (k, v) in old {
-                // SAFETY: as above
-                unsafe {
-                    match v {
-                        Some(v) => std::env::set_var(k, v),
-                        None => std::env::remove_var(k),
-                    }
-                }
-            }
-            r
-        };
-        let r = run();
+        // the child inherits the process environment: the guard sets it under the lock
+        let o = outer.path().to_str().unwrap();
+        let _env = armadai_core::test_support::IsolatedConfigDir::enter()
+            .with_var("HOME", Some(o))
+            .with_var("CLAUDE_CONFIG_DIR", Some(o))
+            .with_var("ARMADAI_CONFIG_DIR", Some(o));
+        let r = run_pack(dir.path(), LIMIT).unwrap();
         assert_eq!(verdicts(&r), [("tests/h.sh", &Verdict::Ok)], "{r:?}");
         // nothing was written under the caller's folders
         assert!(std::fs::read_dir(outer.path()).unwrap().next().is_none());
