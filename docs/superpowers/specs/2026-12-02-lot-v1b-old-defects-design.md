@@ -84,6 +84,8 @@ Crate : `armadai` (`starters_registry/mod.rs`).
 
 Constat (existe encore). `printable` (`armadai-core/src/starter.rs:179`) n'échappe que `is_control()` : U+202E (bidi) et ses voisins (U+200B-200F, U+2028-2029, U+202A-202E, U+2066-2069, U+FEFF, catégories Cf et Zl) passent tels quels. Il n'est appliqué qu'à `init` (`cli/init.rs:138`, `175`, `185`). Non protégés (relevé par balayage mécanique, non prouvé exhaustif ; les points 5 à 7 sont à relire ligne à ligne au plan) :
 1. `sync_warning` (`starters_registry/mod.rs:619`) : masque les secrets de l'URL mais pas les caractères de contrôle ; appelé de `mod.rs:629`, `pack/mod.rs:140` et `714`, `cli/pack.rs:352`, `cli/init.rs:388`.
+
+   Note du 2026-12-03 : la liste ci-dessus n'était pas complète. Dimitri a décidé « Les ajouter (Recommandé) » : U+00AD, U+061C, U+180E et U+2060–U+2064 sont échappés eux aussi (plan, T4b).
 2. `download_to` (`mod.rs:591-598`) : la stderr de `curl` est reprise telle quelle, sans `mask_url_secrets` (curl cite parfois l'URL), sans `printable`. Même fonction pour `pack/cache.rs`, `update`, `cli/models.rs:110`.
 3. Refus zip-slip (`mod.rs:303`) : le nom d'entrée est cité brut.
 4. `list_archive_entries` (`mod.rs:~275`) : la stderr de `tar` ou `unzip` est reprise brute.
@@ -92,7 +94,7 @@ Constat (existe encore). `printable` (`armadai-core/src/starter.rs:179`) n'écha
 7. `cli/init.rs:488` (`note: ... {source}`) : masquage non vérifié.
 
 Comportement attendu :
-- `printable` échappe aussi la liste ci-dessus (liste écrite à la main, `std` n'a pas de catégorie Cf ; ses appelants de `init` en profitent). Forme inchangée : `\u{202e}`.
+- `printable` échappe aussi la liste ci-dessus (liste écrite à la main, `std` n'a pas de catégorie Cf ; ses appelants de `init` en profitent). Forme inchangée : `\u{202e}`. Depuis la décision du 2026-12-03 (« Les ajouter (Recommandé) »), la liste comprend aussi U+00AD, U+061C, U+180E et U+2060–U+2064 (plan, T4b).
 - Une fonction sœur `printable_text` (même liste) laisse passer `\n` et `\t` : elle sert aux sorties multi-lignes d'outils (stderr de git, curl, tar), où tout échapper rendrait le message illisible ; `\r`, `\e` et le reste restent échappés (un `\r` peut effacer une ligne).
 - Passent par ces fonctions, après masquage : `sync_warning`, `git_failure`, `download_to` (stderr masquée avec `mask_url_secrets` puis `printable_text`), les deux messages de `list_archive_entries`/`extract_archive`, les messages de `skills_registry/sync.rs`. Les `eprintln!("{e}")` des points 6 et 7 sont lus un par un au plan : soit l'erreur est déjà sûre à sa source, soit elle passe par `printable_text` ; le plan en livre la liste vérifiée.
 - Le texte de chaque message ne change pas.
