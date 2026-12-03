@@ -136,7 +136,7 @@ Les flèches portent la dépendance : une fonction dont la tâche suivante a bes
 **État (2026-12-03, tête `c849861`).**
 - T1 approuvée par `guardian` (`358d424`), T2 approuvée (`f7b2a90`), T3 approuvée (`1b4b445`).
 - Revue de la branche par `reviewer` à `2463b7d` : `rejected-task` sur T3 (avec une source à majuscule, toute commande qui lit le projet sortait en code 1 et le gate refusait toute délégation sous `policy.delegation: strict`, jusqu'au premier `pack sync` ; plus deux lignes de rejet, `CHANGELOG.md:18` et un commentaire de `registries.rs`). Dimitri a tranché le 2026-12-02 (« Relire l'ancien dossier », « Dire « dépôt cloné » »), puis « Étendre le repli (Recommandé) » aux URL à fragment.
-- T3b-a approuvée (`937d09a`). T3b-b approuvée (`c5604ce`, après le rejet de `32966d5`). T3c construite (`6f5fb0a`, `4192a30`, `947acbe`, `c849861`), **en ré-revue** par `guardian` après le rejet de `6f5fb0a`.
+- T3b-a approuvée (`937d09a`). T3b-b approuvée (`c5604ce`, après le rejet de `32966d5`). T3c approuvée (`af90020`), après les rejets de `6f5fb0a` (jeton du fragment dans deux messages, identifiants non testés) et de `c849861` (sites `shown_in` de la couche standards sans test) ; correctifs `4192a30`, `947acbe`, `c849861`, `af90020`. Suite : nouvelle revue de la branche de la PR 1.
 - **Suite** : approbation de T3c, nouvelle revue de la branche par `reviewer`, validation par `validator` (dont la sonde Windows de T1), essai par script (`essai.sh`, § 4), fusion de la PR 1, puis release `1.0.0-rc.16` (Dimitri, 2026-12-02 : « ok pour la rc.16 après la PR 1 ») et l'issue de durcissement (manifeste de link commité, non gardé).
 - T1, T2, T3, T3b-a et T3b-b ne sont pas à refaire.
 
@@ -502,7 +502,7 @@ Tests :
 
 **Origine.** À l'approbation de T3b-a, `guardian` a relevé un point **déduit** : v1-a (#544) a changé le préfixe lisible d'une URL à `#fragment` (le fragment ne fait plus partie du nom), donc sa clé longue diffère aussi de celle de rc.15, avec le même arrêt de `link` jusqu'au `pack sync` et le même refus du gate sous `strict`. Dimitri, 2026-12-02 : « Étendre le repli (Recommandé) », en mesurant d'abord.
 
-**Livré** (`6f5fb0a`, rejeté par `guardian` ; correctifs `4192a30`, `947acbe`, `c849861`, **en ré-revue**). `6f5fb0a` touche à la fois `armadai-core` (`registries.rs`) et `crates/armadai` (`pack/cache.rs`, tests, CHANGELOG), contrairement à la coupe par domaine de T3b ; les correctifs ont été confiés à `cli-specialist`. Elle se relit comme une seule tâche.
+**Livré** (`6f5fb0a`, rejeté par `guardian` ; correctifs `4192a30`, `947acbe`, `c849861`, puis `af90020` après le rejet de `c849861` ; approuvée à `af90020`). `6f5fb0a` touche à la fois `armadai-core` (`registries.rs`) et `crates/armadai` (`pack/cache.rs`, tests, CHANGELOG), contrairement à la coupe par domaine de T3b ; les correctifs ont été confiés à `cli-specialist`. Elle se relit comme une seule tâche.
 
 Mesure au binaire rc.15 (`pack add` sur une source locale, faux `curl`), avant tout code :
 - seules changent de nom, en plus des URL à majuscule, les **archives à fragment sans requête** : rc.15 coupait l'URL montrée au seul `?`, et le fragment restait dans le préfixe ;
@@ -537,7 +537,7 @@ Le nom du dossier de rc.15 peut contenir le **jeton du fragment** (`…_p.tar.gz
   - `versions_at(read, shown)` (`cache.rs:265`) : l'avertissement `… is not readable` nomme le chemin sous la clé courante (`versions_in`, l.258-263).
 - [x] Aucun texte visible nouveau : les messages gardent leur texte, seul le chemin cité change pour celui de la clé courante.
 
-Tests (les mutations ci-dessous sont celles qui doivent les faire rougir ; ce plan ne les a pas vues, `guardian` les rejoue en ré-revue) :
+Tests (les mutations ci-dessous sont celles qui doivent les faire rougir ; toutes vues rouges par le constructeur et rejouées par `guardian` ; s'y ajoutent les deux mutations de la couche standards, `map_err` retiré de `native_pack::files` et de `StarterPack::load`, rouges sur `a_standards_pack_under_the_rc15_folder_is_refused_without_its_token`) :
 - `cache_key_rc15_is_the_key_rc15_gave` (`registries.rs:659`) : sept URL, chacune égale à la clé que le binaire rc.15 a donnée (majuscule dans le chemin, hôte à majuscule `https://Example.com/x`, fragment, majuscule et fragment, fragment-jeton, identifiants et fragment — ajouté à `4192a30` sur le rejet de `6f5fb0a`, fragment suivi de `?`) ; cinq URL rendent `None` (minuscules, requête, requête puis fragment, fragment vide, schéma en majuscules). Mutations : couper aussi au `#` ; garder les identifiants dans le préfixe ; retirer le `None` de l'égalité.
 - `link_and_the_gate_read_a_snapshot_left_under_the_rc15_key` (`pack_link.rs:1277`) : boucle sur l'URL à majuscule et l'URL à fragment ; ligne de rapport exacte `claude: pack demo: compiled (1.0.0 (111111111111), from the cache)`, sorties égales à celles de la référence, gate muet et en succès, registre identique octet pour octet, aucun dossier sous la clé courante.
 - `no_message_shows_the_fragment_token_of_the_rc15_folder_name` (`pack_link.rs:1377`) : plusieurs commandes de lecture sur un projet dont le dossier rc.15 porte le jeton ; aucune sortie ne contient le jeton, et l'avertissement de `versions.yaml` illisible nomme le chemin sous la clé courante.
