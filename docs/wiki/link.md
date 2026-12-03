@@ -111,6 +111,28 @@ A link that stays inside `.armadai` is read as before. Only `link` refuses: `val
 | `ui.panel: true` | the mod of the plugin `armadai-ui`: `hooks/hooks.json`, `hooks/register.js` (embedded in the binary, written as is) and `panel.json` (`ui.documents`, default `["docs"]`), plus the plugin and its two `.claude/settings.json` entries when `ui.subagent_status_line` has not already written them (the plugin's own `settings.json` stays that key's). Reported `approximated`: it runs JavaScript and the `armadai` command with your permissions and needs Claude Code 2.1.318 or later. The same rules as for `ui.subagent_status_line` apply to a user value on a plugin key, to a plugin you already have and to `native.claude`. The other targets report `not-compiled (Claude Code only)`. See [Flow status](flow-status.md#panel-mod) |
 | `ui.flow_band: true` | the same mod and plugin as `ui.panel` (the two keys share the files; the mod is written when either is on), and in `panel.json` `"band": true`; without `ui.panel`, `panel.json` is `{"band": true, "pane": false}` (no panel opens, no documents are listed). The mod draws a one-line band above the prompt with the run in progress, refreshed every 2 s. Reported `approximated` (`a band above the prompt drawn by the armadai-ui mod (terminal and Desktop), refreshed from flow status every 2 s`), with the same rules as `ui.panel` for a user value on a plugin key, a plugin you already have and `native.claude`. With both keys on, a mod file left in place is reported under both. The other targets report `not-compiled (Claude Code only)`. See [Flow status](flow-status.md#band-mod) |
 
+### Running a subagent in a worktree
+
+Claude Code can run a subagent in a temporary git worktree, an isolated copy of the repository (`isolation: worktree` in its frontmatter). ArmadAI has no portable field for it: set it through `native.claude`, which `link` copies into `.claude/agents/<id>.md` and reports as `agent <id> native: compiled`.
+
+```markdown
+---
+description: Applies mechanical refactors across many files
+native:
+  claude:
+    isolation: worktree
+---
+```
+
+What to know before using it (Claude Code documentation, read on 2026-12-03):
+
+- The worktree branches from the repository's default branch, not from the branch you are on: a subagent does not see the commits of your lot branch unless your Claude Code settings set `worktree.baseRef` to `"head"`.
+- The subagent takes its `CLAUDE.md` and rules from the main conversation, not from its worktree: when the worktree is in the default location (`.claude/worktrees/`), a `CLAUDE.md` or `.claude/rules/` that differs on the worktree's branch is not loaded.
+- With agent teams enabled, a subagent started with a name runs as a teammate in the main session's folder: the `isolation` of its frontmatter does not prevent it.
+- A worktree with no change can be removed as soon as the subagent finishes; one with changes stays until the periodic cleanup (`cleanupPeriodDays`).
+
+Codex, Copilot and OpenCode ignore `native.claude`.
+
 <a id="the-lot-journal-and-the-session-link"></a>
 ### The lot journal and the session link
 

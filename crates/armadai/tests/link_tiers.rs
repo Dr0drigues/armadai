@@ -225,3 +225,44 @@ fn link_opens_no_connection() {
     }
     assert!(!witness.exists(), "link ran curl or git");
 }
+
+/// The lines between the two `---` of a Markdown file.
+fn frontmatter(md: &str) -> Vec<&str> {
+    md.lines().skip(1).take_while(|l| *l != "---").collect()
+}
+
+/// Mutation this catches: `merge_native` no longer passing `isolation` through (the
+/// frontmatter loses the line), or the report losing its `agent <id> native` entry.
+#[test]
+fn native_claude_isolation_reaches_the_subagent_frontmatter() {
+    let env = Env::new();
+    let agents = env.root().join(".armadai/agents");
+    std::fs::write(
+        agents.join("iso.md"),
+        "---\ndescription: d\nnative:\n  claude:\n    isolation: worktree\n---\nB\n",
+    )
+    .unwrap();
+    std::fs::write(agents.join("dev.md"), "---\ndescription: d\n---\nB\n").unwrap();
+    let report = env.report("claude");
+
+    let iso = env.read(".claude/agents/iso.md");
+    assert!(frontmatter(&iso).contains(&"isolation: worktree"), "{iso}");
+    let dev = env.read(".claude/agents/dev.md");
+    assert!(
+        !frontmatter(&dev)
+            .iter()
+            .any(|l| l.starts_with("isolation:")),
+        "{dev}"
+    );
+
+    let native = |id: &str| {
+        report
+            .iter()
+            .filter(|e| e["element"] == format!("agent {id} native"))
+            .collect::<Vec<_>>()
+    };
+    let iso_native = native("iso");
+    assert_eq!(iso_native.len(), 1, "{report:?}");
+    assert_eq!(iso_native[0]["status"], "compiled");
+    assert!(native("dev").is_empty(), "{report:?}");
+}
