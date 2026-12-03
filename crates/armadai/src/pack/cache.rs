@@ -159,7 +159,7 @@ pub fn ensure_snapshot_in(
     let clone = registry.join("starters").join(cache_key(&source.url));
     let label = format!("{pack} {}", available.version);
     match (source.resolved_kind(), &available.commit) {
-        _ if earlier != dest && earlier.is_dir() => {
+        _ if earlier != dest && earlier.symlink_metadata().is_ok_and(|m| m.is_dir()) => {
             copy_tree(&earlier, &tree)?;
             if source.resolved_kind() == SourceKind::Archive {
                 let found = tree_digest(&tree)?;
@@ -630,6 +630,40 @@ mod tests {
         // source is never read for it
         let lower_new = registry.join("packs").join(cache_key(lower)).join(&rel);
         assert_eq!(store_path_to_read(registry, lower, &rel), lower_new);
+    }
+
+    #[test]
+    fn a_link_left_in_the_rc15_folder_is_not_copied() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path().join("registry");
+        let source = RegistrySource {
+            url: "https://example.com/Org/packs.git".into(),
+            kind: None,
+        };
+        let id = "1".repeat(40);
+        let clone = registry.join("starters").join(cache_key(&source.url));
+        fs::create_dir_all(&clone).unwrap();
+        git(&clone, &["init", "-q"]);
+        git(&clone, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        let foreign = tmp.path().join("foreign");
+        fs::create_dir_all(&foreign).unwrap();
+        fs::write(foreign.join("secret"), "not a pack").unwrap();
+        let old = registry
+            .join("packs")
+            .join(cache_key_rc15(&source.url).unwrap())
+            .join("demo");
+        fs::create_dir_all(&old).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&foreign, old.join(&id)).unwrap();
+        let at = Available {
+            version: "1.0.0".into(),
+            tag: None,
+            commit: Some(id.clone()),
+            digest: None,
+        };
+        let r = ensure_snapshot_in(&registry, &source, "demo", "demo", &at);
+        assert!(r.is_err());
+        assert!(!snapshot_dir_in(&registry, &source.url, "demo", &id).exists());
     }
 
     /// Plays the archive download: puts a local folder where the cache goes.

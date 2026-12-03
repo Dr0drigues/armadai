@@ -923,6 +923,87 @@ fn write_all(dir: &Path, files: &[(PathBuf, Vec<u8>, bool)]) -> anyhow::Result<(
 mod tests {
     use super::*;
 
+    #[test]
+    fn check_entry_takes_over_a_lost_commit_held_only_by_the_rc15_cache() {
+        use armadai_core::registries::cache_key_rc15;
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path();
+        let url = "https://example.com/Org/packs.git";
+        let c = "1".repeat(40);
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}");
+        };
+        // a clone that does not hold `c`
+        let clone = registry.join("starters").join(cache_key(url));
+        std::fs::create_dir_all(&clone).unwrap();
+        git(&clone, &["init", "-q"]);
+        git(&clone, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        let store = registry.join("packs").join(cache_key(url));
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::write(
+            store.join("versions.yaml"),
+            "format: 1\npacks:\n  demo:\n    path: demo\n    versions: []\n",
+        )
+        .unwrap();
+        let old = registry.join("packs").join(cache_key_rc15(url).unwrap());
+        let held = old.join("demo").join(&c).join("agents/a.md");
+        std::fs::create_dir_all(held.parent().unwrap()).unwrap();
+        std::fs::write(&held, "A\n").unwrap();
+        let before = snapshot_tree(&old);
+
+        let sources = vec![RegistrySource {
+            url: url.into(),
+            kind: None,
+        }];
+        let synced = BTreeSet::from([url.to_string()]);
+        let mut lost = BTreeSet::new();
+        let lock = lock::PackLock {
+            format: 1,
+            pack: "demo".into(),
+            source: url.into(),
+            resolved: lock::Resolved {
+                version: "1.0.0".into(),
+                tag: None,
+                commit: Some(c.clone()),
+                digest: None,
+            },
+        };
+        let failed = check_entry(registry, &sources, &synced, &mut lost, "pack", &lock, false);
+        assert_eq!(failed, 0);
+        assert!(lost.is_empty());
+        let taken = cache::snapshot_dir_in(registry, url, "demo", &c).join("agents/a.md");
+        assert_eq!(std::fs::read_to_string(taken).unwrap(), "A\n");
+        assert_eq!(snapshot_tree(&old), before);
+    }
+
+    /// Every file under `dir`: relative path and bytes.
+    fn snapshot_tree(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+        fn walk(base: &Path, dir: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(base, &p, out);
+                } else {
+                    out.insert(
+                        p.strip_prefix(base).unwrap().to_path_buf(),
+                        std::fs::read(&p).unwrap(),
+                    );
+                }
+            }
+        }
+        let mut out = std::collections::BTreeMap::new();
+        walk(dir, dir, &mut out);
+        out
+    }
+
     const SHORT: &str = "https://example.com/packs.tar.gz#TOKENFRAG";
     const LONG: &str = "https://example.com/packs.tar.gz#TOKENFRAGXX";
 
