@@ -1229,19 +1229,23 @@ fn vars_yaml_alone_makes_a_pack_project_use_variables() {
 // A cache left under the key rc.15 gave a URL with an uppercase letter (#492).
 
 const URL_UP: &str = "https://example.com/Org/packs.git";
+/// A fragment: rc.15 kept it in the folder name, the current key does not.
+const URL_FRAG: &str = "https://example.com/packs.tar.gz#frag";
 
-/// A project referencing `demo` from `URL_UP`, locked at `C1`, with the snapshot of `C1`
+/// A project referencing `demo` from `url`, locked at `C1`, with the snapshot of `C1`
 /// under `key` in this machine's cache.
-fn upper_env(key: &str) -> Env {
+fn upper_env(url: &str, key: &str) -> Env {
     let env = Env::new(&[
         (
             ".armadai/project.yaml",
-            "schema_version: 1\ncoordinator: lead\npolicy:\n  delegation: strict\npack: { name: demo, source: 'https://example.com/Org/packs.git', version: latest }\n",
+            &format!(
+                "schema_version: 1\ncoordinator: lead\npolicy:\n  delegation: strict\npack: {{ name: demo, source: '{url}', version: latest }}\n"
+            ),
         ),
         (
             ".armadai/pack.lock",
             &format!(
-                "format: 1\npack: demo\nsource: '{URL_UP}'\nresolved:\n  version: 1.0.0\n  commit: '{C1}'\n"
+                "format: 1\npack: demo\nsource: '{url}'\nresolved:\n  version: 1.0.0\n  commit: '{C1}'\n"
             ),
         ),
     ]);
@@ -1271,10 +1275,16 @@ fn upper_env(key: &str) -> Env {
 
 #[test]
 fn link_and_the_gate_read_a_snapshot_left_under_the_rc15_key() {
-    let old = armadai_core::registries::cache_key_before_492(URL_UP).unwrap();
-    let new = armadai_core::registries::cache_key(URL_UP);
+    for url in [URL_UP, URL_FRAG] {
+        read_the_rc15_key(url);
+    }
+}
+
+fn read_the_rc15_key(url: &str) {
+    let old = armadai_core::registries::cache_key_rc15(url).unwrap();
+    let new = armadai_core::registries::cache_key(url);
     assert_ne!(old.to_lowercase(), new.to_lowercase());
-    let env = upper_env(&old);
+    let env = upper_env(url, &old);
     let registry = env.dir.path().join("config/registry");
     let before = tree(&registry);
 
@@ -1285,7 +1295,7 @@ fn link_and_the_gate_read_a_snapshot_left_under_the_rc15_key() {
             .any(|l| l == "claude: pack demo: compiled (1.0.0 (111111111111), from the cache)"),
         "{text}"
     );
-    let baseline = upper_env(&new);
+    let baseline = upper_env(url, &new);
     baseline.ok(&["link", "--target", "claude"], &[]);
     let linked = env.outputs();
     assert!(linked.contains_key(Path::new(".claude/agents/dev.md")));

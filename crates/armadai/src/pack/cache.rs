@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use armadai_core::registries::{RegistrySource, SourceKind, cache_key, cache_key_before_492};
+use armadai_core::registries::{RegistrySource, SourceKind, cache_key, cache_key_rc15};
 use armadai_core::starter::discover_packs;
 use serde::{Deserialize, Serialize};
 
@@ -94,7 +94,7 @@ pub fn store_dir(url: &str) -> PathBuf {
 }
 
 /// `<registry>/packs/<cache_key(url)>/<rel>` when it exists; else the same path under
-/// the key rc.15 gave `url` ([`cache_key_before_492`]) when that one exists, until the
+/// the key rc.15 gave `url` ([`cache_key_rc15`]) when that one exists, until the
 /// next `pack sync` fills the current one (#492); else the current path. For reading
 /// only: nothing is ever written, moved or deleted under the old key.
 pub fn store_path_to_read(registry: &Path, url: &str, rel: &Path) -> PathBuf {
@@ -102,7 +102,7 @@ pub fn store_path_to_read(registry: &Path, url: &str, rel: &Path) -> PathBuf {
     if current.symlink_metadata().is_ok() {
         return current;
     }
-    match cache_key_before_492(url) {
+    match cache_key_rc15(url) {
         Some(old) => {
             let earlier = registry.join("packs").join(old).join(rel);
             if earlier.symlink_metadata().is_ok() {
@@ -611,7 +611,7 @@ mod tests {
         let rel = Path::new("demo").join("1".repeat(40));
         let old = registry
             .join("packs")
-            .join(cache_key_before_492(upper).unwrap())
+            .join(cache_key_rc15(upper).unwrap())
             .join(&rel);
         let new = registry.join("packs").join(cache_key(upper)).join(&rel);
         assert_ne!(

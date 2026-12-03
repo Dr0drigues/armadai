@@ -4182,7 +4182,7 @@ fn sync_recovers_from_a_rewritten_history() {
 #[cfg(unix)]
 #[test]
 fn pack_sync_moves_a_project_off_the_rc15_cache() {
-    use armadai_core::registries::{cache_key, cache_key_before_492};
+    use armadai_core::registries::{cache_key, cache_key_rc15};
     let env = Env::new();
     let url = "https://example.com/Packs/demo.tar.gz";
     env.registries(&[url]);
@@ -4190,7 +4190,7 @@ fn pack_sync_moves_a_project_off_the_rc15_cache() {
     ok(&env.run(&["pack", "add", "demo"], &[("PATH", &path)]));
 
     // play rc.15: both folders sit under the key it gave the URL
-    let (new, old) = (cache_key(url), cache_key_before_492(url).unwrap());
+    let (new, old) = (cache_key(url), cache_key_rc15(url).unwrap());
     assert_ne!(new.to_lowercase(), old.to_lowercase());
     let reg = env.config().join("registry");
     for zone in ["packs", "starters"] {
