@@ -127,9 +127,9 @@ native:
 What to know before using it (Claude Code documentation, read on 2026-12-03):
 
 - The worktree branches from the repository's default branch, not from the branch you are on: a subagent does not see the commits of your lot branch unless your Claude Code settings set `worktree.baseRef` to `"head"`.
-- The subagent takes its `CLAUDE.md` and rules from the main conversation, not from its worktree: a `CLAUDE.md` or `.claude/rules/` that differs on the worktree's branch is not loaded.
+- The subagent takes its `CLAUDE.md` and rules from the main conversation, not from its worktree: when the worktree is in the default location (`.claude/worktrees/`), a `CLAUDE.md` or `.claude/rules/` that differs on the worktree's branch is not loaded.
 - With agent teams enabled, a subagent started with a name runs as a teammate in the main session's folder: the `isolation` of its frontmatter does not prevent it.
-- A worktree with no change is removed when the subagent finishes; one with changes stays until the periodic cleanup (`cleanupPeriodDays`).
+- A worktree with no change can be removed as soon as the subagent finishes; one with changes stays until the periodic cleanup (`cleanupPeriodDays`).
 
 Codex, Copilot and OpenCode ignore `native.claude`.
 
