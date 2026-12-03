@@ -636,6 +636,7 @@ mod tests {
         assert_eq!(store_path_to_read(registry, lower, &rel), lower_new);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_link_left_in_the_rc15_folder_is_not_copied() {
         let tmp = tempfile::tempdir().unwrap();
@@ -657,7 +658,6 @@ mod tests {
             .join(cache_key_rc15(&source.url).unwrap())
             .join("demo");
         fs::create_dir_all(&old).unwrap();
-        #[cfg(unix)]
         std::os::unix::fs::symlink(&foreign, old.join(&id)).unwrap();
         let at = Available {
             version: "1.0.0".into(),
