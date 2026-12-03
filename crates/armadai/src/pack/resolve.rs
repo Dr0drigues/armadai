@@ -22,11 +22,10 @@ pub fn parse_range(s: &str) -> Result<Range, String> {
         return Ok(Range::Exact(v));
     }
     semver::VersionReq::parse(s).map(Range::Req).map_err(|e| {
-        // the range comes from `project.yaml`: shown escaped
+        // the range comes from `project.yaml`: shown escaped (`e` escapes its own character)
         format!(
-            "`{}` is not `latest`, a version or a version range: {}",
-            printable(s),
-            printable(&e.to_string())
+            "`{}` is not `latest`, a version or a version range: {e}",
+            printable(s)
         )
     })
 }

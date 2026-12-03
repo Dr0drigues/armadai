@@ -111,10 +111,7 @@ pub(crate) fn read_listed(
         if meta.file_type().is_symlink() {
             let to_dir = std::fs::metadata(&path).is_ok_and(|m| m.is_dir());
             if strict && (listed(&rel) || to_dir) {
-                bail!(
-                    "{} is a symbolic link, refused",
-                    printable(&path.display().to_string())
-                );
+                bail!("{} is a symbolic link, refused", path.display());
             }
             // not strict: a link to a file is read through, to look at it only
             if !strict
