@@ -196,3 +196,28 @@ fn a_bad_ui_document_folder_exits_1_with_the_exact_line() {
         "{out}"
     );
 }
+
+#[test]
+fn validate_refuses_a_registries_key_in_project_yaml() {
+    // Project registries were dropped on purpose (#479): they live in the user's registries.yaml.
+    let dir = project(&[(
+        ".armadai/project.yaml",
+        "schema_version: 1\nregistries:\n  starters:\n    - https://example.com/s.git\n",
+    )]);
+    let out = validate(&dir, &[])
+        .failure()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8_lossy(&out);
+    let line = format!(
+        "{}/.armadai/project.yaml:2:1: error[invalid-yaml]: unknown field `registries`, expected one of schema_version, name, pack, standards, targets, outputs, coordinator, policy, native, ui, sessions, herdr",
+        dir.path().display()
+    );
+    assert!(out.lines().any(|l| l == line), "{out}");
+    assert!(
+        out.lines().any(|l| l == "1 error(s), 0 warning(s)"),
+        "{out}"
+    );
+}
