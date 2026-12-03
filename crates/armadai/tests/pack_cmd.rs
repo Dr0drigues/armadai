@@ -4287,10 +4287,7 @@ fn pack_sync_accepts_an_archive_with_a_unicode_name_in_the_c_locale() {
         ],
     );
     env.registries(&["https://example.com/packs.tar.gz"]);
-    let run = env.run(
-        &["pack", "add", "demo"],
-        &[("PATH", &path), ("LC_ALL", "C")],
-    );
+    let run = env.run(&["pack", "sync"], &[("PATH", &path), ("LC_ALL", "C")]);
     ok(&run);
     // `é` may come back decomposed (macOS): find the file by its extension and folder
     let found = find_named(&env.config().join("registry/starters"), "a.md");
@@ -4326,21 +4323,10 @@ fn pack_sync_refuses_an_archive_with_a_backslash_name() {
         ],
     );
     env.registries(&["https://example.com/packs.tar.gz"]);
-    let run = env.run(
-        &["pack", "add", "demo"],
-        &[("PATH", &path), ("LC_ALL", "C")],
-    );
-    assert_ne!(run.code, Some(0), "{}{}", run.out, run.err);
-    let line = "unsafe entry path './..\\x' (zip-slip guard)";
-    assert!(
-        run.err
-            .lines()
-            .chain(run.out.lines())
-            .any(|l| l.contains(line)),
-        "{}{}",
-        run.out,
-        run.err
-    );
+    let run = env.run(&["pack", "sync"], &[("PATH", &path), ("LC_ALL", "C")]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let line = "  warn: failed to sync starter source https://example.com/packs.tar.gz: refusing to extract archive https://example.com/packs.tar.gz: unsafe entry path './..\\x' (zip-slip guard)";
+    assert!(run.err_has(line), "{}{}", run.out, run.err);
     assert!(find_named(&env.config().join("registry/starters"), "a.md").is_empty());
 }
 

@@ -631,7 +631,7 @@ Tests :
   - attendu : code 0, et `é.md` présent dans le dossier extrait du cache (chemin rapporté par le constructeur).
 
   Mutation : retirer `decode_tar_name` → rouge.
-- Intégration, critère 5, `pack_sync_refuses_an_archive_with_a_backslash_name` : même archive avec, en plus, un fichier nommé `..\x`. Attendu : la synchronisation échoue avec la ligne existante `refusing to extract archive <label>: unsafe entry path '..\x' (zip-slip guard)` (ligne entière, dans l'avertissement de `sync_warning`), et rien n'est extrait. Mutation : `decode_tar_name` qui retire tout `\` → rouge.
+- Intégration, critère 5, `pack_sync_refuses_an_archive_with_a_backslash_name` : même archive avec, en plus, un fichier nommé `..\x`. Attendu : la synchronisation échoue avec la ligne existante `refusing to extract archive <label>: unsafe entry path './..\x' (zip-slip guard)` (ligne entière, dans l'avertissement de `sync_warning` ; `tar` liste le nom avec son `./`, `pack sync` sort en code 1), et rien n'est extrait. Mutation : `decode_tar_name` qui retire tout `\` → rouge.
 - [ ] Le constructeur lance ces tests deux fois sous macOS : une fois avec `tar` = bsdtar, une fois avec `PATH` préfixé d'un dossier jetable où `tar` est un lien vers `gtar`. Il rapporte les deux résultats, et la mutation rouge dans **au moins** le cas GNU (celui de la CI). Si bsdtar n'échappe pas en locale C, il le dit : le test ne mord alors que sous GNU, ce qui est le cas de la CI.
 - [ ] Doc `starter-packs.md` (contrôles d'archive, l.872-875) : les noms listés par `tar` sont décodés de son échappement avant les contrôles, si bien qu'un nom non ASCII est accepté quelle que soit la locale ; un `\` réel reste refusé.
 - [ ] CHANGELOG `### Fixed` (#501).

@@ -1662,6 +1662,8 @@ pub(crate) mod archive_tests {
         assert_eq!(d(r"a\101.md").as_deref(), Some(r"a\101.md"));
         assert_eq!(d(r"x\").as_deref(), Some(r"x\"));
         assert_eq!(d(r"x\9").as_deref(), Some(r"x\9"));
+        // tar always writes three octal digits: a shorter run is the name's own backslash
+        assert_eq!(d(r"x\05").as_deref(), Some(r"x\05"));
         assert_eq!(d(r"\377"), None, "not UTF-8");
     }
 
