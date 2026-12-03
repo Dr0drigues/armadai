@@ -1,3 +1,9 @@
+## Unreleased
+
+### Fixed
+
+- A `.tar.gz` pack source with a non-ASCII file name is no longer refused when `tar` lists names in escaped form (the C locale, for example `LANG` empty): the escaping is decoded before the zip-slip guard, which is unchanged, so a real backslash in a name is still refused (#501).
+
 ## v1.0.0-rc.16 (2026-12-03)
 
 Sixteenth release candidate, mostly security and robustness fixes ahead of 1.0.0. Most important: `link` and `unlink` could delete a file outside the project through a forged link manifest, for example one committed in a cloned repository (#367); update now. Also: `chrono` replaced by `jiff` and `rustix` upgraded (two RustSec advisories), tokens in the fragment of a source URL masked everywhere, `link` refusing source files linked outside `.armadai` and reporting pack variables left as is, safer `skills` sources, a project no longer found above a `.git` that leads nowhere, locked pack commits kept in the cache, rewritten git histories followed, a lock on `config.yaml`, longer cache folder names for source URLs with an uppercase letter, and the `herdr watch` pane opened to the right. Moving from rc.15: no `link` is needed; `link` now stops on a source file (agent, template, command, flow, automation) that is a symbolic link to a file outside `.armadai`: replace the link by the file, or point it inside `.armadai` (#541); otherwise nothing stops after the update; the cache folders of sources with an uppercase letter or a fragment change name and the old ones are read until the next `pack sync`; run `armadai pack sync` in each project that references a pack, then you may delete the old folders by hand (see below); `pack sync` also masks a token that rc.15 left in clear in `pack.lock` or `project.yaml`, when your `registries.yaml` gives it back.
@@ -27,7 +33,6 @@ Sixteenth release candidate, mostly security and robustness fixes ahead of 1.0.0
 - When such a commit is already gone (taken by a `git gc` before this version), for a lock entry whose snapshot is missing or for a pack installed by copy, `pack sync` names it (`warn: <pack or standards> <name> <version>: commit <12 characters> is no longer in the cache of <source> and its snapshot is gone; run armadai pack update to lock a version the source still has`) instead of printing git's error, and exits non-zero. A lost commit stays lost (#540).
 - A git source whose history was rewritten at the origin (amend, forced branch) is followed: `pack sync` resets its cache to the origin and warns once (`warn: the history of <source> was rewritten at the source; its cache was reset to it`), the source masked, instead of failing at every run. A network failure is still an error (#542).
 - Two `config starters-dir add|remove` run at the same time no longer lose an addition: they take a lock on `config.yaml.lock`, a file that now appears in your ArmadAI config folder and that ArmadAI never deletes (#489).
-- A `.tar.gz` pack source with a non-ASCII file name is no longer refused when `tar` lists names in escaped form (the C locale, for example `LANG` empty): the escaping is decoded before the zip-slip guard, which is unchanged, so a real backslash in a name is still refused (#501).
 
 ### Known limits
 
