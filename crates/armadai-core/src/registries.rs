@@ -130,6 +130,17 @@ pub fn resolved_sources(
 /// `/`, `?` or `#`), so everything after the scheme is masked then: the result never
 /// shows a secret, nor a host that is not the one contacted.
 pub fn redact_url(url: &str) -> String {
+    let shown = redact_credentials(url);
+    // The first of `?` and `#` decides: a `?` after the `#` belongs to the fragment.
+    match shown.find(['?', '#']).map(|i| shown.split_at(i)) {
+        Some((base, tail)) if tail.starts_with('?') => format!("{base}?***"),
+        Some((base, tail)) if tail.len() > 1 => format!("{base}#***"),
+        _ => shown,
+    }
+}
+
+/// `url` with its credentials masked, query and fragment untouched.
+fn redact_credentials(url: &str) -> String {
     // Without a scheme (`user:tok@host:org/repo.git`, `host/a.tar.gz?sig=…`), the
     // same rules apply to the whole string.
     let (scheme, rest) = match url.split_once("://") {
@@ -140,15 +151,9 @@ pub fn redact_url(url: &str) -> String {
     if tail.contains('@') {
         return format!("{scheme}***");
     }
-    let shown = match authority.rfind('@') {
+    match authority.rfind('@') {
         Some(at) => format!("{scheme}***@{}{tail}", &authority[at + 1..]),
         None => url.to_string(),
-    };
-    // The first of `?` and `#` decides: a `?` after the `#` belongs to the fragment.
-    match shown.find(['?', '#']).map(|i| shown.split_at(i)) {
-        Some((base, tail)) if tail.starts_with('?') => format!("{base}?***"),
-        Some((base, tail)) if tail.len() > 1 => format!("{base}#***"),
-        _ => shown,
     }
 }
 
@@ -211,10 +216,24 @@ pub fn mask_url_secrets(text: &str, url: &str) -> String {
 ///   unsafe, path-traversal-shaped directory name) can never produce a key
 ///   equal to `.`/`..`, since the hash suffix is always appended.
 pub fn cache_key(url: &str) -> String {
-    let sanitized: String = redact_url(url)
-        .split(['?', '#'])
-        .next()
-        .unwrap_or_default()
+    if is_plain_url(url) {
+        return short_key(url);
+    }
+    let prefix = readable_prefix(url);
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(url.as_bytes());
+    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}~{hex}")
+}
+
+/// The readable prefix of [`cache_key`].
+fn readable_prefix(url: &str) -> String {
+    prefix_of(redact_url(url).split(['?', '#']).next().unwrap_or_default())
+}
+
+/// Sanitize, truncate and trim `shown` into a folder-name prefix.
+fn prefix_of(shown: &str) -> String {
+    let sanitized: String = shown
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
@@ -227,25 +246,48 @@ pub fn cache_key(url: &str) -> String {
         .collect();
 
     let prefix = sanitized.trim_matches(|c| c == '.' || c == '_');
-    let prefix = if prefix.is_empty() { "src" } else { prefix };
-
-    if is_plain_url(url) {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        url.hash(&mut hasher);
-        let hash = hasher.finish() as u32;
-        return format!("{prefix}-{hash:08x}");
-    }
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(url.as_bytes());
-    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    format!("{prefix}~{hex}")
+    if prefix.is_empty() { "src" } else { prefix }.to_string()
 }
 
-/// A URL that [`cache_key`]'s readable prefix maps one-to-one: a lowercase
-/// `scheme://`, then only `[A-Za-z0-9.-]` and `/` (each `/` becomes `_`, nothing else
-/// changes), starting and ending with a character the prefix does not trim, and short
-/// enough not to be truncated.
-fn is_plain_url(url: &str) -> bool {
+/// `<prefix>-<8 hex>`: the short form, for a plain URL.
+fn short_key(url: &str) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    let hash = hasher.finish() as u32;
+    format!("{}-{hash:08x}", readable_prefix(url))
+}
+
+/// The cache key rc.15 and earlier gave `url`, when it differs from [`cache_key`] (#492):
+/// a URL with an uppercase letter that the old rule took for plain, or one with a
+/// fragment (the old prefix kept it, and so a token: that is the old folder's name, never
+/// to be shown). `None` otherwise (the key did not change). For reading a cache those
+/// versions left, never for writing one.
+pub fn cache_key_rc15(url: &str) -> Option<String> {
+    // rc.15 cut the shown URL at `?` only, so a fragment stayed in the prefix.
+    let prefix = prefix_of(
+        redact_credentials(url)
+            .split('?')
+            .next()
+            .unwrap_or_default(),
+    );
+    let old = if is_plain_url_before_492(url) {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        url.hash(&mut hasher);
+        format!("{prefix}-{:08x}", hasher.finish() as u32)
+    } else {
+        use sha2::{Digest, Sha256};
+        let hex: String = Sha256::digest(url.as_bytes())[..16]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        format!("{prefix}~{hex}")
+    };
+    (old != cache_key(url)).then_some(old)
+}
+
+/// `is_plain_url` as rc.15 and earlier wrote it (uppercase allowed): only for
+/// [`cache_key_rc15`], to find a cache those versions left behind.
+fn is_plain_url_before_492(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
     };
@@ -256,6 +298,25 @@ fn is_plain_url(url: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '/'))
         && rest.starts_with(|c: char| c.is_ascii_alphanumeric())
         && rest.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '-')
+        && url.len() <= 60
+}
+
+/// A URL that [`cache_key`]'s readable prefix maps one-to-one: a lowercase
+/// `scheme://`, then only `[a-z0-9.-]` and `/` (each `/` becomes `_`, nothing else
+/// changes), starting and ending with a character the prefix does not trim, and short
+/// enough not to be truncated. An uppercase letter is excluded: on a case-insensitive
+/// disk (APFS, NTFS) two prefixes that differ only by case name the same folder (#492).
+fn is_plain_url(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    !scheme.is_empty()
+        && scheme.chars().all(|c| c.is_ascii_lowercase())
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '/'))
+        && rest.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && rest.ends_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && url.len() <= 60
 }
 
@@ -584,13 +645,90 @@ starters:
         );
     }
 
-    /// A plain URL keeps the cache directory earlier versions used: no new sync.
+    /// A lowercase plain URL keeps the cache directory earlier versions used: no new sync.
     #[test]
     fn cache_key_of_a_plain_url_is_unchanged() {
         assert_eq!(
-            cache_key("https://github.com/Dr0drigues/armadai-starters"),
-            "https___github.com_Dr0drigues_armadai-starters-7d70fef7"
+            cache_key("https://github.com/github/awesome-copilot.git"),
+            "https___github.com_github_awesome-copilot.git-7d3d803f"
         );
+    }
+
+    /// Every value measured with the rc.15 binary (`pack add` on a local source).
+    #[test]
+    fn cache_key_rc15_is_the_key_rc15_gave() {
+        for (url, old) in [
+            (
+                "https://github.com/Dr0drigues/armadai-starters",
+                "https___github.com_Dr0drigues_armadai-starters-7d70fef7",
+            ),
+            ("https://Example.com/x", "https___Example.com_x-bb5ee18e"),
+            (
+                "https://example.com/p.tar.gz#frag",
+                "https___example.com_p.tar.gz_frag~d1f6524fdbdf9446d6a0e833f280143e",
+            ),
+            (
+                "https://Example.com/p.tar.gz#frag",
+                "https___Example.com_p.tar.gz_frag~48fa7d36eb66b214c47d1fe97efd306c",
+            ),
+            (
+                "https://example.com/p.tar.gz#Tok3nSecret99",
+                "https___example.com_p.tar.gz_Tok3nSecret99~c4ef6a894f93d56c0b6e4e4688ca110b",
+            ),
+            (
+                "https://u:p@example.com/p.tar.gz#tok",
+                "https_______example.com_p.tar.gz_tok~46a64b1411c2261c26dd85be8a580916",
+            ),
+            (
+                "https://example.com/p.tar.gz#frag?x=1",
+                "https___example.com_p.tar.gz_frag~916d90df921bf7d9a7b86bdfba818873",
+            ),
+        ] {
+            assert_eq!(cache_key_rc15(url).as_deref(), Some(old), "{url}");
+        }
+        // The key did not change: lowercase plain, query, query then fragment, empty fragment,
+        // uppercase scheme (long under both rules).
+        for url in [
+            "https://github.com/github/awesome-copilot.git",
+            "https://example.com/p.tar.gz?q=1",
+            "https://example.com/p.tar.gz?a=1#frag",
+            "https://example.com/p.tar.gz#",
+            "HTTPS://example.com/a",
+        ] {
+            assert_eq!(cache_key_rc15(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn cache_key_of_a_url_with_an_uppercase_letter_is_long() {
+        assert_eq!(
+            cache_key("https://github.com/Dr0drigues/armadai-starters"),
+            "https___github.com_Dr0drigues_armadai-starters~e53a3f000eaf5e4d76ac8a5fe71bac25"
+        );
+    }
+
+    /// Compared case-insensitively: on APFS/NTFS two keys that differ by case are one folder.
+    #[test]
+    fn cache_keys_differ_beyond_case() {
+        for (a, b) in [
+            (
+                "https://example.com/Org/Repo",
+                "https://example.com/org/repo",
+            ),
+            ("https://github.com/A/b", "https://github.com/a/b"),
+            // Forged: both gave `-831ece12` before, one folder on APFS (#492).
+            (
+                "https://files.example.com/U/aLIce/StarTERpack.Tar.gz",
+                "https://files.example.com/U/ALICE/StaRTerpAck.Tar.gz",
+            ),
+        ] {
+            let (ka, kb) = (cache_key(a), cache_key(b));
+            assert_ne!(ka.to_lowercase(), kb.to_lowercase());
+            // The short form's 32-bit hash is all that would tell them apart: at least the
+            // key of the URL with an uppercase letter carries the long `~` suffix (both do
+            // for the forged pair).
+            assert!(ka.contains('~') || kb.contains('~'), "{ka} / {kb}");
+        }
     }
 
     #[test]

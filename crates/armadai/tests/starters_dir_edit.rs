@@ -289,3 +289,102 @@ fn a_dangling_symlink_through_a_missing_directory_creates_only_the_target_one() 
         "starters_dirs:\n- /opt/a\n"
     );
 }
+
+/// Runs `n` commands at once, all started before any is waited for; true when all succeed.
+#[cfg(unix)]
+fn run_together(dir: &Path, cmds: &[[String; 2]]) -> Vec<(bool, String)> {
+    let children: Vec<_> = cmds
+        .iter()
+        .map(|c| {
+            std::process::Command::new(assert_cmd::cargo::cargo_bin("armadai"))
+                .current_dir(dir)
+                .env("HOME", dir)
+                .env("ARMADAI_CONFIG_DIR", dir.join("cfg"))
+                .env_remove("XDG_CONFIG_HOME")
+                .env_remove("ARMADAI_STARTERS_DIRS")
+                .args(["config", "starters-dir", &c[0], &c[1]])
+                .stderr(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    children
+        .into_iter()
+        .map(|c| {
+            let o = c.wait_with_output().unwrap();
+            (
+                o.status.success(),
+                String::from_utf8_lossy(&o.stderr).into_owned(),
+            )
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_adds_keep_every_directory() {
+    for round in 0..5 {
+        let (dir, path) = setup(CONFIG);
+        let cmds: Vec<[String; 2]> = (0..10)
+            .map(|i| ["add".to_string(), format!("/opt/conc-{i}")])
+            .collect();
+        for (ok, err) in run_together(dir.path(), &cmds) {
+            assert!(ok, "round {round}: {err}");
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        // the order of concurrent adds varies: strip each expected line (once), the rest is CONFIG
+        let mut rest = text.clone();
+        for i in 0..10 {
+            let line = format!("  - /opt/conc-{i}\r\n");
+            assert_eq!(rest.matches(&line).count(), 1, "round {round}: {text}");
+            rest = rest.replacen(&line, "", 1);
+        }
+        assert_eq!(rest, CONFIG, "round {round}: {text}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_removes_leave_none() {
+    let many: String = (0..10).map(|i| format!("  - /opt/conc-{i}\r\n")).collect();
+    let start = CONFIG.replace("  - /opt/a   # first\r\n", &many);
+    // what ten removes one after the other leave
+    let (wdir, wpath) = setup(&start);
+    for i in 0..10 {
+        let (ok, err) = run(wdir.path(), &["remove", &format!("/opt/conc-{i}")]);
+        assert!(ok, "{err}");
+    }
+    let expected = std::fs::read_to_string(&wpath).unwrap();
+    for round in 0..5 {
+        let (dir, path) = setup(&start);
+        let cmds: Vec<[String; 2]> = (0..10)
+            .map(|i| ["remove".to_string(), format!("/opt/conc-{i}")])
+            .collect();
+        for (ok, err) in run_together(dir.path(), &cmds) {
+            assert!(ok, "round {round}: {err}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            expected,
+            "round {round}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lock_file_that_is_a_link_is_not_followed() {
+    let (dir, path) = setup(CONFIG);
+    let elsewhere = dir.path().join("elsewhere");
+    std::os::unix::fs::symlink(&elsewhere, dir.path().join("cfg/config.yaml.lock")).unwrap();
+    let (ok, err) = run(dir.path(), &["add", "/opt/b"]);
+    assert!(!ok, "the add must fail");
+    let want = format!(
+        "cannot write next to {}",
+        dir.path().join("cfg/config.yaml").display()
+    );
+    assert!(err.lines().any(|l| l == format!("Error: {want}")), "{err}");
+    assert!(!elsewhere.exists(), "the link was followed");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), CONFIG);
+}

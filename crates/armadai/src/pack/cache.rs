@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use armadai_core::registries::{RegistrySource, SourceKind, cache_key};
+use armadai_core::registries::{RegistrySource, SourceKind, cache_key, cache_key_rc15};
 use armadai_core::starter::discover_packs;
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,28 @@ pub fn store_dir(url: &str) -> PathBuf {
     store_dir_in(&armadai_core::config::registry_cache_dir(), url)
 }
 
+/// `<registry>/packs/<cache_key(url)>/<rel>` when it exists; else the same path under
+/// the key rc.15 gave `url` ([`cache_key_rc15`]) when that one exists, until the
+/// next `pack sync` fills the current one (#492); else the current path. For reading
+/// only: nothing is ever written, moved or deleted under the old key.
+pub fn store_path_to_read(registry: &Path, url: &str, rel: &Path) -> PathBuf {
+    let current = store_dir_in(registry, url).join(rel);
+    if current.symlink_metadata().is_ok() {
+        return current;
+    }
+    match cache_key_rc15(url) {
+        Some(old) => {
+            let earlier = registry.join("packs").join(old).join(rel);
+            if earlier.symlink_metadata().is_ok() {
+                earlier
+            } else {
+                current
+            }
+        }
+        None => current,
+    }
+}
+
 /// `<store>/<pack>/<id>`: one pack at one version, written once, never modified.
 pub fn snapshot_dir_in(registry: &Path, url: &str, pack: &str, id: &str) -> PathBuf {
     store_dir_in(registry, url).join(pack).join(id)
@@ -128,6 +150,8 @@ pub fn ensure_snapshot_in(
     if dest.is_dir() {
         return Ok(dest);
     }
+    // A snapshot only the rc.15 folder holds is copied under the current key (#492).
+    let earlier = store_path_to_read(registry, &source.url, &Path::new(pack).join(&id));
     let parent = dest.parent().expect("a snapshot has a parent");
     std::fs::create_dir_all(parent)?;
     let staging = private_tempdir(".staging-", parent)?;
@@ -135,6 +159,16 @@ pub fn ensure_snapshot_in(
     let clone = registry.join("starters").join(cache_key(&source.url));
     let label = format!("{pack} {}", available.version);
     match (source.resolved_kind(), &available.commit) {
+        _ if earlier != dest && earlier.symlink_metadata().is_ok_and(|m| m.is_dir()) => {
+            copy_tree(&earlier, &tree)?;
+            if source.resolved_kind() == SourceKind::Archive {
+                let found = tree_digest(&tree)?;
+                anyhow::ensure!(
+                    available.digest.as_deref() == Some(found.as_str()),
+                    "the cache no longer holds pack {label} (digest {found}): run `armadai pack sync`"
+                );
+            }
+        }
         (SourceKind::Git, Some(commit)) => {
             let tar = staging.path().join("pack.tar.gz");
             git_output(&[
@@ -222,12 +256,18 @@ fn make_read_only(dir: &Path) -> anyhow::Result<()> {
 
 /// `versions.yaml` of a source: no network, no git.
 pub fn versions_in(registry: &Path, url: &str) -> Option<Versions> {
-    let path = store_dir_in(registry, url).join(VERSIONS_FILE);
-    let text = std::fs::read_to_string(&path).ok()?;
+    let read = store_path_to_read(registry, url, Path::new(VERSIONS_FILE));
+    // The warning names the current key's path, never the rc.15 folder: its name may hold
+    // a token (#544).
+    versions_at(&read, &store_dir_in(registry, url).join(VERSIONS_FILE))
+}
+
+fn versions_at(path: &Path, shown: &Path) -> Option<Versions> {
+    let text = std::fs::read_to_string(path).ok()?;
     match armadai_model::yaml::from_str(&text) {
         Ok(v) => Some(v),
         Err(e) => {
-            eprintln!("  warn: {} is not readable: {e}", path.display());
+            eprintln!("  warn: {} is not readable: {e}", shown.display());
             None
         }
     }
@@ -251,7 +291,9 @@ pub fn sync_source_with(
 ) -> anyhow::Result<Versions> {
     let url = &source.url;
     let clone = registry.join("starters").join(cache_key(url));
-    let previous = versions_in(registry, url);
+    // The current key alone: the rc.15 folder may be shared by two forged sources (#492).
+    let current = store_dir_in(registry, url).join(VERSIONS_FILE);
+    let previous = versions_at(&current, &current);
     fetcher.fetch(url, &clone)?;
     let (packs, indexed) = listed_packs(&clone);
     let versions = match source.resolved_kind() {
@@ -562,6 +604,70 @@ mod tests {
             fs::read_to_string(cached).unwrap(),
             "name: demo\ndescription: v2\n"
         );
+    }
+
+    #[test]
+    fn store_path_to_read_falls_back_to_the_rc15_key_only_when_needed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path();
+        let upper = "https://example.com/Org/packs.git";
+        let lower = "https://example.com/org/packs.git";
+        let rel = Path::new("demo").join("1".repeat(40));
+        let old = registry
+            .join("packs")
+            .join(cache_key_rc15(upper).unwrap())
+            .join(&rel);
+        let new = registry.join("packs").join(cache_key(upper)).join(&rel);
+        assert_ne!(
+            old.to_string_lossy().to_lowercase(),
+            new.to_string_lossy().to_lowercase()
+        );
+        // (c) under neither key: the current path
+        assert_eq!(store_path_to_read(registry, upper, &rel), new);
+        // (a) only under the rc.15 key: that one
+        fs::create_dir_all(&old).unwrap();
+        assert_eq!(store_path_to_read(registry, upper, &rel), old);
+        // (b) under both: the current one
+        fs::create_dir_all(&new).unwrap();
+        assert_eq!(store_path_to_read(registry, upper, &rel), new);
+        // a lowercase URL has no rc.15 key of its own: the folder left by the other
+        // source is never read for it
+        let lower_new = registry.join("packs").join(cache_key(lower)).join(&rel);
+        assert_eq!(store_path_to_read(registry, lower, &rel), lower_new);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_left_in_the_rc15_folder_is_not_copied() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path().join("registry");
+        let source = RegistrySource {
+            url: "https://example.com/Org/packs.git".into(),
+            kind: None,
+        };
+        let id = "1".repeat(40);
+        let clone = registry.join("starters").join(cache_key(&source.url));
+        fs::create_dir_all(&clone).unwrap();
+        git(&clone, &["init", "-q"]);
+        git(&clone, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        let foreign = tmp.path().join("foreign");
+        fs::create_dir_all(&foreign).unwrap();
+        fs::write(foreign.join("secret"), "not a pack").unwrap();
+        let old = registry
+            .join("packs")
+            .join(cache_key_rc15(&source.url).unwrap())
+            .join("demo");
+        fs::create_dir_all(&old).unwrap();
+        std::os::unix::fs::symlink(&foreign, old.join(&id)).unwrap();
+        let at = Available {
+            version: "1.0.0".into(),
+            tag: None,
+            commit: Some(id.clone()),
+            digest: None,
+        };
+        let r = ensure_snapshot_in(&registry, &source, "demo", "demo", &at);
+        assert!(r.is_err());
+        assert!(!snapshot_dir_in(&registry, &source.url, "demo", &id).exists());
     }
 
     /// Plays the archive download: puts a local folder where the cache goes.

@@ -1,7 +1,9 @@
 //! Advisory locks on an open file, exclusive for a writer and shared for a reader, held until
-//! the file is closed. The only `unsafe` of the journal feature; they serialise the check of a
-//! file's last byte and the append that follows, and keep a reader from a half-written line,
-//! between processes (a process that ignores the lock is not guarded against).
+//! the file is closed. The only `unsafe` of the journal and config features. Two callers: the
+//! journal, where they serialise the check of a file's last byte and the append that follows
+//! and keep a reader from a half-written line; and `config starters-dir add|remove`, where
+//! they serialise the read-modify-write of config.yaml on `config.yaml.lock` (#489). Between
+//! processes (a process that ignores the lock is not guarded against).
 
 /// Blocks until this process holds `flock` on `f`, exclusive or shared; the lock goes with
 /// the open file description, so it is released when `f` (and any duplicate) is dropped.

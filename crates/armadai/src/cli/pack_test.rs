@@ -229,6 +229,7 @@ pub fn render(header: &str, report: &Report, limit: Duration) -> String {
 
 /// `armadai pack test [<dir>]`: prints the result; `false` when a test failed.
 pub fn execute(dir: Option<PathBuf>, registry: &Path) -> anyhow::Result<bool> {
+    let mut shown = None;
     let (pack_dir, header) = match dir {
         Some(d) => {
             let header = format!("pack test  {}", d.display());
@@ -237,10 +238,16 @@ pub fn execute(dir: Option<PathBuf>, registry: &Path) -> anyhow::Result<bool> {
         None => {
             let (dir, name, version) = locked_snapshot(registry)?;
             let header = format!("pack test  {name} {version} (locked snapshot)");
+            shown = Some(locked_shown(registry)?);
             (dir, header)
         }
     };
-    let report = run_pack(&pack_dir, LIMIT)?;
+    // A message names the snapshot under the current cache key, never the folder rc.15
+    // left under another name, which may hold a token (#544).
+    let report = run_pack(&pack_dir, LIMIT).map_err(|e| match &shown {
+        Some(s) => crate::pack::effective::shown_in(e, &pack_dir, s),
+        None => e,
+    })?;
     print!("{}", render(&header, &report, LIMIT));
     Ok(report.runs.iter().all(|r| r.verdict == Verdict::Ok))
 }
@@ -250,6 +257,13 @@ fn locked_snapshot(registry: &Path) -> anyhow::Result<(PathBuf, String, String)>
     let cwd = std::env::current_dir()?;
     let root = crate::compile::find_project(&cwd)?;
     locked_snapshot_of(&root, registry)
+}
+
+fn locked_shown(registry: &Path) -> anyhow::Result<PathBuf> {
+    let root = crate::compile::find_project(&std::env::current_dir()?)?;
+    let lock = crate::pack::lock::read(&root)?.and_then(|l| l.team);
+    let lock = lock.ok_or_else(|| anyhow::anyhow!("no locked pack"))?;
+    crate::pack::effective::snapshot_shown(&root, &lock, registry)
 }
 
 pub(crate) fn locked_snapshot_of(
