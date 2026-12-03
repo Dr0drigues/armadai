@@ -103,3 +103,8 @@ Aucune session `claude` n'est lancée (le bloc `open-team` n'apporte rien de plu
 
 1. **Essai réel du lot.** A. Le script d'un bloc ci-dessus (recommandé : seul moyen de voir Herdr.app lancer un chemin absolu ; une minute, rien de lancé hors de l'espace `essai-v1c`). B. Pas d'essai : les tests suffisent, on accepte le risque que Herdr.app refuse un chemin absolu dans `argv`.
 2. **Textes de doc et CHANGELOG** (T1 wiki l.27/l.75, T3) : à relire tels qu'écrits ci-dessus ; ce ne sont pas des sorties du binaire, ils peuvent changer à la revue sans nouvelle décision si Dimitri le préfère.
+
+### Résultat de l'essai (2026-12-03, joué par Dimitri)
+6 lignes `OK`, 1 `DIFFÉRENT` :
+- `OK` : le panneau lance `<dossier>/armadai-essai-v1c flow status --watch` (chemin absolu, le faux `armadai` du `PATH` n'est pas appelé), état `live`, sans `failed to start` ; `watch` sort en code 0 ; rien de l'essai ne reste vivant ; aucun terminal de Dimitri n'a disparu.
+- `DIFFÉRENT` : la prédiction du point 2 était fausse. Lancé depuis le terminal de l'espace `essai-v1c` ouvert sans focus, `herdr watch` a coupé le panneau qui a le focus, dans l'espace `armadai` de Dimitri (vérifié après coup par `herdr-app ls`). Le script l'a fermé par son id de panneau exact. `watch` appelle `pane.split` sans `--pane` : il coupe le panneau actif de l'app, pas forcément le terminal d'où la commande part. Cela correspond à ce que dit le wiki (« the active pane »), mais l'ambiguïté reste pour qui lance `watch` depuis un terminal sans focus. Hors lot, une issue est ouverte (passer le panneau de `HC_TERMINAL_ID`, comme le fait `open-team`).
