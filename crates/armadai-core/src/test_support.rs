@@ -43,16 +43,8 @@ fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// restoration each guard's own `Drop` already performs — and `Drop` runs
 /// during unwinding, before the poison is even set.
 ///
-/// That reasoning holds for the RAII guards below. It does **not** hold for
-/// the ~19 call sites that take this lock and then restore by hand, with no
-/// `Drop`: there, tolerating poison trades a cascade of phantom
-/// `PoisonError`s for one leaked env var propagating quietly into whichever
-/// tests run next. Measured (#372 review): 3 downstream tests read a value
-/// leaked by a deliberately failed `skill::tests` case — against 5 before
-/// this change, so an improvement rather than a regression, and it cannot
-/// turn CI falsely green (a test must already be failing for anything to
-/// leak at all). The real fix for those sites is `IsolatedConfigDir`, which
-/// does exactly what they open-code, safely.
+/// That reasoning holds for the RAII guards below, which are the only callers
+/// outside this module's own tests.
 ///
 /// Measured (issue #365, `--test-threads=1`, `--bin armadai`): with
 /// `.unwrap()` here, one deliberately failing test holding this lock turned
@@ -74,17 +66,17 @@ pub fn env_lock() -> MutexGuard<'static, ()> {
 /// the test.
 pub struct IsolatedConfigDir {
     _lock: MutexGuard<'static, ()>,
-    orig_config_dir: Option<String>,
+    orig_config_dir: Option<std::ffi::OsString>,
     /// Extra variables set through [`IsolatedConfigDir::with_var`], in the
     /// order they were set, each paired with the value it displaced.
-    saved_vars: Vec<(String, Option<String>)>,
+    saved_vars: Vec<(String, Option<std::ffi::OsString>)>,
     config_tmp: tempfile::TempDir,
 }
 
 impl IsolatedConfigDir {
     pub fn enter() -> Self {
         let lock = env_lock();
-        let orig_config_dir = std::env::var("ARMADAI_CONFIG_DIR").ok();
+        let orig_config_dir = std::env::var_os("ARMADAI_CONFIG_DIR");
         let config_tmp = tempfile::tempdir().expect("temp config dir");
         // SAFETY: serialised via the lock held above.
         unsafe {
@@ -113,7 +105,7 @@ impl IsolatedConfigDir {
     /// reverse order, so the original still wins.
     pub fn with_var(mut self, name: &str, value: Option<&str>) -> Self {
         self.saved_vars
-            .push((name.to_string(), std::env::var(name).ok()));
+            .push((name.to_string(), std::env::var_os(name)));
         // SAFETY: serialised via the lock held by `self._lock`.
         unsafe {
             match value {
@@ -391,5 +383,64 @@ mod tests {
             // SAFETY: serialised via the lock held above.
             unsafe { std::env::remove_var(PRESENT) };
         }
+    }
+
+    /// A test that panics while holding the guard must leave every variable as
+    /// it found it, and `ARMADAI_CONFIG_DIR` too.
+    ///
+    /// Mutation this catches: an emptied `impl Drop for IsolatedConfigDir`.
+    #[test]
+    fn a_panicking_test_leaves_its_variables_as_it_found_them() {
+        const VAR: &str = "ARMADAI_TEST_SUPPORT_PANIC";
+        {
+            let _lock = env_lock();
+            // SAFETY: serialised via the lock held above.
+            unsafe { std::env::set_var(VAR, "before-panic") };
+        }
+        let config_before = undisturbed(|| std::env::var_os("ARMADAI_CONFIG_DIR"));
+        let panicked = std::panic::catch_unwind(|| {
+            let _g = IsolatedConfigDir::enter().with_var(VAR, Some("during-panic"));
+            panic!("deliberate panic while holding the guard");
+        });
+        assert!(panicked.is_err(), "the helper panic must have unwound");
+        let (var, config_after) = undisturbed(|| {
+            (
+                std::env::var(VAR).ok(),
+                std::env::var_os("ARMADAI_CONFIG_DIR"),
+            )
+        });
+        {
+            let _lock = env_lock();
+            // SAFETY: serialised via the lock held above.
+            unsafe { std::env::remove_var(VAR) };
+        }
+        assert_eq!(var.as_deref(), Some("before-panic"));
+        assert_eq!(config_after, config_before);
+    }
+
+    /// Mutation this catches: `with_var` saving through
+    /// `std::env::var(name).ok()`, which loses a non-UTF-8 original.
+    #[cfg(unix)]
+    #[test]
+    fn a_non_utf8_value_is_restored_byte_for_byte() {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        const VAR: &str = "ARMADAI_TEST_SUPPORT_NON_UTF8";
+        let orig = std::ffi::OsString::from_vec(b"orig-\xff".to_vec());
+        {
+            let _lock = env_lock();
+            // SAFETY: serialised via the lock held above.
+            unsafe { std::env::set_var(VAR, &orig) };
+        }
+        drop(IsolatedConfigDir::enter().with_var(VAR, Some("utf8")));
+        let after = undisturbed(|| std::env::var_os(VAR));
+        {
+            let _lock = env_lock();
+            // SAFETY: serialised via the lock held above.
+            unsafe { std::env::remove_var(VAR) };
+        }
+        assert_eq!(
+            after.as_deref().map(|v| v.as_bytes()),
+            Some(&b"orig-\xff"[..])
+        );
     }
 }

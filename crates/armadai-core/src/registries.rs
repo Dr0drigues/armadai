@@ -740,23 +740,13 @@ starters:
 
     #[test]
     fn load_user_registries_missing_file_returns_default() {
-        let _guard = crate::test_support::env_lock();
-        let orig = std::env::var("ARMADAI_CONFIG_DIR").ok();
-        // SAFETY: serialised via `env_lock()`; restored at end of test.
-        unsafe {
-            std::env::set_var(
-                "ARMADAI_CONFIG_DIR",
-                "/tmp/armadai-registries-test-nonexistent-dir-xyz",
-            );
-        }
+        let _guard = crate::test_support::IsolatedConfigDir::enter().with_var(
+            "ARMADAI_CONFIG_DIR",
+            Some("/tmp/armadai-registries-test-nonexistent-dir-xyz"),
+        );
 
         let cfg = load_user_registries();
         assert!(cfg.skills.is_empty());
-
-        match orig {
-            Some(v) => unsafe { std::env::set_var("ARMADAI_CONFIG_DIR", v) },
-            None => unsafe { std::env::remove_var("ARMADAI_CONFIG_DIR") },
-        }
     }
 
     #[test]
