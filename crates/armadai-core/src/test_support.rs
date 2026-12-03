@@ -443,4 +443,38 @@ mod tests {
             Some(&b"orig-\xff"[..])
         );
     }
+
+    /// Mutation this catches: `enter` saving `ARMADAI_CONFIG_DIR` through
+    /// `std::env::var("ARMADAI_CONFIG_DIR").ok()`, which loses a non-UTF-8
+    /// original.
+    #[cfg(unix)]
+    #[test]
+    fn a_non_utf8_config_dir_is_restored_byte_for_byte() {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        const VAR: &str = "ARMADAI_CONFIG_DIR";
+        let orig = std::ffi::OsString::from_vec(b"/orig-\xff".to_vec());
+        let outer = {
+            let _lock = env_lock();
+            let outer = std::env::var_os(VAR);
+            // SAFETY: serialised via the lock held above.
+            unsafe { std::env::set_var(VAR, &orig) };
+            outer
+        };
+        drop(IsolatedConfigDir::enter());
+        let after = undisturbed(|| std::env::var_os(VAR));
+        {
+            let _lock = env_lock();
+            // SAFETY: serialised via the lock held above.
+            unsafe {
+                match &outer {
+                    Some(v) => std::env::set_var(VAR, v),
+                    None => std::env::remove_var(VAR),
+                }
+            }
+        }
+        assert_eq!(
+            after.as_deref().map(|v| v.as_bytes()),
+            Some(&b"/orig-\xff"[..])
+        );
+    }
 }
