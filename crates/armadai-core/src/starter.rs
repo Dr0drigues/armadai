@@ -179,9 +179,13 @@ pub fn all_starters_dirs() -> Vec<PathBuf> {
 /// has no general-category lookup.
 fn unsafe_for_terminal(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{200B}'..='\u{200F}'
+        || matches!(c, '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{2029}'
             | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
             | '\u{2066}'..='\u{2069}'
             | '\u{FEFF}')
 }
@@ -862,10 +866,14 @@ description: Minimal pack
         }
     }
 
-    const BIDI: [(u32, u32); 5] = [
+    const BIDI: [(u32, u32); 9] = [
+        (0x00AD, 0x00AD),
+        (0x061C, 0x061C),
+        (0x180E, 0x180E),
         (0x200B, 0x200F),
         (0x2028, 0x2029),
         (0x202A, 0x202E),
+        (0x2060, 0x2064),
         (0x2066, 0x2069),
         (0xFEFF, 0xFEFF),
     ];
@@ -886,8 +894,14 @@ description: Minimal pack
 
     #[test]
     fn printable_keeps_the_neighbours() {
-        let s = "\u{200A}\u{2027}\u{2030}\u{206A}é→";
+        let s = "\u{AC}\u{61B}\u{180D}\u{200A}\u{2027}\u{2030}\u{205F}\u{2065}\u{206A}é→";
         assert_eq!(printable(s), s);
+    }
+
+    #[test]
+    fn printable_escapes_newline_and_tab() {
+        assert_eq!(printable("a\nb"), "a\\u{a}b");
+        assert_eq!(printable("a\tb"), "a\\u{9}b");
     }
 
     const MIXED: &str = "l1\nl2\tx\r\u{1b}[31m\u{7}\u{202e}";
