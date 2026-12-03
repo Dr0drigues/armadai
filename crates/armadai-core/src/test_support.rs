@@ -65,7 +65,9 @@ pub fn env_lock() -> MutexGuard<'static, ()> {
 /// global agent and prompt libraries, …) reads whatever `~/.config/armadai/` happens to hold on the machine running
 /// the test.
 pub struct IsolatedConfigDir {
-    _lock: MutexGuard<'static, ()>,
+    /// `None` only once [`IsolatedConfigDir::finish`] has restored and
+    /// released early; `Drop` then has nothing left to do.
+    _lock: Option<MutexGuard<'static, ()>>,
     orig_config_dir: Option<std::ffi::OsString>,
     /// Extra variables set through [`IsolatedConfigDir::with_var`], in the
     /// order they were set, each paired with the value it displaced.
@@ -75,7 +77,13 @@ pub struct IsolatedConfigDir {
 
 impl IsolatedConfigDir {
     pub fn enter() -> Self {
-        let lock = env_lock();
+        Self::enter_with_lock(env_lock())
+    }
+
+    /// [`enter`](Self::enter) for a caller that already holds [`env_lock`],
+    /// so it can arrange the variable before entering without a window where
+    /// the lock is free.
+    fn enter_with_lock(lock: MutexGuard<'static, ()>) -> Self {
         let orig_config_dir = std::env::var_os("ARMADAI_CONFIG_DIR");
         let config_tmp = tempfile::tempdir().expect("temp config dir");
         // SAFETY: serialised via the lock held above.
@@ -83,7 +91,7 @@ impl IsolatedConfigDir {
             std::env::set_var("ARMADAI_CONFIG_DIR", config_tmp.path());
         }
         Self {
-            _lock: lock,
+            _lock: Some(lock),
             orig_config_dir,
             saved_vars: Vec::new(),
             config_tmp,
@@ -130,10 +138,11 @@ impl IsolatedConfigDir {
     }
 }
 
-impl Drop for IsolatedConfigDir {
-    fn drop(&mut self) {
-        // SAFETY: restoring original env state, still under the lock held by
-        // `self._lock` until this `Drop` returns.
+impl IsolatedConfigDir {
+    /// Restores everything this guard changed, under the held lock.
+    fn restore(&self) {
+        // SAFETY: restoring original env state, under the lock held by
+        // `self._lock`.
         unsafe {
             // Reverse order, so a name set twice ends on its original value.
             for (name, value) in self.saved_vars.iter().rev() {
@@ -146,6 +155,22 @@ impl Drop for IsolatedConfigDir {
                 Some(v) => std::env::set_var("ARMADAI_CONFIG_DIR", v),
                 None => std::env::remove_var("ARMADAI_CONFIG_DIR"),
             }
+        }
+    }
+
+    /// Restores now and hands the lock back, so a test can read the restored
+    /// state, and put right what it set, without ever releasing the lock.
+    #[cfg(test)]
+    fn finish(mut self) -> MutexGuard<'static, ()> {
+        self.restore();
+        self._lock.take().expect("lock held until finish")
+    }
+}
+
+impl Drop for IsolatedConfigDir {
+    fn drop(&mut self) {
+        if self._lock.is_some() {
+            self.restore();
         }
     }
 }
@@ -453,25 +478,22 @@ mod tests {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
         const VAR: &str = "ARMADAI_CONFIG_DIR";
         let orig = std::ffi::OsString::from_vec(b"/orig-\xff".to_vec());
-        let outer = {
-            let _lock = env_lock();
-            let outer = std::env::var_os(VAR);
-            // SAFETY: serialised via the lock held above.
-            unsafe { std::env::set_var(VAR, &orig) };
-            outer
-        };
-        drop(IsolatedConfigDir::enter());
-        let after = undisturbed(|| std::env::var_os(VAR));
-        {
-            let _lock = env_lock();
-            // SAFETY: serialised via the lock held above.
-            unsafe {
-                match &outer {
-                    Some(v) => std::env::set_var(VAR, v),
-                    None => std::env::remove_var(VAR),
-                }
+        // One hold of the lock from the first write to the last restore:
+        // the variable never holds a foreign value while the lock is free.
+        let lock = env_lock();
+        let outer = std::env::var_os(VAR);
+        // SAFETY: serialised via the lock held above.
+        unsafe { std::env::set_var(VAR, &orig) };
+        let lock = IsolatedConfigDir::enter_with_lock(lock).finish();
+        let after = std::env::var_os(VAR);
+        // SAFETY: serialised via the lock held above.
+        unsafe {
+            match &outer {
+                Some(v) => std::env::set_var(VAR, v),
+                None => std::env::remove_var(VAR),
             }
         }
+        drop(lock);
         assert_eq!(
             after.as_deref().map(|v| v.as_bytes()),
             Some(&b"/orig-\xff"[..])
