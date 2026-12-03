@@ -4,6 +4,10 @@
 
 - The URLs, archive entry names and tool outputs (`curl`, `git`, `tar`, `unzip`) that the messages of a source synchronisation quote (`pack sync`, `pack add`, `init --pack`, `skills sync`, `skills add`, `update`, `models sync`) no longer send a control or bidirectional-text character to your terminal: each one is shown in the `\u{...}` form (a newline or a tab in a tool's output is kept). The stderr of `curl` is masked like the URL. The same goes for what `pack sync`, `pack add`, `pack update` and `init --pack` quote from a source or a project file: pack names, versions and commits read from an index, a `versions.yaml`, `.armadai/pack.lock`, `.armadai/project.yaml` or a `pack.yaml`. The messages of `pack pin`, `pack unpin` and of the summary lines of `pack update` and `pack add` are not covered yet (#502, #594).
 
+### Changed
+
+- Project registries are not carried into the new format, on purpose: `armadai validate` refuses a `registries:` key in `.armadai/project.yaml` (`invalid-yaml`, unknown field), `armadai migrate` reports each source it drops with the entries to paste, and registries are declared in your user `registries.yaml` (documented in `docs/wiki/project-format.md`) (#479).
+
 ### Fixed
 
 - A `.tar.gz` pack source with a non-ASCII file name is no longer refused when `tar` lists names in escaped form (the C locale, for example `LANG` empty): the escaping is decoded before the zip-slip guard, which is unchanged, so a real backslash in a name is still refused (#501).

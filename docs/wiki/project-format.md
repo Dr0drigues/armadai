@@ -661,7 +661,7 @@ What the conversion does:
 Agents of the user library that the project references are copied into the project.
 
 **Project registries.** The new format has no `registries:` section, and nothing reads registry
-sources from a migrated (or new) project: only the legacy config files did. `migrate` lists each
+sources from a migrated (or new) project: only the legacy config files did. `armadai validate` refuses a `registries:` key in `project.yaml` (`invalid-yaml`, unknown field `registries`): declare registries in your user `registries.yaml`, described below. `migrate` lists each
 source it drops under **Dropped**, as `registries.<type>: "<url>"` where `<type>` is the registry
 type (`skills`, `starters`, `agents`, `models`), followed by its delivery `kind:` (`git` or
 `archive`) when one was declared. Then, for the `skills` and `starters` types, one **Warning** per

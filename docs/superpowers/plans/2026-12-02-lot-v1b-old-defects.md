@@ -839,6 +839,13 @@ Fichiers : `crates/armadai/tests/validate_new_format.rs`, `docs/wiki/project-for
 - Après la fusion, `lead` ferme #479 en citant cette ligne du CHANGELOG et `project-format.md`.
 - Commit : `test(validate): pin the refusal of a registries key in project.yaml (#479)`. La doc et le CHANGELOG vont dans un commit `docs: say where project registries go now (#479)`, un seul type par sujet.
 
+**Écarts du constructeur (T8, 2026-12-03).**
+- **Mesure** (binaire reconstruit, `HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` isolés) : stdout `<root>/.armadai/project.yaml:2:1: error[invalid-yaml]: unknown field `registries`, expected one of schema_version, name, pack, standards, targets, outputs, coordinator, policy, native, ui, sessions, herdr`, puis `1 error(s), 0 warning(s)`, code 1. La forme déduite au § 0.3 se confirme.
+- **Mutation** : retirer `#[serde(deny_unknown_fields)]` de `Manifest` : rouge (`stdout="0 error(s), 0 warning(s)\n"`), restauré, `touch`, `git diff --stat crates/armadai-model` vide. Un champ `registries` ajouté au type ne compile pas (initialiseur de `Manifest` ailleurs) : non jouée.
+- **`migrate`** : déjà couvert (`migrate/convert/tests.rs`, `registry_lines` et voisins : lignes `registries.<type>` et avertissement) ; rien ajouté.
+- **CHANGELOG** : une entrée `### Changed` sous `## Unreleased` (la doc change) ; celle de rc.15 sur `migrate` reste. Deux commits : `test(validate)` puis `docs`.
+- Piège : `cat` est `bat` dans ce shell, un `cat >> fichier <<EOF` n'a rien écrit ; `command cat`.
+
 ## 4. Essai réel (préparé par `validator`, script `essai.sh`)
 
 Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` dans une copie jetable, joue chaque bloc, compare la sortie attendue et imprime un résumé à coller.
