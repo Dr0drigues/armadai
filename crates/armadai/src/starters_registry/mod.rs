@@ -198,6 +198,58 @@ fn tool(program: &str) -> std::process::Command {
     cmd
 }
 
+/// Undo the escaping `tar -t` applies to a listed name (bsdtar and GNU tar alike, in the C
+/// locale and in a UTF-8 one): `\ooo` for a byte it never prints raw (control, DEL, >= 0x80),
+/// `\\` for a real backslash, `\n` `\t` `\r` `\a` `\b` `\f` `\v`. A `\` followed by
+/// anything else (so `\101`, an `A` tar would print as is) is kept, so a name that held a real
+/// backslash is never turned into a safe-looking one: [`archive_entry_is_safe`] still
+/// refuses it. `None` when the decoded bytes are not UTF-8.
+fn decode_tar_name(line: &[u8]) -> Option<String> {
+    let mut out = Vec::with_capacity(line.len());
+    let mut i = 0;
+    while i < line.len() {
+        let b = line[i];
+        i += 1;
+        if b != b'\\' {
+            out.push(b);
+            continue;
+        }
+        let rest = &line[i..];
+        let octal = rest
+            .get(..3)
+            .filter(|d| d.iter().all(|c| (b'0'..=b'7').contains(c)));
+        let decoded = match (octal, rest.first()) {
+            (Some(d), _) => {
+                let v = d.iter().fold(0u32, |v, c| v * 8 + u32::from(c - b'0'));
+                u8::try_from(v)
+                    .ok()
+                    .filter(|v| *v < 0x20 || *v == 0x7f || *v >= 0x80)
+                    .map(|v| (v, 3))
+            }
+            (None, Some(c)) => match c {
+                b'\\' => Some((b'\\', 1)),
+                b'n' => Some((b'\n', 1)),
+                b't' => Some((b'\t', 1)),
+                b'r' => Some((b'\r', 1)),
+                b'a' => Some((0x07, 1)),
+                b'b' => Some((0x08, 1)),
+                b'f' => Some((0x0c, 1)),
+                b'v' => Some((0x0b, 1)),
+                _ => None,
+            },
+            (None, None) => None,
+        };
+        match decoded {
+            Some((v, used)) => {
+                out.push(v);
+                i += used;
+            }
+            None => out.push(b'\\'),
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// List entry paths inside an archive without extracting it, so they can be
 /// validated by [`archive_entry_is_safe`] before anything is written to disk.
 ///
@@ -262,7 +314,10 @@ fn list_archive_entries(
         if entries.len() == limits.entries {
             break Some(format!("more than the {} entries allowed", limits.entries));
         }
-        entries.push(String::from_utf8_lossy(&line).into_owned());
+        // `unzip -Z1` prints names raw; only `tar -t` escapes them. A name that does not
+        // decode keeps its raw form, backslash included, and the guard refuses it.
+        let name = if is_zip { None } else { decode_tar_name(&line) };
+        entries.push(name.unwrap_or_else(|| String::from_utf8_lossy(&line).into_owned()));
     };
     if let Some(reason) = refusal {
         let _ = child.kill();
@@ -1570,6 +1625,67 @@ pub(crate) mod archive_tests {
 
     fn is_zip(archive: &Path) -> bool {
         archive.extension().is_some_and(|e| e == "zip")
+    }
+
+    #[test]
+    fn decode_tar_name_decodes_what_tar_escapes() {
+        let d = |s: &str| decode_tar_name(s.as_bytes());
+        assert_eq!(d(r"\303\251.md").as_deref(), Some("é.md"));
+        assert_eq!(d(r"a\\b").as_deref(), Some(r"a\b"));
+        assert_eq!(d(r"t\tx").as_deref(), Some("t\tx"));
+        assert_eq!(d(r"n\nx").as_deref(), Some("n\nx"));
+        assert_eq!(d(r"c\033[31m").as_deref(), Some("c\u{1b}[31m"));
+        // `A` is printable: tar never writes it as `\101`, so this backslash is the name's own
+        assert_eq!(d(r"a\101.md").as_deref(), Some(r"a\101.md"));
+        assert_eq!(d(r"x\").as_deref(), Some(r"x\"));
+        assert_eq!(d(r"x\9").as_deref(), Some(r"x\9"));
+        assert_eq!(d(r"\377"), None, "not UTF-8");
+    }
+
+    /// In the C locale `tar -t` prints `é` as `\303\251`: the name is decoded, not refused.
+    #[cfg(unix)]
+    #[test]
+    fn extract_archive_accepts_a_unicode_name_listed_in_the_c_locale() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("out");
+        let res = {
+            // the tar children inherit the process environment: set it under the lock
+            let _g = armadai_core::test_support::env_lock();
+            let old = std::env::var_os("LC_ALL");
+            // SAFETY: serialised by `env_lock`, restored below
+            unsafe { std::env::set_var("LC_ALL", "C") };
+            let archive = tar_gz(dir.path(), "u", |root| write(&root.join("é.md"), "body"));
+            let res = extract_archive(&archive, &dest, "lbl", EXTRACT_LIMITS);
+            // SAFETY: as above
+            unsafe {
+                match old {
+                    Some(v) => std::env::set_var("LC_ALL", v),
+                    None => std::env::remove_var("LC_ALL"),
+                }
+            }
+            res
+        };
+        res.unwrap();
+        assert_eq!(fs::read_to_string(dest.join("é.md")).unwrap(), "body");
+    }
+
+    /// `unzip -Z1` prints names raw: a zip name holding `\t` (backslash, `t`) is a real
+    /// backslash, never a tab, and stays refused.
+    #[cfg(unix)]
+    #[test]
+    fn extract_archive_does_not_decode_a_zip_listing() {
+        let dir = tempfile::tempdir().unwrap();
+        let archives = tar_gz_and_zip(dir.path(), "z", |root| write(&root.join("a\\tb"), ""));
+        let Some(zip) = archives.iter().find(|a| is_zip(a)) else {
+            return; // no `zip` on this host
+        };
+        let err = extract_archive(zip, &dir.path().join("out"), "lbl", EXTRACT_LIMITS)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "refusing to extract archive lbl: unsafe entry path 'a\\tb' (zip-slip guard)"
+        );
     }
 
     /// Each bound accepts the archive at its exact value and refuses it one below,

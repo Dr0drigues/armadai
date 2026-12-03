@@ -27,6 +27,7 @@ Sixteenth release candidate, mostly security and robustness fixes ahead of 1.0.0
 - When such a commit is already gone (taken by a `git gc` before this version), for a lock entry whose snapshot is missing or for a pack installed by copy, `pack sync` names it (`warn: <pack or standards> <name> <version>: commit <12 characters> is no longer in the cache of <source> and its snapshot is gone; run armadai pack update to lock a version the source still has`) instead of printing git's error, and exits non-zero. A lost commit stays lost (#540).
 - A git source whose history was rewritten at the origin (amend, forced branch) is followed: `pack sync` resets its cache to the origin and warns once (`warn: the history of <source> was rewritten at the source; its cache was reset to it`), the source masked, instead of failing at every run. A network failure is still an error (#542).
 - Two `config starters-dir add|remove` run at the same time no longer lose an addition: they take a lock on `config.yaml.lock`, a file that now appears in your ArmadAI config folder and that ArmadAI never deletes (#489).
+- A `.tar.gz` pack source with a non-ASCII file name is no longer refused when `tar` lists names in escaped form (the C locale, for example `LANG` empty): the escaping is decoded before the zip-slip guard, which is unchanged, so a real backslash in a name is still refused (#501).
 
 ### Known limits
 

@@ -875,6 +875,7 @@ with macOS, Windows 10+ and most Linux distributions), then extracted with `tar`
   link, at most 100,000 entries, names of at most 4096 bytes and 64 MiB in total, and 1 GiB
   of files) before it replaces the previous copy: a
   failed sync keeps the previous copy, and never leaves a partial one;
+- the names `tar` lists are decoded from its escaping (`\303\251` for `é` in the C locale, `\t`, `\\`) before these checks, so a non-ASCII name is accepted whatever the locale; a real `\` in a name is still refused;
 - an encrypted zip is refused, never prompted for.
 
 Known limits: named pipes (FIFOs) in an archive are extracted into the cache; the credentials

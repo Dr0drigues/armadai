@@ -4254,3 +4254,92 @@ fn pack_sync_moves_a_project_off_the_rc15_cache() {
     }
     ok(&env.run(&["link", "--target", "claude"], &[]));
 }
+
+/// Every file under `dir` named `name`.
+fn find_named(dir: &Path, name: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            found.extend(find_named(&p, name));
+        } else if p.file_name().is_some_and(|n| n == name) {
+            found.push(p);
+        }
+    }
+    found
+}
+
+/// `tar -t` prints `é` as `\303\251` in the C locale: the name is decoded, not refused.
+#[cfg(unix)]
+#[test]
+fn pack_sync_accepts_an_archive_with_a_unicode_name_in_the_c_locale() {
+    let env = Env::new();
+    let path = archive_of(
+        &env,
+        &[
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            ("demo/é.md", "unicode body"),
+        ],
+    );
+    env.registries(&["https://example.com/packs.tar.gz"]);
+    let run = env.run(
+        &["pack", "add", "demo"],
+        &[("PATH", &path), ("LC_ALL", "C")],
+    );
+    ok(&run);
+    // `é` may come back decomposed (macOS): find the file by its extension and folder
+    let found = find_named(&env.config().join("registry/starters"), "a.md");
+    assert_eq!(found.len(), 1, "{found:?}\n{}{}", run.out, run.err);
+    let demo = found[0].parent().unwrap().parent().unwrap();
+    let names: Vec<_> = std::fs::read_dir(demo)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .filter(|n| n.to_string_lossy().ends_with(".md"))
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert_eq!(
+        std::fs::read_to_string(demo.join(&names[0])).unwrap(),
+        "unicode body"
+    );
+}
+
+/// A real `\` in a name stays refused: tar doubles it, the decoder gives it back.
+#[cfg(unix)]
+#[test]
+fn pack_sync_refuses_an_archive_with_a_backslash_name() {
+    let env = Env::new();
+    let path = archive_of(
+        &env,
+        &[
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            ("..\\x", "x"),
+        ],
+    );
+    env.registries(&["https://example.com/packs.tar.gz"]);
+    let run = env.run(
+        &["pack", "add", "demo"],
+        &[("PATH", &path), ("LC_ALL", "C")],
+    );
+    assert_ne!(run.code, Some(0), "{}{}", run.out, run.err);
+    let line = "unsafe entry path './..\\x' (zip-slip guard)";
+    assert!(
+        run.err
+            .lines()
+            .chain(run.out.lines())
+            .any(|l| l.contains(line)),
+        "{}{}",
+        run.out,
+        run.err
+    );
+    assert!(find_named(&env.config().join("registry/starters"), "a.md").is_empty());
+}
