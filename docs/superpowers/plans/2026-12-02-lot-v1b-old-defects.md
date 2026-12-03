@@ -21,6 +21,7 @@ Les faits de ce plan ont été relevés par des agents `Explore` en lecture seul
 - Q2 du plan, B6 hors du chemin de synchronisation : « Issue de suite (Recommandé) ». Les messages de `link`, `pack update`, `pack pin` et `models sync` relevés à la fin de T7 vont à l'issue #594, hors de ce lot.
 
 - Après la revue de branche de la PR 1 (2026-12-02) : ligne `### Security` de #367, « Dire « dépôt cloné » (Recommandé) » ; impact de #492 à la mise à jour, « Relire l'ancien dossier (Recommandé) » (T3b) ; URL à fragment, « Étendre le repli (Recommandé) », en mesurant d'abord (T3c) ; « ok pour la rc.16 après la PR 1 ».
+- 2026-12-03, après l'approbation de T4 (suggestion de `guardian`) : U+00AD, U+061C, U+180E et U+2060–U+2064 entrent dans la liste qu'échappent `printable` et `printable_text`. Réponse : « Les ajouter (Recommandé) » (T4b).
 
 Ordre des réponses au journal (2026-12-02) : spec Q1 #479, Q2 #492, Q3 #501 (16:30) ; règle outil tiers, règles de test, cadre Q1 B3 verrou et Q2 B6 sortie des outils (16:32) ; plan Q1 B6 « À chaque source » (16:50) ; plan Q2 B6 « Issue de suite » (17:04).
 
@@ -110,11 +111,13 @@ flowchart LR
   T3bb -->|"store_path_to_read"| T3c
   subgraph PR2["PR 2 : fix/v1b-archives-messages (part de master après fusion de PR 1)"]
     T4["T4 schema : B6 printable, printable_text"]
+    T4b["T4b schema : liste étendue (décision du 2026-12-03)"]
     T5["T5 cli : B5 décodage de tar"]
     T6["T6 cli : B6 sources de la synchronisation"]
     T7["T7 cli : B6 sources de pack et init"]
     T8["T8 schema : B2 test validate + doc"]
   end
+  T4 -->|"unsafe_for_terminal"| T4b
   T4 -->|"printable, printable_text"| T6
   T4 -->|"printable, printable_text"| T7
   T5 -->|"decode_tar_name (test du site 7)"| T6
@@ -552,33 +555,90 @@ Rejet de `6f5fb0a` par `guardian`, mot pour mot du journal : « (1) fallback rea
 
 ## 3. PR 2 : tâches (`fix/v1b-archives-messages`, depuis `master` après fusion de PR 1)
 
+**État (2026-12-03, tête `e5b56c9`).**
+- Branche `fix/v1b-archives-messages`, partie de `master` `ed34fe0` (après la fusion de la PR 1, #597, et la release `1.0.0-rc.16`, #598).
+- Toutes les tâches sont approuvées par `guardian`, avec leurs têtes :
+  - T4 à `5c2cace` ;
+  - T4b à `2cd0e17` ;
+  - T5 à `aa8a4a4`, après le rejet de `d21c0a8` ;
+  - T6 à `6e1b6de`, après le rejet de `d042eba` ;
+  - T7 à `e5b56c9`, après les rejets de `1080eec` et de `4879e96` (trois passes) ;
+  - T8 à `59c64b5`.
+- Aucune tâche n'est à refaire.
+- **Suite** : revue de la branche par `reviewer`, validation par `validator`, essai par script (`essai.sh`, § 4), fusion sous mandat.
+- Issues de suite :
+  - #594, étendue par T6 et T7 : les messages hors du chemin de synchronisation, plus `skills show` et `skills info` ;
+  - #600 : les sources git ne passent pas le contrôle des noms (ouverte sous mandat à l'approbation de T5) ;
+  - #601 : `status::id12` coupe à 12 octets et paniquerait sur un caractère multi-octet à la frontière (T7).
+
 ### T4 (schema-specialist) — B6 : `printable` et `printable_text`
+
+**Livré** (`5c2cace`, approuvée par `guardian` ; 5 mutations rouges). La liste de T4 était celle de la spec. La liste et les tests ci-dessous sont l'état final, après T4b (`2cd0e17`).
 
 Fichiers : `crates/armadai-core/src/starter.rs`.
 
-- [ ] Fonction privée `fn unsafe_for_terminal(c: char) -> bool`. Elle rend vrai pour `c.is_control()` et pour `'\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'`. La liste est écrite à la main (`std` n'a pas la catégorie Cf) ; une ligne de commentaire le dit.
-- [ ] `pub fn printable(text: &str) -> String` : échappe ce que `unsafe_for_terminal` désigne, sous la forme inchangée `escape_unicode` (`\u{202e}`).
-- [ ] `pub fn printable_text(text: &str) -> String` : comme `printable`, mais `\n` et `\t` passent. La doc dit que c'est pour la sortie multi-ligne d'un outil, et qu'un `\r` reste échappé parce qu'il peut effacer une ligne.
+- [x] Fonction privée `fn unsafe_for_terminal(c: char) -> bool` (`starter.rs:182`). Elle rend vrai pour `c.is_control()` et pour :
+  ```
+  '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
+  ```
+  U+00AD, U+061C, U+180E et U+2060–U+2064 sont ajoutés par T4b, décision de Dimitri du 2026-12-03 : « Les ajouter (Recommandé) ». La liste est écrite à la main (`std` n'a pas la catégorie Cf) ; une ligne de commentaire le dit.
+- [x] `pub fn printable(text: &str) -> String` (`starter.rs:206`) : échappe ce que `unsafe_for_terminal` désigne, sous la forme inchangée `escape_unicode` (`\u{202e}`). `printable` et `printable_text` passent toutes deux par la fonction privée `escape_where(text, keep)` (l.195).
+- [x] `pub fn printable_text(text: &str) -> String` (`starter.rs:212`) : comme `printable`, mais `\n` et `\t` passent. La doc dit que c'est pour la sortie multi-ligne d'un outil, et qu'un `\r` reste échappé parce qu'il peut effacer une ligne.
 
 Tests (`starter.rs`) :
-- `printable_escapes_every_bidi_and_invisible_point` : boucle sur **chaque** point de la liste (U+200B à 200F, 2028, 2029, 202A à 202E, 2066 à 2069, FEFF). Pour chacun, `printable(&format!("a{c}b"))` égale `format!("a{}b", c.escape_unicode())`. La boucle est construite à partir des bornes écrites dans le test, pas de la fonction.
+- `printable_escapes_every_bidi_and_invisible_point` (l.884) : boucle sur **chaque** point de la liste. Les bornes sont écrites dans le test (table `BIDI`, l.871, 9 plages) : U+00AD, 061C, 180E, 200B à 200F, 2028, 2029, 202A à 202E, 2060 à 2064, 2066 à 2069, FEFF. Pour chacun, `printable(&format!("a{c}b"))` égale `format!("a{}b", c.escape_unicode())`. La boucle est construite à partir de ces bornes, pas de la fonction.
 
-  Mutation : retirer une plage (par exemple `2066..=2069`) → rouge. Le constructeur mute chaque plage, une à la fois, et rapporte les 5 rouges.
-- `printable_keeps_the_neighbours` : U+200A, U+2027, U+2030, U+206A, `é`, `→` passent tels quels (égalité). Mutation : élargir une plage (`2027..=2029`) → rouge.
+  Mutation : retirer une plage (par exemple `2066..=2069`) → rouge. Le constructeur mute chaque plage, une à la fois : 5 rouges à T4, puis les plages de T4b.
+- `printable_keeps_the_neighbours` (l.898) : U+00AC, U+061B, U+180D, U+200A, U+2027, U+2030, U+205F, U+2065, U+206A, `é` et `→` passent tels quels (égalité). Mutation : élargir une plage (`2027..=2029`, ou `205F..=2064`) → rouge.
+- `printable_escapes_newline_and_tab` (l.904, ajouté par T4b, suggestion de `guardian` à T4 : le défaut existait avant le lot) : `printable("a\nb") == "a\\u{a}b"` et `printable("a\tb") == "a\\u{9}b"`. Mutation : `printable` qui laisse passer `\n` et `\t` (le `keep` de `printable_text`) → rouge.
 - `printable_text_keeps_newline_and_tab_only` : `printable_text("l1\nl2\tx\r\u{1b}[31m\u{7}\u{202e}")` == `"l1\nl2\tx\\u{d}\\u{1b}[31m\\u{7}\\u{202e}"` (égalité). Mutations :
   - laisser passer `\r` → rouge ;
   - échapper `\n` → rouge.
 - `printable_text_is_idempotent` : `printable_text(printable_text(s)) == printable_text(s)` pour la chaîne ci-dessus, parce qu'une erreur échappée à sa source peut être relayée par un message qui échappe le sien (§ 3, règles communes à T6 et T7). Mutation : échapper aussi `\` → rouge.
 - Le test existant `note_escapes_control_characters` (`init_pack_sources.rs:366`) reste vert.
-- [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
-- Commit : `fix(core): escape bidi and invisible characters in printable text (#502)`.
+- [x] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
+- Commit : `fix(core): escape bidi and invisible characters in printable text (#502)` (`5c2cace`).
+
+#### T4b (schema-specialist) — liste étendue et test de `\n`
+
+**Livré** (`2cd0e17`, approuvée par `guardian`, 4 mutations rouges). C'est une reprise de T4 hors rejet. À l'approbation de T4, `guardian` a fait deux suggestions :
+1. Des caractères Cf manquaient à la liste de la spec. Dimitri, 2026-12-03 : « Les ajouter (Recommandé) ».
+2. Aucun test ne vérifiait que `printable` échappe `\n`.
+
+- [x] `unsafe_for_terminal` : ajout de U+00AD, U+061C, U+180E et U+2060–U+2064 (liste finale ci-dessus).
+- [x] Table `BIDI` du test de boucle et voisins de `printable_keeps_the_neighbours` étendus en conséquence (U+00AC, U+061B, U+180D, U+205F, U+2065).
+- [x] Nouveau test `printable_escapes_newline_and_tab`, avec sa mutation (ci-dessus).
+- Commit : `fix(core): escape more invisible characters in messages (#502)` (`2cd0e17`).
+- `guardian` n'a relevé qu'un écart, entre le plan ou la spec et le code (les listes de T4 et le nouveau test). Il est corrigé ici, ainsi que dans la spec (B6, deux notes).
 
 ### T5 (cli-specialist) — B5 : décoder l'échappement de `tar` (#501)
 
+**Livré** : commits `e5efbc1` (mesure, § 5), `006e308` (code et tests), `d21c0a8` (entrée du CHANGELOG déplacée) et `aa8a4a4` (tests). Approuvée par `guardian` à `aa8a4a4`, après le rejet de `d21c0a8`, avec 3 mutations rouges. `guardian` a mesuré la garde sûre sur 14 noms, avec bsdtar et gtar, en locale `C` et UTF-8.
+
+**Écarts du livré par rapport au texte ci-dessous :**
+1. **Entrée du CHANGELOG.** `006e308` l'avait mise dans la section de rc.16, déjà publiée. `d21c0a8` l'a déplacée sous un nouveau `## Unreleased`, `### Fixed`.
+2. **Tests d'intégration, rejet de `guardian` sur `d21c0a8`.** Les deux tests `pack_sync_*` lançaient en fait `pack add`.
+   - `guardian` a mesuré que `pack add` couvre aussi le chemin de `cache.rs`, mais le nom du test et le critère 5 disent `pack sync`.
+   - Le refus était vérifié par un `contains`.
+   - `aa8a4a4` fait lancer `pack sync` aux deux tests (`pack_cmd.rs:4275` et `:4311`, sous `LC_ALL=C`), et compare la ligne de refus **entière** :
+     ```
+       warn: failed to sync starter source https://example.com/packs.tar.gz: refusing to extract archive https://example.com/packs.tar.gz: unsafe entry path './..\x' (zip-slip guard)
+     ```
+     Le code de sortie attendu est 1, et aucun `a.md` n'est extrait sous `registry/starters`. Le nom cité est `'./..\x'`, avec le `./` que `tar` ajoute (et non `'..\x'`).
+3. **Octal court.** Après une `\`, `decode_tar_name` exige 3 chiffres octaux (`rest.get(..3)`). Une suite plus courte garde la `\` (tar écrit toujours 3 chiffres). `decode_tar_name_decodes_what_tar_escapes` (`mod.rs:1654`) le fige avec ces cas en plus de la liste ci-dessous :
+   - `n\nx` → `n<LF>x` ;
+   - `x\9` → `x\9` ;
+   - `x\05` → `x\05`.
+
+   Une suite courte en **fin** de nom (`x\1`, `x\12`, suggestion de `guardian`) n'a pas de test. Elle suit le même chemin que `x\05` (**lu**, non exécuté).
+4. **Test ajouté** : `extract_archive_does_not_decode_a_zip_listing` (`mod.rs:1701`). `unzip -Z1` imprime les noms bruts, donc la branche zip ne décode rien. Le test attend la ligne `refusing to extract archive lbl: unsafe entry path 'a\tb' (zip-slip guard)`.
+5. **Remarque de `guardian`, non traitée dans ce lot.** Un nom `a<LF>b` arrive dans `starters/` mais pas dans le snapshot de `packs/`. Il n'a pas été examiné plus avant.
+6. **Hors lot.** Les sources git ne passent pas le contrôle des noms d'entrée. `lead` a ouvert l'issue #600 sous mandat, à l'approbation de T5.
+
 Fichiers : `crates/armadai/src/starters_registry/mod.rs`, `crates/armadai/tests/pack_cmd.rs`, `docs/wiki/starter-packs.md`, `CHANGELOG.md`, et ce plan (§ 5, consignation de la mesure).
 
-**Étape de mesure (avant tout code) : échappement de bsdtar et de GNU tar.**
-- [ ] Dans une copie jetable (`scratch.sh new tarq`), créer `src/` avec des fichiers dont les noms sont :
+**Étape de mesure (avant tout code) : échappement de bsdtar et de GNU tar.** La mesure faite est consignée au § 5 : locale UTF-8 `fr_FR.UTF-8`, 8 listages concordants.
+- [x] Dans une copie jetable (`scratch.sh new tarq`), créer `src/` avec des fichiers dont les noms sont :
   - `é.md` (octets `\303\251`) ;
   - `a\b.md` (un vrai `\`) ;
   - `a\101.md` (un vrai `\` suivi de chiffres) ;
@@ -588,15 +648,15 @@ Fichiers : `crates/armadai/src/starters_registry/mod.rs`, `crates/armadai/tests/
   - `r<CR>x.md`.
 
   Utiliser `printf` pour les octets.
-- [ ] Construire `bsd.tgz` par `tar -czf` et `gnu.tgz` par `gtar -czf`. Les lister avec **les deux** outils dans **les deux** locales (`LC_ALL=C`, `LC_ALL=en_US.UTF-8`) : `LC_ALL=$loc $outil -tzf $archive | od -c`. Cela fait 8 sorties.
-- [ ] Rapporter les 8 sorties. Les consigner dans le § 5 de ce plan, dans un commit à part `docs(plan): record how bsdtar and GNU tar escape listed names (#501)`. Questions auxquelles la mesure répond :
+- [x] Construire `bsd.tgz` par `tar -czf` et `gnu.tgz` par `gtar -czf`. Les lister avec **les deux** outils dans **les deux** locales (`LC_ALL=C`, `LC_ALL=en_US.UTF-8`) : `LC_ALL=$loc $outil -tzf $archive | od -c`. Cela fait 8 sorties.
+- [x] Rapporter les 8 sorties. Les consigner dans le § 5 de ce plan, dans un commit à part `docs(plan): record how bsdtar and GNU tar escape listed names (#501)`. Questions auxquelles la mesure répond :
   1. chaque outil double-t-il un `\` littéral ?
   2. sous quelle forme imprime-t-il un octet ≥ 0x80, un octet de contrôle, `\n`, `\t`, `\r` ?
   3. un nom à `\n` tient-il sur une ligne ?
-- [ ] Supprimer la copie (`scratch.sh rm`).
+- [x] Supprimer la copie (`scratch.sh rm`).
 
 **Conception** (la garde `archive_entry_is_safe` ne change pas).
-- [ ] `fn decode_tar_name(line: &[u8]) -> Option<String>` : parcours des octets. Un `\` suivi de :
+- [x] `fn decode_tar_name(line: &[u8]) -> Option<String>` : parcours des octets. Un `\` suivi de :
   - 3 chiffres octaux dont la valeur est un octet que tar échappe (< 0x20, 0x7F ou ≥ 0x80) → cet octet ;
   - `\` → `\` ;
   - `n`, `t`, `r`, `a`, `b`, `f`, `v` → le caractère ;
@@ -607,8 +667,8 @@ Fichiers : `crates/armadai/src/starters_registry/mod.rs`, `crates/armadai/tests/
   Raison du « gardé tel quel » : la fonction ne transforme jamais en nom sûr un nom qui contenait un vrai `\`, que l'outil le double ou non. Un `\` resté dans le nom est refusé par la garde inchangée.
 
   La forme exacte des suites reconnues s'ajuste à la mesure. Si un outil imprime une forme non prévue ici, le constructeur s'arrête et la rapporte avant d'écrire.
-- [ ] `list_archive_entries`, branche `tar` seulement (la branche `unzip -Z1` ne change pas) : chaque ligne devient `decode_tar_name(&line).unwrap_or_else(|| String::from_utf8_lossy(&line).into_owned())`. Un nom non décodable garde sa forme brute, qui contient le `\` de l'échappement : il reste refusé, comme aujourd'hui. Les limites (nombre, longueur) s'appliquent aux lignes brutes, comme aujourd'hui.
-- [ ] Si la mesure montre qu'un outil coupe un nom à `\n` sur deux lignes, rien ne change pour ce cas : le refus ou l'acceptation d'aujourd'hui est rapporté, sans nouveau traitement.
+- [x] `list_archive_entries`, branche `tar` seulement (la branche `unzip -Z1` ne change pas) : chaque ligne devient `decode_tar_name(&line).unwrap_or_else(|| String::from_utf8_lossy(&line).into_owned())`. Un nom non décodable garde sa forme brute, qui contient le `\` de l'échappement : il reste refusé, comme aujourd'hui. Les limites (nombre, longueur) s'appliquent aux lignes brutes, comme aujourd'hui.
+- [x] Si la mesure montre qu'un outil coupe un nom à `\n` sur deux lignes, rien ne change pour ce cas : le refus ou l'acceptation d'aujourd'hui est rapporté, sans nouveau traitement. Sans objet : la mesure du § 5 montre que les deux outils impriment un nom à `\n` sur une seule ligne (`n\nx.md`).
 
 Tests :
 - Unitaire `decode_tar_name_decodes_what_tar_escapes` (`mod archive_tests`). Égalités :
@@ -631,11 +691,11 @@ Tests :
   - attendu : code 0, et `é.md` présent dans le dossier extrait du cache (chemin rapporté par le constructeur).
 
   Mutation : retirer `decode_tar_name` → rouge.
-- Intégration, critère 5, `pack_sync_refuses_an_archive_with_a_backslash_name` : même archive avec, en plus, un fichier nommé `..\x`. Attendu : la synchronisation échoue avec la ligne existante `refusing to extract archive <label>: unsafe entry path '..\x' (zip-slip guard)` (ligne entière, dans l'avertissement de `sync_warning`), et rien n'est extrait. Mutation : `decode_tar_name` qui retire tout `\` → rouge.
-- [ ] Le constructeur lance ces tests deux fois sous macOS : une fois avec `tar` = bsdtar, une fois avec `PATH` préfixé d'un dossier jetable où `tar` est un lien vers `gtar`. Il rapporte les deux résultats, et la mutation rouge dans **au moins** le cas GNU (celui de la CI). Si bsdtar n'échappe pas en locale C, il le dit : le test ne mord alors que sous GNU, ce qui est le cas de la CI.
-- [ ] Doc `starter-packs.md` (contrôles d'archive, l.872-875) : les noms listés par `tar` sont décodés de son échappement avant les contrôles, si bien qu'un nom non ASCII est accepté quelle que soit la locale ; un `\` réel reste refusé.
-- [ ] CHANGELOG `### Fixed` (#501).
-- Commit : `fix(pack): decode tar's escaping of listed names before the zip-slip guard (#501)`.
+- Intégration, critère 5, `pack_sync_refuses_an_archive_with_a_backslash_name` : même archive avec, en plus, un fichier nommé `..\x`. Attendu : la synchronisation échoue avec la ligne existante `refusing to extract archive <label>: unsafe entry path './..\x' (zip-slip guard)` (ligne entière, dans l'avertissement de `sync_warning` ; `tar` liste le nom avec son `./`, `pack sync` sort en code 1), et rien n'est extrait. Mutation : `decode_tar_name` qui retire tout `\` → rouge.
+- [x] Le constructeur lance ces tests deux fois sous macOS : une fois avec `tar` = bsdtar, une fois avec `PATH` préfixé d'un dossier jetable où `tar` est un lien vers `gtar`. Il rapporte les deux résultats, et la mutation rouge dans **au moins** le cas GNU (celui de la CI). Si bsdtar n'échappe pas en locale C, il le dit : le test ne mord alors que sous GNU, ce qui est le cas de la CI. Ni le plan ni le journal ne portent le rapport des deux passes. Le journal dit seulement que `guardian` a mesuré la garde avec les deux tars et dans les deux locales, et vu 3 mutations rouges. `validator` le rejoue.
+- [x] Doc `starter-packs.md` : les noms listés par `tar` sont décodés de son échappement avant les contrôles, si bien qu'un nom non ASCII est accepté quelle que soit la locale ; un `\` réel reste refusé. Livré sous la forme d'une puce de la liste des contrôles d'extraction (`starter-packs.md:878`).
+- [x] CHANGELOG `### Fixed` (#501), sous `## Unreleased` (écart 1).
+- Commit : `fix(pack): decode tar's escaping of listed names before the zip-slip guard (#501)` (`006e308`). Les tests sont corrigés par `aa8a4a4`, `test(pack): run pack sync and compare the whole refusal line in the #501 tests`.
 
 ### Règles communes à T6 et T7 (B6, « À chaque source »)
 
@@ -668,7 +728,17 @@ Chaque valeur venue d'une source, d'un outil, d'un index, d'un `versions.yaml`, 
 
 ### T6 (cli-specialist) — B6 : sources de la synchronisation (#502)
 
+**Livré** : `d042eba`, puis `6e1b6de` après un rejet de `guardian` sur `d042eba`. Approuvée à `6e1b6de`, où `guardian` a mesuré le site 14 au binaire.
+- Le rejet portait sur le refus de `skills add` (`cli/skills.rs:277`), qui imprimait encore l'ESC brut alors que le CHANGELOG disait `skills add` couvert. Il a ajouté le site 14 et son test.
+- Les 13 autres sites ont été confirmés.
+- Les lignes d'affichage de `skills show` et `skills info` vont à #594.
+- Les écarts de construction sont listés plus bas (1 à 5). Ils sont complets :
+  - site 14 : ligne 14 du tableau ;
+  - forme du test du site 6 : écart 3 ;
+  - ligne du CHANGELOG complétée par T7 : case du CHANGELOG, en fin de tâche.
+
 Dépend de T4 (et de T5 pour le test du site 7). Fichiers :
+- `crates/armadai/src/cli/skills.rs` (site 14) ;
 - `crates/armadai/src/starters_registry/mod.rs` ;
 - `crates/armadai/src/skills_registry/sync.rs` ;
 - `crates/armadai/tests/pack_cmd.rs`, `crates/armadai/tests/skills_sync.rs`, `crates/armadai/tests/init_pack_sources.rs` ;
@@ -691,6 +761,7 @@ Liste vérifiée des sites (lus le 2026-12-02) :
 | 11 | `sync.rs:97-101`, `sync_all` : `warn: failed to sync {}: {}` | `redact_url(source)` | `printable(&redact_url(source))` ; `e` est déjà sûre (sites 10, 12, 13) |
 | 12 | `sync.rs:117-123`, `git clone failed for {}: {}` | stderr de `git` | `printable_text(&mask_url_secrets(&stderr, url))` |
 | 13 | `sync.rs:136-142`, `git pull failed for {}: {}` | stderr de `git` | `printable_text(&mask_url_secrets(&stderr, source))` |
+| 14 | `cli/skills.rs:277`, `cmd_add`, `Invalid source '{}'. Use owner/repo, …` (frère du site 10, relevé par `guardian` au rejet de `d042eba`) | `redact_url(source)` | `printable(&redact_url(source))` ; test `skills_add_escapes_an_unparsable_source` (`skills_sync.rs`, ligne entière), mutation : retirer `printable` → rouge |
 
 Sites relus et **sûrs**, sans changement :
 - `mod.rs:88-91` (`git {} failed`, passé à `masked`) : argv constant et dossier du cache construit par `armadai`.
@@ -700,8 +771,8 @@ Sites relus et **sûrs**, sans changement :
 - `sync.rs:126` (`Cloned {}`), `140`, `147`, `149` : `url` et `repo` sont construits à partir de `owner`/`repo`, que `check_source` limite à `[A-Za-z0-9._-]`.
 - Les relais : `mod.rs:629`, `pack/mod.rs:140` (dont `pack add` vers `main`) et `714`, `cli/pack.rs:352`, `cli/init.rs:388-391` (via `sync_warning`) ; `cli/models.rs:128-131` (via `download_to`).
 
-- [ ] Chaque ligne du tableau. Le constructeur relit chaque site et chaque verdict « sûr », confirme ou corrige, et ajoute tout message de ces deux fichiers qui cite une valeur venue d'une source ou d'un outil et qui manque au tableau.
-- [ ] Vérifier que le `--` devant les arguments de `git` (`sync.rs:113`, `mod.rs:105`) est toujours là.
+- [x] Chaque ligne du tableau. Le constructeur relit chaque site et chaque verdict « sûr », confirme ou corrige, et ajoute tout message de ces deux fichiers qui cite une valeur venue d'une source ou d'un outil et qui manque au tableau. Le site 14, dans un troisième fichier, a été ajouté au rejet.
+- [x] Vérifier que le `--` devant les arguments de `git` (`sync.rs:113`, `mod.rs:105`) est toujours là.
 
 **Étape de mesure (avant le test du site 6).** Le site 6 ne se déclenche qu'avec une stderr de `tar` ou `unzip` qui porte un caractère de contrôle, et la règle garde les vrais `tar`/`unzip` (pas de faux outil). Le constructeur mesure, avec `gtar` et `bsdtar`, la stderr de `tar -tzf` sur un fichier corrompu nommé `x<ESC>[31m.tar.gz` : `tar -tzf "$(printf 'x\033[31m.tar.gz')" 2>&1 | od -c`. Si un des deux outils recopie l'ESC brut, le test du site 6 s'écrit avec cet outil (le cas GNU est celui de la CI). Si aucun ne le recopie brut, **le site 6 ne se déclenche par aucun test raisonnable** : le constructeur le rapporte avec la sortie, garde le traitement, et `guardian` relit le site à la main.
 
@@ -734,17 +805,68 @@ Tests de critère, de bout en bout (une commande, la sortie entière) :
 - `skills sync` : le test du site 12 est son test de critère.
 - `models_wiki.rs:144` (`models_sync_failure_is_one_error_line`) reste vert sans retouche : `printable_text` garde le `\n`, que `cli/models.rs` remplace toujours par `; `.
 
-Bilan : 13 sites, 12 tests de site (le site 6 dépend de la mesure ; les sites 10 et 11 partagent un test, avec une mutation chacun), plus 3 tests de critère.
+Bilan livré : 14 sites, 13 tests de site et 3 tests de critère.
+- Le site 14 et son test viennent du rejet de `d042eba`.
+- Le test du site 6 a la forme de l'écart 3.
+- Les sites 10 et 11 partagent un test, avec une mutation chacun.
 
-- [ ] CHANGELOG `### Security` : les URL, noms d'entrée d'archive et sorties d'outils (`curl`, `git`, `tar`) cités dans les erreurs et les avertissements de synchronisation, et les valeurs de pack, d'index et de lock citées par `pack` et `init` (T7), n'envoient plus de caractère de contrôle ni de présentation bidirectionnelle au terminal (forme `\u{…}`) ; la stderr de `curl` est masquée (#502). T7 ne rajoute pas de ligne.
-- Commit : `fix(cli): escape control and bidi characters where sync messages cite them (#502)`.
+**Écarts constatés à la construction de T6** (écrits après coup) :
+1. Site 2 : le plan ne détectait pas un échappement posé *avant* le masque, parce que `mask_url_secrets` masque aussi userinfo et requête isolément ; le test ajoute un second argument `https://h/q?sig=SECRET<ESC>SECRET` (ESC dans le secret). Et `hint: two\r` finit par `\r` que `trim()` retire : le test utilise `hint: two\rmore`.
+2. Site 7 : `tar_gz` archive `.`, le nom listé est `./..\<ESC>[31m.md`, d'où `'./..\\u{1b}[31m.md'`.
+3. Site 6 : mesure faite. `bsdtar` 3.5.3 et `gtar` 1.35 ne recopient pas l'ESC dans leur stderr ; `unzip -Z1` sur un `.zip` absent nommé `x<ESC>[31m.zip` le recopie brut. Le test (unitaire, `list_archive_entries`, zip absent, ignoré sans `unzip`) fait `starts_with` du préfixe + pas d'ESC + `contains` du chemin échappé, et non la chaîne entière : la stderr contient le dossier temporaire et la formulation propre à chaque version d'`unzip`.
+4. Masque du site 5 de bout en bout : le retirer ne rougit ni `pack sync` ni `pack add`, car `sync_warning` masque la ligne entière une seconde fois ; seul le test unitaire du site 5 le détecte (rouge).
+5. Sites 10 et 11 : un test pour deux, une mutation chacune, comme prévu.
+6. Numérotation : le site 14 de T6 (`cli/skills.rs`, ajouté au rejet) n'est pas le site 14 de T7 (`pack/cache.rs:45`). Dans la section de T7, « site 14 » désigne toujours `pack/cache.rs`.
+
+- [x] CHANGELOG `### Security` : les URL, noms d'entrée d'archive et sorties d'outils (`curl`, `git`, `tar`) cités dans les erreurs et les avertissements de synchronisation, et les valeurs de pack, d'index et de lock citées par `pack` et `init` (T7), n'envoient plus de caractère de contrôle ni de présentation bidirectionnelle au terminal (forme `\u{…}`) ; la stderr de `curl` est masquée (#502). La ligne écrite par T6 (`d042eba`) ne cite que les valeurs de la synchronisation ; T7 la complète des valeurs de pack, d'index et de lock, sans nouvelle ligne. La ligne livrée nomme aussi `unzip`, `skills add`, `update` et `models sync` (sites 4, 6 et 14), ainsi que ce qui n'est pas encore couvert (#594). Elle ne contredit pas le plan.
+- Commits :
+  - `fix(cli): escape control and bidi characters where sync messages cite them (#502)` (`d042eba`) ;
+  - `fix(cli): escape the source skills add refuses to parse (#502)` (`6e1b6de`).
 
 ### T7 (cli-specialist) — B6 : sources de `pack` et `init` (#502)
 
-Dépend de T4 ; indépendante de T6 (ses tests n'appellent ni `git_failure` ni `sync_warning`). Fichiers :
+**Livré** en trois passes, approuvée par `guardian` à `e5b56c9`. La famille des erreurs YAML est fermée, ce que `guardian` a mesuré au binaire.
+
+1. **Première passe** : `1116b13` (code et tests) et `1080eec` (plan : mesures et écarts).
+
+   Rejet de `guardian` sur `1080eec` :
+   - les sites 14, 15 et 21 **se déclenchent**, parce que `serde-saphyr` cite U+202E brut ;
+   - 4 fuites mesurées : la version de la note de `status`, le nom de pack de `project.yaml` dans `add_in`, les URL de `add_in` quand une source est dans plusieurs registres, et le nom de pack d'`init --pack` (deux sites) ;
+   - la ligne #502 du CHANGELOG est fausse telle quelle ;
+   - le tableau des tests du plan ne correspond plus au code.
+
+   Ces points sont dans « Écarts du constructeur » plus bas.
+2. **Deuxième passe** : `45f55e2` (valeurs restantes), `17ad5b9` (deux échappements retirés, que les tests ont montrés redondants ou hors périmètre) et `4879e96` (plan : relevé complet).
+
+   Rejet de `guardian` sur `4879e96` : les 7 points précédents sont levés. Reste la famille des erreurs d'analyse YAML citées brutes :
+   - `project.yaml` dans `pack/mod.rs` (`add_in`) ;
+   - `StarterPack::load` d'`init --pack` ;
+   - le chargement des standards dans `effective.rs`.
+
+   S'y ajoute une ligne du plan (`changed.push`).
+3. **Troisième passe** : `e5b56c9`.
+   - L'échappement se fait **à la source**, dans `StarterPack::load` (`armadai-core`, `starter.rs:58-60`) :
+     ```rust
+     .map_err(|e| anyhow::anyhow!("{}", printable_text(&e.to_string())))
+     ```
+     Il couvre tous ses appelants : `init --pack`, la couche standards d'`effective.rs`, `pack test` et `validate`.
+   - Le même échappement s'applique à l'erreur d'analyse de `project.yaml` dans `add_in` et à `read_listed` (`native_pack.rs`).
+   - Les trois lignes correspondantes sont en fin de tableau de la deuxième passe.
+
+Issues de suite :
+- #594, étendue : la liste « hors périmètre » ci-dessous ;
+- #601 : `status::id12` coupe à 12 octets (`pack/status.rs:136`), ce qui paniquerait sur un caractère multi-octet placé à la frontière. C'est le piège noté plus bas, non corrigé dans ce lot.
+
+Dépend de T4 ; indépendante de T6 (ses tests n'appellent ni `git_failure` ni `sync_warning`). Fichiers prévus :
 - `crates/armadai/src/pack/cache.rs`, `crates/armadai/src/pack/lock.rs`, `crates/armadai/src/pack/source.rs`, `crates/armadai/src/pack/mod.rs` ;
 - `crates/armadai/src/cli/pack.rs`, `crates/armadai/src/cli/init.rs` ;
 - `crates/armadai/tests/pack_cmd.rs`, `crates/armadai/tests/init_pack_sources.rs`.
+
+Fichiers touchés en plus par les passes 2 et 3 :
+- `crates/armadai-core/src/starter.rs` (`StarterPack::load`) ;
+- `crates/armadai/src/cli/native_pack.rs` ;
+- `crates/armadai/src/pack/effective.rs`, `pack/resolve.rs`, `pack/status.rs` ;
+- `crates/armadai/tests/init_pack.rs`.
 
 Changement par rapport à la version précédente du plan : les `eprintln!("  warn: {e}")` de `cli/pack.rs` ne changent plus ; l'échappement descend aux sites de `pack/` qui créent ces erreurs, et un test par site remplace les deux tests de l'ancienne version.
 
@@ -801,24 +923,92 @@ Tests, un par site, égalité sur la chaîne ou la ligne entière (`<ESC>` = oct
 
 Bilan : 18 sites, 13 tests (les sites 14, 15 et 21 dépendent de la mesure ; 17 à 19, 25 et 26, 30 et 31 partagent un test, avec une mutation par site).
 
-- [ ] Le constructeur relit chaque ligne des deux tableaux et chaque verdict « sûr », confirme ou corrige, et ajoute tout message de ces fichiers qui cite une valeur venue d'une source, d'un index, d'un `versions.yaml`, d'un lock ou d'un outil, dans le périmètre de la synchronisation (`pack sync`, `pack add`, `init --pack`), et qui manque au tableau.
-- Commit : `fix(pack): escape values read from sources, caches and locks where messages cite them (#502)`.
+Le tableau ci-dessus est le tableau prévu ; certains noms de tests ont changé à la livraison (voir « Écarts »). Le bilan livré est le suivant :
+- les 18 sites du tableau, les sites 14, 15 et 21 compris (ils se déclenchent) ;
+- le site ajouté `id12` ;
+- les sites du relevé de la deuxième passe ;
+- la famille des erreurs YAML de la troisième passe.
 
-**Hors périmètre, relevé et non traité.** La spec borne B6 au chemin de synchronisation ; ces messages citent une valeur d'un lock, d'un pin ou d'un snapshot de pack sur d'autres chemins (`link`, `pack update`, `pack pin`, `models sync`) : `pack/effective.rs:265-271`, `308-322`, `332-342`, `424`, `447-452`, `462`, `517` ; `pack/copy.rs:375`, `391`, `405`, `417` ; `pack/lock.rs:203-205`, `261-265` ; `cli/models.rs:116` (erreur du catalogue). Voir Q2.
+Chaque site corrigé a un test et une mutation rouge, sauf les deux exceptions que les écarts nomment : le `warn` de `Undo` et `changed.push` des standards.
+
+- [x] Le constructeur relit chaque ligne des deux tableaux et chaque verdict « sûr », confirme ou corrige, et ajoute tout message de ces fichiers qui cite une valeur venue d'une source, d'un index, d'un `versions.yaml`, d'un lock ou d'un outil, dans le périmètre de la synchronisation (`pack sync`, `pack add`, `init --pack`), et qui manque au tableau. Il a fallu trois passes : le relevé complet est dans les écarts.
+- Commits :
+  - `fix(cli): escape the values pack and init quote from a source or a project file (#502)` (`1116b13`) ;
+  - `fix(cli): escape the remaining values pack and init quote from a source, a lock or a pack (#502)` (`45f55e2`) ;
+  - `refactor(cli): leave out two escapes the tests showed to be redundant or out of scope (#502)` (`17ad5b9`) ;
+  - `fix(cli): escape the YAML parse errors of pack.yaml and project.yaml and the link names read_listed refuses (#502)` (`e5b56c9`) ;
+  - les commits du plan : `1080eec` et `4879e96`.
+
+  Le sujet prévu, `fix(pack): …`, a été livré sous le type `fix(cli)`.
+
+**Hors périmètre, relevé et non traité** (liste de la première version du plan). Une partie a été corrigée à la deuxième passe : `pinned_refusal` et les sept sites d'`effective.rs` (tableau des écarts, 2e passe). Le reste va à #594. La spec borne B6 au chemin de synchronisation ; ces messages citent une valeur d'un lock, d'un pin ou d'un snapshot de pack sur d'autres chemins (`link`, `pack update`, `pack pin`, `models sync`) : `pack/effective.rs:265-271`, `308-322`, `332-342`, `424`, `447-452`, `462`, `517` ; `pack/copy.rs:375`, `391`, `405`, `417` ; `pack/lock.rs:203-205`, `261-265` ; `cli/models.rs:116` (erreur du catalogue). Voir Q2.
+
+**Écarts du constructeur (T7, 2026-12-03).**
+- **Mesure `serde-saphyr` (corrigée après le rejet du guardian)** : un ESC ou un caractère de contrôle brut dans le document est refusé par le lecteur (déjà échappé dans l'erreur), et une valeur `"\e"` échappée revient échappée (`{:?}`). **Mais `{:?}` n'échappe pas U+202E** : une clé inconnue de `RawLock` (`deny_unknown_fields`) et une clé en double (`duplicate mapping key: ‮k`, pour `Index` et `Versions`) le citent brut. Les sites 14, 15 et 21 se déclenchent donc, avec U+202E : tests `sync_escapes_an_unreadable_index`, `sync_escapes_an_unreadable_versions_file` (`pack_cmd.rs`, clé en double) et `read_file_escapes_its_parse_error` (`lock.rs`, clé inconnue), ligne entière, une mutation chacun (rouge).
+- **Verdicts « sûr » confirmés** : `cli/pack.rs` `Err(e)` de `report_masking` (ex-433) : les erreurs sont celles de `read_pin` (site 21 et des chemins locaux), d'E/S locales et de `lock::write`, dont le refus `pinned_refusal` est inatteignable (`sort_for_masking` met une source sous pin dans `pinned`, `lock::write` n'est alors pas appelé) ; `{file}` du site 29 : constante (`.armadai/pack.lock` ou `.armadai/project.yaml`).
+- **Verdict corrigé : `pack/mod.rs` `in_range` (ex-299)** : `one.version` (les deux appelants passent une version qui parse en semver) et `d.version` (déjà passé par `parse_range`) sont sûrs, mais **`d.name` est le nom de `project.yaml`, non validé** : `printable(&d.name)`. Même liaison dans `resolve_in` (`no cached version of {what} {name}`, `way_out`).
+- **Site 29** : `report_masking` extrait `masking_lines(file, &MaskOutcome) -> (stdout, stderr)` (pur, même texte) ; l'échappement est appliqué à la citation, pas aux `push` (les champs de `MaskOutcome` restent les sources telles quelles, le test existant les compare). Un seul test (`masking_lines_escape_each_source_they_cite`) à quatre valeurs distinctes ; une mutation par catégorie.
+- **Sites 30 et 31** : messages extraits en `missing_agent_warning` et `missing_skill_warning` (même texte) pour être testés ; un test.
+- **Site ajouté (voie de `pack sync`)** : `cli/pack.rs`, avertissements `tag … now points to` / `no longer exists` : `status::id12(&r.id())` cite le commit du lock **non validé** (`keep_commit` a refusé, `tag_moved` continue) : `printable(...)`. Test `sync_escapes_the_lock_commit_it_cites_in_the_tag_warnings`.
+- **Hors périmètre, pour #594** (messages hors de la voie de synchronisation qui citent une valeur de lock ou de `project.yaml`, mesurés par lecture, non corrigés) : `pinned_refusal` (`lock.rs`), les lignes de `pack pin` et `pack unpin` (`cli/pack.rs`), les lignes de résumé de `pack update` et `pack add` (`Pack {name}: {was} -> …`, `pack/mod.rs`), `others_lines`, les messages de `effective.rs` qui citent `lock.pack` ou `name` (l.340-375). Le CHANGELOG le dit.
+- `pack/mod.rs:665` (`pack add <name>`) et `cli/init.rs` `ensure!(… {asked})` : la saisie de l'utilisateur, pas une source ; inchangés.
+- Piège repéré, non corrigé : `status::id12` coupe à 12 octets (`&id[..12]`) : une valeur de lock à caractère multi-octet à la frontière ferait paniquer. Issue #601.
+
+**Écarts, 2e passe (rejet du guardian sur `1080eec`) : relevé complet des messages de `pack sync`, `pack add`, `pack update` (référence) et `init --pack` qui citent une valeur de lock, `project.yaml`, `registries.yaml`, index, `versions.yaml` ou `pack.yaml`.**
+
+Tests du tableau, écarts : site 22 `tag_moved_escapes_the_name_and_tag_it_refuses` ; site 24 `a_masked_source_that_matches_nothing_or_several_is_escaped` ; sites 25-26 par une source git `file://` dont le dossier porte un ESC ; site 28 de bout en bout (`add_escapes_the_cached_versions_it_lists`) ; ajoutés `update_outside_the_range_escapes_the_project_pack_name` et `update_with_no_matching_version_escapes_the_project_pack_name` (ligne entière).
+
+| Message | Valeur | Verdict | Test (mutation rouge) |
+|---|---|---|---|
+| `pack/status.rs` `note` (`pack sync`) | pack, version du lock | corrigé | `the_note_escapes_the_pack_and_both_versions`, `sync_escapes_the_locked_version_in_its_note` |
+| `pack/mod.rs` `add_in` : `already references pack {there}` | nom de `project.yaml` | corrigé | `add_escapes_the_pack_name_the_project_already_references` |
+| `add_in` : `is in several of your sources` | URL de `registries.yaml` | corrigé | `add_in_several_sources_escapes_their_urls` |
+| `Undo::message` et son `warn` | pack, version (lock, `project.yaml`) | corrigé (le `warn` « could not put the record back » : pas de test, il faut une écriture qui échoue) | `the_undo_message_escapes_the_pack_and_version` |
+| `lock.rs` `pinned_refusal` (`add`, `update`) | pack, version du pin | corrigé | `the_pin_refusal_escapes_the_pack_and_version` |
+| `effective.rs` : `lock_missing`, lock ou pin pour un autre pack, sans commit, nom ou id invalide, snapshot absent, YAML invalide du pack | nom de `project.yaml`, lock, erreur YAML | corrigé (7 sites) | sept tests `effective::tests` |
+| `resolve.rs` `parse_range` | plage de `project.yaml` | corrigé (`printable(s)` ; l'erreur de `semver` échappe son caractère elle-même) | `a_range_that_does_not_parse_is_shown_escaped` |
+| `init.rs` `pack '{}' uses format {n}`, `Created .armadai/ from pack` (legacy) | nom de `pack.yaml` | corrigé | `init_pack_escapes_the_pack_name_of_an_unsupported_format`, `..._of_a_legacy_pack` |
+| `native_pack.rs` : `is invalid`, `Created .armadai/ from pack` (natif), automation (`id`, `run`, événement), lien refusé | nom, automation, nom de lien du pack | corrigé | `init_pack_escapes_*` (`init_pack.rs`) |
+| `init.rs` `note: … {source}` | libellé de source | sûr : déjà échappé dans `armadai-core` (`the_note_escapes_control_characters`) | existant |
+| `native_pack.rs` `skills/{} exists, kept`, `{} exists, kept` | dossier, fichier du pack | sûr : un id refusé (`bad-id`) avant l'écriture ; essai rejeté par la mesure | n/a |
+| `native_pack.rs` `{} is a symbolic link, refused` (`read_listed`) | arbre du projet, pas d'une source | hors périmètre à la 2e passe ; **remplacé à la 3e passe** : corrigé (ligne `read_listed` plus bas, le nom vient d'un dépôt cloné) | n/a |
+| `pack/mod.rs` `changed.push("pack {d.name} …")` | nom de `project.yaml` | sûr par la lecture de `resolve_in` (échoue avant, `cached: none`) ; `d.pack` et `d.resolved.version` du lock (standards retirés) : corrigés (`printable`), sans test (le sujet n'apparaît que si `check` échoue après le retrait d'un standard du lock : aucun scénario raisonnable) | n/a |
+| `pack/mod.rs` `Pack {name}: {was} -> …`, `others_lines` | lock, `project.yaml` | hors périmètre (lignes de résumé, #594) | n/a |
+| `pack pin`, `pack unpin`, `copy.rs` (mise à jour d'un pack copié), `vars.rs`, `Diagnostic::render` (`validate`, `link`), avertissements de `migrate` (pack legacy), erreurs d'E/S qui nomment un fichier du pack | lock, manifeste, pack | hors périmètre, #594 |  n/a |
+| `StarterPack::load` (`armadai-core`, un seul point) : erreur d'analyse du `pack.yaml` (`init --pack` l.507 et 511, `effective.rs` standards, `pack test`, `validate`) | corrigé (`printable_text` à la source de l'erreur) | `load_shows_the_parse_error_of_a_pack_yaml_escaped` (core), `init_pack_escapes_the_parse_error_of_a_pack_yaml`, `a_standards_pack_with_an_unreadable_pack_yaml_is_shown_escaped` (`{e:#}`) |
+| `pack/mod.rs` `add_in` : erreur d'analyse de `project.yaml` | corrigé | `add_escapes_the_parse_error_of_project_yaml` |
+| `native_pack.rs` `read_listed` : `{} is a symbolic link, refused` (`pack add`, `pack update` via `effective.rs`, nom venu d'un dépôt cloné) | corrigé (revient sur le verdict « hors périmètre ») | `read_listed_escapes_the_link_it_refuses` |
+| Lecteurs YAML de la famille : `pack/mod.rs` `with_standards` (`.ok()`), `status.rs`, `effective.rs` l.78 (`.ok()`), `manifest.rs` (`.ok()`) | sûr : l'erreur n'est pas citée | n/a |
+| `registries.yaml` (`config.rs`), `referents.rs` | sûr : fichiers de l'utilisateur, écrits ou tenus par lui | n/a |
+| `copy.rs` l.404-421 (`project.yaml` fusionné, copie), `vars.rs` l.23 | hors périmètre, #594 | n/a |
+| `referents.rs` | fichier du dossier de configuration de l'utilisateur, écrit par `armadai` | sûr | n/a |
 
 ### T8 (schema-specialist) — B2 : `validate` refuse `registries:` (#479)
+
+**Livré** : `1ba4cdc` (test) et `59c64b5` (doc et CHANGELOG), approuvée par `guardian` à `59c64b5`.
+- `guardian` a vu la mutation rouge. Le test lance le binaire par `cargo_bin` : pas de binaire périmé.
+- La mutation jouée n'est pas celle prévue : c'est le retrait de `#[serde(deny_unknown_fields)]` (voir les écarts).
 
 Fichiers : `crates/armadai/tests/validate_new_format.rs`, `docs/wiki/project-format.md`, `CHANGELOG.md`.
 
 **Étape de mesure.**
-- [ ] Lancer `armadai validate` (binaire reconstruit, `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés) sur un projet minimal dont `project.yaml` porte `registries:\n  starters:\n    - https://example.com/s.git`.
-- [ ] Rapporter la stderr et le code de sortie exacts. La forme déduite au § 0.3 se confirme ou se corrige ici.
+- [x] Lancer `armadai validate` (binaire reconstruit, `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés) sur un projet minimal dont `project.yaml` porte `registries:\n  starters:\n    - https://example.com/s.git`.
+- [x] Rapporter la stderr et le code de sortie exacts (mesuré : le diagnostic sort sur stdout, code 1). La forme déduite au § 0.3 se confirme ou se corrige ici.
 
-- Test `validate_refuses_a_registries_key_in_project_yaml` (`validate_new_format.rs`) : code de sortie non nul, et la ligne de diagnostic mesurée comparée **entière** (`project.yaml:<l>:<c>: error[invalid-yaml]: unknown field `registries`, …`). Mutation : ajouter à `Manifest` un champ `#[serde(default)] registries: Option<serde_json::Value>` → rouge. Retirer la mutation et vérifier `git diff --stat crates/armadai-model` vide.
-- [ ] `project-format.md` (après la l.664) : une phrase. `validate` refuse une clé `registries:` dans `project.yaml` (`invalid-yaml`, clé inconnue) ; les registres se déclarent dans le `registries.yaml` de l'utilisateur, décrit plus bas.
-- [ ] CHANGELOG `### Changed` : les registres de projet ne sont pas repris dans le nouveau format (abandon assumé) ; `migrate` les rapporte et dit quoi coller dans `registries.yaml` ; `validate` refuse la clé (#479).
+- Test `validate_refuses_a_registries_key_in_project_yaml` (`validate_new_format.rs`) : code de sortie non nul, et la ligne de diagnostic mesurée comparée **entière** (`project.yaml:<l>:<c>: error[invalid-yaml]: unknown field `registries`, …`). Mutation prévue : ajouter à `Manifest` un champ `#[serde(default)] registries: Option<serde_json::Value>`. Elle n'a pas été jouée, parce qu'elle ne compile pas. **Mutation jouée** : retirer `#[serde(deny_unknown_fields)]` de `Manifest` → rouge. Ensuite, retirer la mutation et vérifier que `git diff --stat crates/armadai-model` est vide.
+- [x] `project-format.md` (après la l.664) : une phrase. `validate` refuse une clé `registries:` dans `project.yaml` (`invalid-yaml`, clé inconnue) ; les registres se déclarent dans le `registries.yaml` de l'utilisateur, décrit plus bas.
+- [x] CHANGELOG `### Changed` : les registres de projet ne sont pas repris dans le nouveau format (abandon assumé) ; `migrate` les rapporte et dit quoi coller dans `registries.yaml` ; `validate` refuse la clé (#479).
+
+  **Suggestion de `guardian` à l'approbation, non appliquée.** La ligne livrée dit « `armadai migrate` reports each source it drops with the entries to paste ». Or les entrées à coller ne valent que pour les registres `skills` et `starters`. Ce n'est pas une contradiction avec le plan, dont la phrase a la même imprécision. C'est une retouche de texte à faire avant la fusion, si `lead` la retient : elle ne touche aucun code.
 - Après la fusion, `lead` ferme #479 en citant cette ligne du CHANGELOG et `project-format.md`.
-- Commit : `test(validate): pin the refusal of a registries key in project.yaml (#479)`. La doc et le CHANGELOG vont dans un commit `docs: say where project registries go now (#479)`, un seul type par sujet.
+- Commit : `test(validate): pin the refusal of a registries key in project.yaml (#479)`. La doc et le CHANGELOG vont dans un commit `docs: say where project registries go now (#479)`, un seul type par sujet. Livrés : `1ba4cdc` et `59c64b5`.
+
+**Écarts du constructeur (T8, 2026-12-03).**
+- **Mesure** (binaire reconstruit, `HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` isolés) : stdout `<root>/.armadai/project.yaml:2:1: error[invalid-yaml]: unknown field `registries`, expected one of schema_version, name, pack, standards, targets, outputs, coordinator, policy, native, ui, sessions, herdr`, puis `1 error(s), 0 warning(s)`, code 1. La forme déduite au § 0.3 se confirme.
+- **Mutation** : retirer `#[serde(deny_unknown_fields)]` de `Manifest` : rouge (`stdout="0 error(s), 0 warning(s)\n"`), restauré, `touch`, `git diff --stat crates/armadai-model` vide. Un champ `registries` ajouté au type ne compile pas (initialiseur de `Manifest` ailleurs) : non jouée.
+- **`migrate`** : déjà couvert (`migrate/convert/tests.rs`, `registry_lines` et voisins : lignes `registries.<type>` et avertissement) ; rien ajouté.
+- **CHANGELOG** : une entrée `### Changed` sous `## Unreleased` (la doc change) ; celle de rc.15 sur `migrate` reste. Deux commits : `test(validate)` puis `docs`.
+- Piège : `cat` est `bat` dans ce shell, un `cat >> fichier <<EOF` n'a rien écrit ; `command cat`.
 
 ## 4. Essai réel (préparé par `validator`, script `essai.sh`)
 
@@ -835,7 +1025,25 @@ Un seul script par PR. Il isole `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_D
 
 ## 5. Mesures consignées en cours de lot
 
-(À remplir par T5 : les 8 listages de l'étape de mesure, avec la commande, l'outil et la locale. T6 et T7 y ajoutent leurs mesures : stderr de `tar` sur un nom à ESC, erreurs de `serde-saphyr`.)
+### T5 : échappement de `tar` dans `tar -tzf` (mesuré le 2026-12-03, bsdtar 3.5.3 / libarchive 3.7.4 et GNU tar 1.35, macOS)
+
+Fichiers de l'essai : `é.md`, `a\b.md` (un `\` réel), `a\101.md` (`\` réel suivi de chiffres), `t<TAB>x.md`, `c<ESC>[31m.md`, `n<LF>x.md`, `r<CR>x.md`. Commande : `LC_ALL=<loc> <outil> -tzf <archive>`, les deux archives (`tar -czf`, `gtar -czf`) listées par les deux outils, locales `C` et `fr_FR.UTF-8` (`en_US.UTF-8` n'est pas plus parlante : même famille UTF-8). Les 8 listages concordent sur ce tableau (noms listés, tels qu'imprimés) :
+
+| Nom réel | Locale `C` (bsdtar et GNU tar) | Locale UTF-8 (bsdtar et GNU tar) |
+|---|---|---|
+| `é.md` | GNU : `\303\251.md` ; bsdtar : `e\314\201.md` (il relit le nom sous sa forme décomposée sur APFS) | `é.md` brut |
+| `a\b.md` | `a\\b.md` (`\` doublé) | `a\\b.md` |
+| `a\101.md` | `a\\101.md` (doublé, donc jamais confondu avec `\101`) | `a\\101.md` |
+| `t<TAB>x.md` | `t\tx.md` | `t\tx.md` |
+| `c<ESC>[31m.md` | `c\033[31m.md` | `c\033[31m.md` |
+| `n<LF>x.md` | `n\nx.md` (une seule ligne) | `n\nx.md` |
+| `r<CR>x.md` | `r\rx.md` | `r\rx.md` |
+
+Réponses : (1) oui, les deux outils doublent un `\` réel ; (2) un octet >= 0x80 sort en `\ooo` à 3 chiffres en locale `C`, brut en UTF-8 ; un octet de contrôle sort en `\ooo` (ESC : `\033`), sauf `\t` `\n` `\r` ; (3) oui, un nom à LF tient sur une ligne. Aucune forme imprévue par la conception. `gtar` listant une archive de bsdtar affiche en plus des entrées `._*` (AppleDouble) et des avertissements `LIBARCHIVE.xattr` : propres à macOS, sans effet sur l'échappement.
+
+Les mesures de T6 et de T7 sont consignées dans les écarts de leur tâche, pas ici :
+- T6, écart 3 : la stderr de `tar` ne recopie pas l'ESC, celle d'`unzip` le recopie brut ;
+- T7, premier écart : `serde-saphyr` cite U+202E brut dans une clé inconnue ou en double.
 
 ## Questions pour Dimitri
 

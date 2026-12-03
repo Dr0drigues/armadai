@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use anyhow::anyhow;
+use armadai_core::starter::printable;
 
 use super::cache::{self, Available};
 use super::resolve::{self, Range};
@@ -124,7 +125,10 @@ pub fn note(n: &Newer) -> String {
     };
     format!(
         "note: {} {} {} is in the cache ({locked}: {}): run `armadai pack update`",
-        n.what, n.pack, n.available, n.current
+        n.what,
+        printable(&n.pack),
+        printable(&n.available),
+        printable(&n.current)
     )
 }
 
@@ -268,4 +272,24 @@ pub fn report(root: &Path, registry: &Path, config: &Path) -> anyhow::Result<Str
         return Ok(format!("{}\n", super::copy::unknown_text(root)));
     }
     Ok(blocks.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_note_escapes_the_pack_and_both_versions() {
+        let n = Newer {
+            what: "pack",
+            pack: "p\u{1b}".into(),
+            current: "1.0.0-a\u{1b}[31m".into(),
+            available: "2.0.0-\u{202e}".into(),
+            mode: Mode::Reference,
+        };
+        assert_eq!(
+            note(&n),
+            "note: pack p\\u{1b} 2.0.0-\\u{202e} is in the cache (locked: 1.0.0-a\\u{1b}[31m): run `armadai pack update`"
+        );
+    }
 }

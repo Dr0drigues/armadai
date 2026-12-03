@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use armadai_core::registries::{RegistrySource, SourceKind, cache_key, cache_key_rc15};
-use armadai_core::starter::discover_packs;
+use armadai_core::starter::{discover_packs, printable, printable_text};
 use serde::{Deserialize, Serialize};
 
 use crate::linker::manifest::digest_of;
@@ -42,7 +42,11 @@ pub fn read_index(source_dir: &Path) -> Option<Index> {
     match armadai_model::yaml::from_str::<Index>(&text) {
         Ok(index) => Some(index),
         Err(e) => {
-            eprintln!("  warn: {} is not readable: {e}", path.display());
+            eprintln!(
+                "  warn: {} is not readable: {}",
+                path.display(),
+                printable_text(&e.to_string())
+            );
             None
         }
     }
@@ -133,18 +137,21 @@ pub fn ensure_snapshot_in(
     available: &Available,
 ) -> anyhow::Result<PathBuf> {
     let id = available.id();
+    // `pack` and `id` come from an index or a `versions.yaml`: shown escaped.
+    let shown = printable(pack);
     anyhow::ensure!(
         !id.is_empty(),
-        "pack {pack} has a version without commit or digest"
+        "pack {shown} has a version without commit or digest"
     );
     // Both become a path and `git` arguments: only plain names and hex ids pass.
     anyhow::ensure!(
         valid_name(pack),
-        "pack {pack} has an invalid name or version id: {pack}"
+        "pack {shown} has an invalid name or version id: {shown}"
     );
     anyhow::ensure!(
         valid_id(&id),
-        "pack {pack} has an invalid name or version id: {id}"
+        "pack {shown} has an invalid name or version id: {}",
+        printable(&id)
     );
     let dest = snapshot_dir_in(registry, &source.url, pack, &id);
     if dest.is_dir() {
@@ -157,7 +164,7 @@ pub fn ensure_snapshot_in(
     let staging = private_tempdir(".staging-", parent)?;
     let tree = staging.path().join("tree");
     let clone = registry.join("starters").join(cache_key(&source.url));
-    let label = format!("{pack} {}", available.version);
+    let label = format!("{shown} {}", printable(&available.version));
     match (source.resolved_kind(), &available.commit) {
         _ if earlier != dest && earlier.symlink_metadata().is_ok_and(|m| m.is_dir()) => {
             copy_tree(&earlier, &tree)?;
@@ -267,7 +274,11 @@ fn versions_at(path: &Path, shown: &Path) -> Option<Versions> {
     match armadai_model::yaml::from_str(&text) {
         Ok(v) => Some(v),
         Err(e) => {
-            eprintln!("  warn: {} is not readable: {e}", shown.display());
+            eprintln!(
+                "  warn: {} is not readable: {}",
+                shown.display(),
+                printable_text(&e.to_string())
+            );
             None
         }
     }
@@ -330,6 +341,7 @@ pub fn sync_source_with(
 fn named(name: &str) -> bool {
     let ok = valid_name(name);
     if !ok {
+        let name = printable(name);
         eprintln!("  warn: pack {name} has an invalid name or version id: {name}");
     }
     ok
@@ -1106,5 +1118,68 @@ mod tests {
         assert_ne!(base, exec);
         assert_ne!(other_byte, exec);
         assert!(base.starts_with("sha256:"));
+    }
+
+    #[test]
+    fn ensure_snapshot_escapes_the_name_and_id_it_refuses() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path().join("registry");
+        let source = RegistrySource {
+            url: "https://example.com/p.git".into(),
+            kind: Some(SourceKind::Git),
+        };
+        let avail = |commit: Option<String>| Available {
+            version: "1.0.0".into(),
+            tag: None,
+            commit,
+            digest: None,
+        };
+        let say = |pack: &str, a: &Available| {
+            ensure_snapshot_in(&registry, &source, pack, "demo", a)
+                .unwrap_err()
+                .to_string()
+        };
+        // no commit nor digest (the name is cited before its validation)
+        assert_eq!(
+            say("p\u{1b}", &avail(None)),
+            "pack p\\u{1b} has a version without commit or digest"
+        );
+        // an invalid name, cited twice
+        assert_eq!(
+            say("p\u{1b}", &avail(Some(commit_id()))),
+            "pack p\\u{1b} has an invalid name or version id: p\\u{1b}"
+        );
+        // an invalid id
+        assert_eq!(
+            say("p", &avail(Some("c\u{1b}".into()))),
+            "pack p has an invalid name or version id: c\\u{1b}"
+        );
+    }
+
+    #[test]
+    fn ensure_snapshot_escapes_the_version_in_its_label() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path().join("registry");
+        let source = RegistrySource {
+            url: "https://example.com/p.tar.gz".into(),
+            kind: Some(SourceKind::Archive),
+        };
+        let clone = registry.join("starters").join(cache_key(&source.url));
+        fs::create_dir_all(clone.join("p")).unwrap();
+        fs::write(clone.join("p/pack.yaml"), "name: p\n").unwrap();
+        let found = tree_digest(&clone.join("p")).unwrap();
+        let available = Available {
+            version: "1\u{1b}".into(),
+            tag: None,
+            commit: None,
+            digest: Some(format!("sha256:{}", "0".repeat(64))),
+        };
+        let err = ensure_snapshot_in(&registry, &source, "p", "p", &available).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "the cache no longer holds pack p 1\\u{{1b}} (digest {found}): run `armadai pack sync`"
+            )
+        );
     }
 }

@@ -55,7 +55,9 @@ impl StarterPack {
             anyhow::bail!("No pack.yaml found in {}", dir.display());
         }
         let content = std::fs::read_to_string(&pack_file)?;
-        let pack: StarterPack = armadai_model::yaml::from_str(&content)?;
+        // the file may come from a source: its parse error is shown escaped
+        let pack: StarterPack = armadai_model::yaml::from_str(&content)
+            .map_err(|e| anyhow::anyhow!("{}", printable_text(&e.to_string())))?;
         Ok(pack)
     }
 
@@ -174,15 +176,41 @@ pub fn all_starters_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// `text` with its control characters escaped (`\u{1b}`): a URL or a path read from a
-/// project never drives the terminal.
-pub fn printable(text: &str) -> String {
+/// Control characters and the invisible or bidirectional formatting characters that
+/// can reorder or hide what a terminal shows. The Cf list is written by hand: `std`
+/// has no general-category lookup.
+fn unsafe_for_terminal(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{2029}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}')
+}
+
+fn escape_where(text: &str, keep: impl Fn(char) -> bool) -> String {
     (text.chars())
-        .map(|c| match c.is_control() {
+        .map(|c| match unsafe_for_terminal(c) && !keep(c) {
             true => c.escape_unicode().to_string(),
             false => c.to_string(),
         })
         .collect()
+}
+
+/// `text` with its control, bidirectional and invisible characters escaped
+/// (`\u{1b}`, `\u{202e}`): a URL or a path read from a project never drives the terminal.
+pub fn printable(text: &str) -> String {
+    escape_where(text, |_| false)
+}
+
+/// Like [`printable`], but `\n` and `\t` pass: for the multi-line output of a tool. A
+/// `\r` stays escaped because it can erase a line.
+pub fn printable_text(text: &str) -> String {
+    escape_where(text, |c| matches!(c, '\n' | '\t'))
 }
 
 /// The error of [`find_pack`] when several project sources hold the pack: one of the
@@ -838,5 +866,75 @@ description: Minimal pack
             Some(v) => unsafe { std::env::set_var("ARMADAI_STARTERS_DIRS", v) },
             None => unsafe { std::env::remove_var("ARMADAI_STARTERS_DIRS") },
         }
+    }
+
+    const BIDI: [(u32, u32); 9] = [
+        (0x00AD, 0x00AD),
+        (0x061C, 0x061C),
+        (0x180E, 0x180E),
+        (0x200B, 0x200F),
+        (0x2028, 0x2029),
+        (0x202A, 0x202E),
+        (0x2060, 0x2064),
+        (0x2066, 0x2069),
+        (0xFEFF, 0xFEFF),
+    ];
+
+    #[test]
+    fn printable_escapes_every_bidi_and_invisible_point() {
+        for (lo, hi) in BIDI {
+            for cp in lo..=hi {
+                let c = char::from_u32(cp).unwrap();
+                assert_eq!(
+                    printable(&format!("a{c}b")),
+                    format!("a{}b", c.escape_unicode()),
+                    "U+{cp:04X}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn printable_keeps_the_neighbours() {
+        let s = "\u{AC}\u{61B}\u{180D}\u{200A}\u{2027}\u{2030}\u{205F}\u{2065}\u{206A}é→";
+        assert_eq!(printable(s), s);
+    }
+
+    #[test]
+    fn printable_escapes_newline_and_tab() {
+        assert_eq!(printable("a\nb"), "a\\u{a}b");
+        assert_eq!(printable("a\tb"), "a\\u{9}b");
+    }
+
+    const MIXED: &str = "l1\nl2\tx\r\u{1b}[31m\u{7}\u{202e}";
+
+    #[test]
+    fn printable_text_keeps_newline_and_tab_only() {
+        assert_eq!(
+            printable_text(MIXED),
+            "l1\nl2\tx\\u{d}\\u{1b}[31m\\u{7}\\u{202e}"
+        );
+    }
+
+    #[test]
+    fn printable_text_is_idempotent() {
+        assert_eq!(
+            printable_text(&printable_text(MIXED)),
+            printable_text(MIXED)
+        );
+    }
+
+    #[test]
+    fn load_shows_the_parse_error_of_a_pack_yaml_escaped() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("pack.yaml"),
+            "name: n\ndescription: d\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+        )
+        .unwrap();
+        assert_eq!(
+            StarterPack::load(dir.path()).unwrap_err().to_string(),
+            "duplicate mapping key: \\u{202e}k at line 4, column 1"
+        );
     }
 }

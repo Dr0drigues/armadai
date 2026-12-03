@@ -274,7 +274,7 @@ fn cmd_add(source: &str, force: bool) -> anyhow::Result<()> {
     if !source.starts_with('-') && sync::parse_source(source).is_none() {
         anyhow::bail!(
             "Invalid source '{}'. Use owner/repo, owner/repo/skill-name or a GitHub URL.",
-            armadai_core::registries::redact_url(source)
+            armadai_core::starter::printable(&armadai_core::registries::redact_url(source))
         );
     }
     let (owner, repo) = sync::check_source(source)?;

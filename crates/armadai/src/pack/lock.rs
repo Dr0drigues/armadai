@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use armadai_core::starter::{printable, printable_text};
+
 use crate::starters_registry::{git_failure, path_arg};
 
 pub const LOCK: &str = ".armadai/pack.lock";
@@ -161,8 +163,8 @@ fn read_file(p: &Path, shown: &str) -> anyhow::Result<Option<LockFile>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => anyhow::bail!("{}: {e}", p.display()),
     };
-    let raw: RawLock =
-        armadai_model::yaml::from_str(&text).map_err(|e| anyhow::anyhow!("{shown}: {e}"))?;
+    let raw: RawLock = armadai_model::yaml::from_str(&text)
+        .map_err(|e| anyhow::anyhow!("{shown}: {}", printable_text(&e.to_string())))?;
     raw.into_file(shown).map(Some)
 }
 
@@ -201,7 +203,9 @@ pub fn pinned_refusal(pin: &LockFile) -> String {
     };
     let (name, version) = l.map_or(("", ""), |l| (&l.pack, &l.resolved.version));
     format!(
-        "refused: this checkout pins {kind} {name} {version} (armadai pack pin); run armadai pack unpin first"
+        "refused: this checkout pins {kind} {} {} (armadai pack pin); run armadai pack unpin first",
+        printable(name),
+        printable(version)
     )
 }
 
@@ -333,7 +337,9 @@ pub fn tag_moved(
     };
     anyhow::ensure!(
         valid_tag(pack, tag),
-        "pack {pack} has an invalid name or version id: {tag}"
+        "pack {} has an invalid name or version id: {}",
+        printable(pack),
+        printable(tag)
     );
     let dir = path_arg(clone)?;
     let rev = format!("refs/tags/{tag}^{{commit}}");
@@ -364,7 +370,8 @@ pub fn keep_commit(clone: &Path, commit: &str) -> anyhow::Result<bool> {
     // a commit becomes a `git` argument and a ref name: only a hex id passes
     anyhow::ensure!(
         crate::pack::cache::valid_id(commit) && !commit.starts_with("sha256-"),
-        "invalid commit id: {commit}"
+        "invalid commit id: {}",
+        printable(commit)
     );
     let dir = path_arg(clone)?;
     let rev = format!("{commit}^{{commit}}");
@@ -951,5 +958,53 @@ mod tests {
             format!("pack pin refused: {}", broken(&gone.join(".git")))
         );
         assert!(!absent.exists());
+    }
+
+    #[test]
+    fn tag_moved_escapes_the_name_and_tag_it_refuses() {
+        let resolved = Resolved {
+            version: "1.0.0".into(),
+            tag: Some("p\u{1b}-v1.0.0".into()),
+            commit: Some("a".repeat(40)),
+            digest: None,
+        };
+        assert_eq!(
+            tag_moved(Path::new("."), "p\u{1b}", &resolved)
+                .unwrap_err()
+                .to_string(),
+            "pack p\\u{1b} has an invalid name or version id: p\\u{1b}-v1.0.0"
+        );
+    }
+
+    #[test]
+    fn keep_commit_escapes_the_commit_it_refuses() {
+        assert_eq!(
+            keep_commit(Path::new("."), "c\u{1b}")
+                .unwrap_err()
+                .to_string(),
+            "invalid commit id: c\\u{1b}"
+        );
+    }
+
+    #[test]
+    fn read_file_escapes_its_parse_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("pack.lock");
+        std::fs::write(&p, "format: 1\n\"\u{202e}k\": 1\n").unwrap();
+        assert_eq!(
+            read_file(&p, "shown.lock").unwrap_err().to_string(),
+            "shown.lock: unknown field `\\u{202e}k`, expected one of format, pack, source, resolved, standards at line 2, column 1"
+        );
+    }
+
+    #[test]
+    fn the_pin_refusal_escapes_the_pack_and_version() {
+        let mut l = entry();
+        l.pack = "p\u{1b}".into();
+        l.resolved.version = "1\u{202e}".into();
+        assert_eq!(
+            pinned_refusal(&l.into()),
+            "refused: this checkout pins pack p\\u{1b} 1\\u{202e} (armadai pack pin); run armadai pack unpin first"
+        );
     }
 }

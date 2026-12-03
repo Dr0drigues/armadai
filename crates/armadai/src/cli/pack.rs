@@ -12,7 +12,7 @@ use crate::pack::lock::{self, TagState};
 use crate::pack::outputs::Outputs;
 use crate::pack::{source, status};
 use crate::starters_registry::{effective_starter_sources, sync_warning};
-use armadai_core::starter::PackKind;
+use armadai_core::starter::{PackKind, printable};
 
 /// The `--kind` values of `pack new`.
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -326,9 +326,9 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
         if sources.iter().any(|s| &s.url == real) && noted.insert((e.what, e.name.clone())) {
             eprintln!(
                 "note: {} comes from .armadai/project.yaml ({} {}), not from your registries.yaml",
-                source::recorded(&e.source),
+                printable(&source::recorded(&e.source)),
                 e.what,
-                e.name
+                printable(&e.name)
             );
         }
     }
@@ -343,7 +343,7 @@ fn sync(root: Option<&Path>, registry: &Path, only: Option<String>) -> anyhow::R
                 let n: usize = v.packs.values().map(|p| p.versions.len()).sum();
                 println!(
                     "Synced {}: {} pack(s), {n} version(s)",
-                    source::recorded(&s.url),
+                    printable(&source::recorded(&s.url)),
                     v.packs.len()
                 );
                 synced.insert(s.url.clone());
@@ -404,29 +404,41 @@ struct MaskOutcome {
     unrewritten: Vec<String>,
 }
 
+/// What masking `file` says: the lines for stdout and for stderr. A source comes from
+/// `project.yaml` or the lock, so it is shown escaped.
+fn masking_lines(file: &str, o: &MaskOutcome) -> (Vec<String>, Vec<String>) {
+    let shown = |v: &[String]| v.iter().map(|s| printable(s)).collect::<Vec<_>>();
+    let out = shown(&o.masked)
+        .into_iter()
+        .map(|s| format!("  {file}: the secret in the source {s} is now masked"))
+        .collect();
+    let mut err = Vec::new();
+    for s in shown(&o.pinned) {
+        err.push(format!(
+            "  warn: {file} shows a secret of {s} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
+        ));
+    }
+    for s in shown(&o.kept) {
+        err.push(format!(
+            "  warn: {file} shows a secret of {s} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again"
+        ));
+    }
+    for s in shown(&o.unrewritten) {
+        err.push(format!(
+            "  warn: {file} shows a secret of {s} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '{s}' yourself"
+        ));
+    }
+    (out, err)
+}
+
 /// Says what masking `file` did; returns the number of failures (a refusal under a pin, an
 /// error). A source kept or not rewritten is a warning, not a failure.
 fn report_masking(file: &str, outcome: anyhow::Result<MaskOutcome>) -> usize {
     match outcome {
         Ok(o) => {
-            for s in &o.masked {
-                println!("  {file}: the secret in the source {s} is now masked");
-            }
-            for s in &o.pinned {
-                eprintln!(
-                    "  warn: {file} shows a secret of {s} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin"
-                );
-            }
-            for s in &o.kept {
-                eprintln!(
-                    "  warn: {file} shows a secret of {s} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again"
-                );
-            }
-            for s in &o.unrewritten {
-                eprintln!(
-                    "  warn: {file} shows a secret of {s} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by '{s}' yourself"
-                );
-            }
+            let (out, err) = masking_lines(file, &o);
+            out.iter().for_each(|l| println!("{l}"));
+            err.iter().for_each(|l| eprintln!("{l}"));
             o.pinned.len()
         }
         Err(e) => {
@@ -626,9 +638,11 @@ fn check_lock(
 /// The S4 warning: the cache no longer has `commit` and nothing else holds the pack.
 fn lost_commit_warning(what: &str, pack: &str, version: &str, commit: &str, url: &str) -> String {
     format!(
-        "  warn: {what} {pack} {version}: commit {} is no longer in the cache of {} and its snapshot is gone; run armadai pack update to lock a version the source still has",
+        "  warn: {what} {} {}: commit {} is no longer in the cache of {} and its snapshot is gone; run armadai pack update to lock a version the source still has",
+        printable(pack),
+        printable(version),
         status::id12(commit),
-        source::recorded(url)
+        printable(&source::recorded(url))
     )
 }
 
@@ -754,13 +768,14 @@ fn check_entry(
             r.tag.as_deref().unwrap_or_default(),
             lock.pack,
             status::id12(&now),
-            status::id12(&r.id())
+            // the lock's commit is not validated here: shown escaped
+            printable(status::id12(&r.id()))
         ),
         Ok(Some(TagState::Gone)) => eprintln!(
             "  warn: tag {} of {what} {} no longer exists, {keeps_id} {}",
             r.tag.as_deref().unwrap_or_default(),
             lock.pack,
-            status::id12(&r.id())
+            printable(status::id12(&r.id()))
         ),
         Ok(None) => {}
         Err(e) => {
@@ -1125,6 +1140,43 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(dir.join("mine.txt")).unwrap(),
             "mine"
+        );
+    }
+
+    #[test]
+    fn lost_commit_warning_escapes_what_it_cites() {
+        assert_eq!(
+            lost_commit_warning(
+                "standards",
+                "rules\u{1b}",
+                "1.2\u{202e}0",
+                "0123456789abcdef0123456789abcdef01234567",
+                "https://h.invalid/x\u{7}y",
+            ),
+            "  warn: standards rules\\u{1b} 1.2\\u{202e}0: commit 0123456789ab is no longer in the cache of https://h.invalid/x\\u{7}y and its snapshot is gone; run armadai pack update to lock a version the source still has"
+        );
+    }
+
+    #[test]
+    fn masking_lines_escape_each_source_they_cite() {
+        let o = MaskOutcome {
+            masked: vec!["https://***@h/m\u{1b}".into()],
+            pinned: vec!["https://***@h/p\u{1b}".into()],
+            kept: vec!["https://***@h/k\u{1b}".into()],
+            unrewritten: vec!["https://***@h/u\u{1b}".into()],
+        };
+        let (out, err) = masking_lines("f", &o);
+        assert_eq!(
+            out,
+            ["  f: the secret in the source https://***@h/m\\u{1b} is now masked"]
+        );
+        assert_eq!(
+            err,
+            [
+                "  warn: f shows a secret of https://***@h/p\\u{1b} in clear and this checkout pins its pack, so pack sync does not rewrite it: run armadai pack unpin, armadai pack sync, then armadai pack pin",
+                "  warn: f shows a secret of https://***@h/k\\u{1b} in clear that your registries.yaml does not give back, so pack sync leaves it as it is (masking it would lose it): add this source with its credentials, once, to your registries.yaml, then run armadai pack sync again",
+                "  warn: f shows a secret of https://***@h/u\\u{1b} in clear in a form pack sync does not rewrite (an anchor, an alias or a value on another line than its key): replace that value by 'https://***@h/u\\u{1b}' yourself",
+            ]
         );
     }
 }

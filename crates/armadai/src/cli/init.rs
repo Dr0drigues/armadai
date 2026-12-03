@@ -242,6 +242,22 @@ fn init_project(root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The names come from the pack's `pack.yaml`, and `src` holds one: shown escaped.
+fn missing_agent_warning(name: &str, src: &Path) -> String {
+    format!(
+        "  warn: agent '{}' not found in pack at {}",
+        printable(name),
+        printable(&src.display().to_string())
+    )
+}
+
+fn missing_skill_warning(name: &str) -> String {
+    format!(
+        "  warn: skill '{}' is not bundled in the pack: not added",
+        printable(name)
+    )
+}
+
 fn md_name(name: &str) -> String {
     if name.ends_with(".md") {
         name.to_string()
@@ -270,10 +286,7 @@ fn materialize_pack(pack_dir: &Path, pack: &StarterPack, tmp: &Path) -> anyhow::
         let file = md_name(name);
         let src = pack_dir.join("agents").join(&file);
         if !src.is_file() {
-            eprintln!(
-                "  warn: agent '{name}' not found in pack at {}",
-                src.display()
-            );
+            eprintln!("{}", missing_agent_warning(name, &src));
             continue;
         }
         std::fs::copy(&src, base.join("agents").join(&file))?;
@@ -293,7 +306,7 @@ fn materialize_pack(pack_dir: &Path, pack: &StarterPack, tmp: &Path) -> anyhow::
     for name in pack.skills.iter().filter(|n| !unsafe_name(n)) {
         let src = pack_dir.join("skills").join(name);
         if !src.is_dir() {
-            eprintln!("  warn: skill '{name}' is not bundled in the pack: not added");
+            eprintln!("{}", missing_skill_warning(name));
             continue;
         }
         copy_tree(&src, &base.join("skills").join(name))?;
@@ -511,7 +524,7 @@ fn init_project_from_pack(root: &Path, pack_name: &str, force: bool) -> anyhow::
         }
         Some(n) => anyhow::bail!(
             "pack '{}' uses format {n}; this armadai reads format 1: update armadai",
-            pack.name
+            printable(&pack.name)
         ),
         None => {}
     }
@@ -556,7 +569,7 @@ fn init_project_from_pack(root: &Path, pack_name: &str, force: bool) -> anyhow::
     let m = crate::cli::style::muted();
     anstream::println!(
         "{o}Created .armadai/ from pack{o:#} {a}'{}'{a:#}: {m}{} agent(s), {} skill(s){m:#}",
-        pack.name,
+        printable(&pack.name),
         report
             .written
             .iter()
@@ -812,6 +825,21 @@ mod tests {
             Some(v) => unsafe { std::env::set_var("ARMADAI_CONFIG_DIR", v) },
             None => unsafe { std::env::remove_var("ARMADAI_CONFIG_DIR") },
         }
+    }
+
+    #[test]
+    fn the_pack_warnings_escape_the_names_they_cite() {
+        assert_eq!(
+            missing_agent_warning(
+                "a\u{1b}",
+                std::path::Path::new("/p\u{202e}/agents/a\u{1b}.md")
+            ),
+            "  warn: agent 'a\\u{1b}' not found in pack at /p\\u{202e}/agents/a\\u{1b}.md"
+        );
+        assert_eq!(
+            missing_skill_warning("s\u{1b}"),
+            "  warn: skill 's\\u{1b}' is not bundled in the pack: not added"
+        );
     }
 }
 

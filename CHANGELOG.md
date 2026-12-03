@@ -1,3 +1,17 @@
+## Unreleased
+
+### Security
+
+- The URLs, archive entry names and tool outputs (`curl`, `git`, `tar`, `unzip`) that the messages of a source synchronisation quote (`pack sync`, `pack add`, `init --pack`, `skills sync`, `skills add`, `update`, `models sync`) no longer send a control or bidirectional-text character to your terminal: each one is shown in the `\u{...}` form (a newline or a tab in a tool's output is kept). The stderr of `curl` is masked like the URL. The same goes for what `pack sync`, `pack add`, `pack update` and `init --pack` quote from a source or a project file: pack names, versions and commits read from an index, a `versions.yaml`, `.armadai/pack.lock`, `.armadai/project.yaml` or a `pack.yaml`. Not covered yet: `pack pin` and `pack unpin`, the summary lines of `pack update` and `pack add`, `pack update` of a pack installed by copy, the diagnostics printed by `validate` and `link`, the conformance report of `link` (also printed by `pack update`, which quotes the locked version as is), the pack variables file, the legacy-pack warnings of `init --pack`, and the I/O errors that name a file of a pack (#502, #594).
+
+### Changed
+
+- Project registries are not carried into the new format, on purpose: `armadai validate` refuses a `registries:` key in `.armadai/project.yaml` (`invalid-yaml`, unknown field), `armadai migrate` reports each source it drops and, for skills and starters, the entries to paste, and registries are declared in your user `registries.yaml` (documented in `docs/wiki/project-format.md`) (#479).
+
+### Fixed
+
+- A `.tar.gz` pack source with a non-ASCII file name is no longer refused when `tar` lists names in escaped form (the C locale, for example `LANG` empty): the escaping is decoded before the zip-slip guard, which is unchanged, so a real backslash in a name is still refused (#501).
+
 ## v1.0.0-rc.16 (2026-12-03)
 
 Sixteenth release candidate, mostly security and robustness fixes ahead of 1.0.0. Most important: `link` and `unlink` could delete a file outside the project through a forged link manifest, for example one committed in a cloned repository (#367); update now. Also: `chrono` replaced by `jiff` and `rustix` upgraded (two RustSec advisories), tokens in the fragment of a source URL masked everywhere, `link` refusing source files linked outside `.armadai` and reporting pack variables left as is, safer `skills` sources, a project no longer found above a `.git` that leads nowhere, locked pack commits kept in the cache, rewritten git histories followed, a lock on `config.yaml`, longer cache folder names for source URLs with an uppercase letter, and the `herdr watch` pane opened to the right. Moving from rc.15: no `link` is needed; `link` now stops on a source file (agent, template, command, flow, automation) that is a symbolic link to a file outside `.armadai`: replace the link by the file, or point it inside `.armadai` (#541); otherwise nothing stops after the update; the cache folders of sources with an uppercase letter or a fragment change name and the old ones are read until the next `pack sync`; run `armadai pack sync` in each project that references a pack, then you may delete the old folders by hand (see below); `pack sync` also masks a token that rc.15 left in clear in `pack.lock` or `project.yaml`, when your `registries.yaml` gives it back.

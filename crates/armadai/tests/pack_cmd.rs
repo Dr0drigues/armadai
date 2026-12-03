@@ -4254,3 +4254,448 @@ fn pack_sync_moves_a_project_off_the_rc15_cache() {
     }
     ok(&env.run(&["link", "--target", "claude"], &[]));
 }
+
+/// Every file under `dir` named `name`.
+fn find_named(dir: &Path, name: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            found.extend(find_named(&p, name));
+        } else if p.file_name().is_some_and(|n| n == name) {
+            found.push(p);
+        }
+    }
+    found
+}
+
+/// `tar -t` prints `é` as `\303\251` in the C locale: the name is decoded, not refused.
+#[cfg(unix)]
+#[test]
+fn pack_sync_accepts_an_archive_with_a_unicode_name_in_the_c_locale() {
+    let env = Env::new();
+    let path = archive_of(
+        &env,
+        &[
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            ("demo/é.md", "unicode body"),
+        ],
+    );
+    env.registries(&["https://example.com/packs.tar.gz"]);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path), ("LC_ALL", "C")]);
+    ok(&run);
+    // `é` may come back decomposed (macOS): find the file by its extension and folder
+    let found = find_named(&env.config().join("registry/starters"), "a.md");
+    assert_eq!(found.len(), 1, "{found:?}\n{}{}", run.out, run.err);
+    let demo = found[0].parent().unwrap().parent().unwrap();
+    let names: Vec<_> = std::fs::read_dir(demo)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .filter(|n| n.to_string_lossy().ends_with(".md"))
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert_eq!(
+        std::fs::read_to_string(demo.join(&names[0])).unwrap(),
+        "unicode body"
+    );
+}
+
+/// A real `\` in a name stays refused: tar doubles it, the decoder gives it back.
+#[cfg(unix)]
+#[test]
+fn pack_sync_refuses_an_archive_with_a_backslash_name() {
+    let env = Env::new();
+    let path = archive_of(
+        &env,
+        &[
+            ("demo/pack.yaml", "name: demo\n"),
+            (
+                "demo/project.yaml",
+                "schema_version: 1\ntargets: [claude]\n",
+            ),
+            ("demo/agents/a.md", "---\ndescription: d\n---\nA\n"),
+            ("..\\x", "x"),
+        ],
+    );
+    env.registries(&["https://example.com/packs.tar.gz"]);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path), ("LC_ALL", "C")]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let line = "  warn: failed to sync starter source https://example.com/packs.tar.gz: refusing to extract archive https://example.com/packs.tar.gz: unsafe entry path './..\\x' (zip-slip guard)";
+    assert!(run.err_has(line), "{}{}", run.out, run.err);
+    assert!(find_named(&env.config().join("registry/starters"), "a.md").is_empty());
+}
+
+// ---- #502: the messages of a failing source escape what it cites ----
+
+/// The source of `pack sync` and `pack add`, as `registries.yaml` writes it (escaped YAML),
+/// with an ESC, a bidi mark and a secret in its query.
+const HOSTILE_YAML: &str = "https://example.com/a\\e[31m\\u202eb.tar.gz?sig=SECRETSECRET";
+
+/// A `curl` that fails with exit 22 and a stderr full of control characters and the URL.
+fn hostile_curl(env: &Env) -> String {
+    let bin = env.dir.path().join("hostilebin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let curl = bin.join("curl");
+    std::fs::write(
+        &curl,
+        "#!/bin/sh\nwhile [ $# -gt 1 ]; do shift; done\n\
+         printf 'curl: (22) %s \\033[31m\\007 \\r\\342\\200\\256 end\\n' \"$1\" >&2\nexit 22\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
+}
+
+/// What a failing `HOSTILE_YAML` source shows: the URL masked then escaped, once in the
+/// prefix and once in the `curl` error, the `curl` stderr masked then escaped.
+const HOSTILE_SHOWN: &str = "https://example.com/a\\u{1b}[31m\\u{202e}b.tar.gz?***";
+const HOSTILE_DETAIL: &str = "failed (exit status: 22): curl: (22) https://example.com/a\\u{1b}[31m\\u{202e}b.tar.gz?*** \\u{1b}[31m\\u{7} \\u{d}\\u{202e} end";
+
+fn no_raw_control(text: &str) {
+    for bad in ['\u{1b}', '\u{7}', '\r', '\u{202e}'] {
+        assert!(!text.contains(bad), "{bad:?} in {text:?}");
+    }
+    assert!(!text.contains("SECRETSECRET"), "{text}");
+}
+
+#[test]
+fn sync_escapes_and_masks_a_failing_archive_source() {
+    let env = Env::new();
+    put(
+        &env.config(),
+        "registries.yaml",
+        &format!("starters:\n  - url: \"{HOSTILE_YAML}\"\n"),
+    );
+    let path = hostile_curl(&env);
+    let run = env.run(&["pack", "sync"], &[("PATH", &path)]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    no_raw_control(&run.err);
+    let want = format!(
+        "  warn: failed to sync starter source {HOSTILE_SHOWN}: download {HOSTILE_SHOWN} {HOSTILE_DETAIL}"
+    );
+    assert!(run.err_has(&want), "{}", run.err);
+}
+
+#[test]
+fn add_escapes_a_failing_source() {
+    let env = Env::new();
+    let path = hostile_curl(&env);
+    let source = "https://example.com/a\u{1b}[31m\u{202e}b.tar.gz?sig=SECRETSECRET";
+    let run = env.run(
+        &["pack", "add", "demo", "--source", source],
+        &[("PATH", &path)],
+    );
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    no_raw_control(&run.err);
+    let want = format!(
+        "Error: warn: failed to sync starter source {HOSTILE_SHOWN}: download {HOSTILE_SHOWN} {HOSTILE_DETAIL}"
+    );
+    assert!(run.err_has(&want), "{}", run.err);
+}
+
+// ---- #502: the messages of `pack` quote what a source or a project file holds ----
+
+/// `text` with each ESC in the form `printable` shows it.
+fn shown_esc(text: &str) -> String {
+    text.replace('\u{1b}', "\\u{1b}")
+}
+
+#[test]
+fn sync_escapes_an_invalid_pack_name_from_the_index() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    put(
+        &env.origin(),
+        "armadai-packs.yaml",
+        "format: 1\npacks:\n  - name: \"bad\\e[31m\"\n    path: demo\n    version: 1.0.0\n",
+    );
+    git(&env.origin(), &["add", "-A"]);
+    git(&env.origin(), &["commit", "-qm", "hostile name"]);
+    env.registries(&[&env.url()]);
+    let run = env.run(&["pack", "sync"], &[]);
+    assert!(
+        run.err_has(
+            "  warn: pack bad\\u{1b}[31m has an invalid name or version id: bad\\u{1b}[31m"
+        ),
+        "{}{}",
+        run.out,
+        run.err
+    );
+    assert!(!run.err.contains('\u{1b}'), "{:?}", run.err);
+}
+
+#[test]
+fn sync_escapes_the_project_source_and_name_it_notes_and_syncs() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    // a source whose address holds an ESC: the origin folder is renamed
+    let hostile = env.dir.path().join("origin\u{1b}[31m");
+    std::fs::rename(env.origin(), &hostile).unwrap();
+    let url = format!("file://{}", hostile.display());
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!(
+            "schema_version: 1\npack: {{ name: \"demo\\e[31m\", source: \"{}\", version: '^1' }}\n",
+            url.replace('\u{1b}', "\\e")
+        ),
+    );
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: \"{}\"\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: '{c1}'\n",
+            url.replace('\u{1b}', "\\e")
+        ),
+    );
+    let run = env.run(&["pack", "sync"], &[]);
+    let shown = shown_esc(&url);
+    let note = format!(
+        "note: {shown} comes from .armadai/project.yaml (pack demo\\u{{1b}}[31m), not from your registries.yaml"
+    );
+    assert!(run.err_has(&note), "{}{}", run.out, run.err);
+    let synced = format!("Synced {shown}: 1 pack(s), 1 version(s)");
+    assert!(run.out_has(&synced), "{}{}", run.out, run.err);
+}
+
+#[test]
+fn add_escapes_the_cached_versions_it_lists() {
+    let env = Env::new();
+    let url = "https://example.com/hostile.git";
+    seed_versions(
+        &env,
+        url,
+        "format: 1\npacks:\n  demo:\n    path: demo\n    versions:\n      - { version: \"1.0.0-\\e[31m\", tag: demo-v1.0.0, commit: '1111111111111111111111111111111111111111' }\n",
+    );
+    env.registries(&[url]);
+    let (path, _) = fake_tools(env.dir.path());
+    let r = env.run(&["pack", "add", "demo@^9"], &[("PATH", &path)]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: no cached version of pack demo matches ^9 (cached: 1.0.0-\\u{1b}[31m): run `armadai pack sync`"),
+        "{}",
+        r.err
+    );
+}
+
+/// A project that references `demo` under a name holding an ESC (escaped YAML).
+fn hostile_name_project(env: &Env, range: &str, commit: &str) {
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!(
+            "schema_version: 1\npack: {{ name: \"demo\\e[31m\", source: '{}', version: '{range}' }}\n",
+            env.url()
+        ),
+    );
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: '{}'\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: '{commit}'\n",
+            env.url()
+        ),
+    );
+}
+
+#[test]
+fn update_outside_the_range_escapes_the_project_pack_name() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    hostile_name_project(&env, "^1", &c1);
+    let r = env.run(&["pack", "update", "2.0.0"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: pack demo\\u{1b}[31m 2.0.0 is outside the range ^1 of .armadai/project.yaml; nothing was changed: change pack.version there to move to it"),
+        "{}{}",
+        r.out,
+        r.err
+    );
+}
+
+#[test]
+fn update_with_no_matching_version_escapes_the_project_pack_name() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    hostile_name_project(&env, "^3", &c1);
+    let r = env.run(&["pack", "update"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: no cached version of pack demo\\u{1b}[31m matches ^3 (cached: none): run `armadai pack sync`, or change pack.version in .armadai/project.yaml"),
+        "{}{}",
+        r.out,
+        r.err
+    );
+    assert!(!r.err.contains('\u{1b}'), "{:?}", r.err);
+}
+
+#[test]
+fn sync_escapes_the_lock_commit_it_cites_in_the_tag_warnings() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    env.registries(&[&env.url()]);
+    // a lock whose commit holds an ESC (escaped YAML): the tag points elsewhere
+    env.reference(&env.url(), "^1", &c1);
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: '{}'\nresolved:\n  version: 1.0.0\n  tag: demo-v1.0.0\n  commit: \"c\\e[31m0123456789abcdef\"\n",
+            env.url()
+        ),
+    );
+    let moved = env.run(&["pack", "sync"], &[]);
+    // id12 keeps 12 bytes: `c`, ESC, `[31m`, then `012345`
+    let line = format!(
+        "  warn: tag demo-v1.0.0 of pack demo now points to {}, .armadai/pack.lock says c\\u{{1b}}[31m012345: the lock is kept (link uses its commit)",
+        id12(&c1)
+    );
+    assert!(moved.err_has(&line), "{}{}", moved.out, moved.err);
+    // the tag is gone: the other message
+    git(&env.origin(), &["tag", "-d", "demo-v1.0.0"]);
+    let gone = env.run(&["pack", "sync"], &[]);
+    let line = "  warn: tag demo-v1.0.0 of pack demo no longer exists, .armadai/pack.lock keeps c\\u{1b}[31m012345";
+    assert!(gone.err_has(line), "{}{}", gone.out, gone.err);
+}
+
+#[test]
+fn sync_escapes_an_unreadable_index() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    put(
+        &env.origin(),
+        "armadai-packs.yaml",
+        "format: 1\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+    );
+    git(&env.origin(), &["add", "-A"]);
+    git(&env.origin(), &["commit", "-qm", "hostile index"]);
+    env.registries(&[&env.url()]);
+    let run = env.run(&["pack", "sync"], &[]);
+    let file = env
+        .config()
+        .join("registry/starters")
+        .join(armadai_core::registries::cache_key(&env.url()))
+        .join("armadai-packs.yaml");
+    let line = format!(
+        "  warn: {} is not readable: duplicate mapping key: \\u{{202e}}k at line 3, column 1",
+        file.display()
+    );
+    assert!(run.err_has(&line), "{}{}", run.out, run.err);
+    assert!(!run.err.contains('\u{202e}'), "{:?}", run.err);
+}
+
+#[test]
+fn sync_escapes_an_unreadable_versions_file() {
+    let env = Env::new();
+    env.publish("1.0.0");
+    env.registries(&[&env.url()]);
+    seed_versions(
+        &env,
+        &env.url(),
+        "format: 1\npacks:\n  \"\u{202e}k\": {path: x}\n  \"\u{202e}k\": {path: y}\n",
+    );
+    let run = env.run(&["pack", "sync"], &[]);
+    let line = format!(
+        "  warn: {} is not readable: duplicate mapping key: \\u{{202e}}k at line 4, column 3",
+        env.versions_path(&env.url()).display()
+    );
+    assert!(run.err_has(&line), "{}{}", run.out, run.err);
+    assert!(!run.err.contains('\u{202e}'), "{:?}", run.err);
+}
+
+#[test]
+fn add_escapes_the_pack_name_the_project_already_references() {
+    let env = Env::new();
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        &format!(
+            "schema_version: 1\npack: {{ name: \"d\\e[31m\", source: '{URL}', version: '^1' }}\n"
+        ),
+    );
+    let r = env.run(&["pack", "add", "demo"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: .armadai/project.yaml already references pack d\\u{1b}[31m: use `armadai pack update`"),
+        "{}",
+        r.err
+    );
+}
+
+#[test]
+fn add_in_several_sources_escapes_their_urls() {
+    let env = Env::new();
+    let (a, b) = (
+        "https://example.com/a\u{1b}[31m.git",
+        "https://example.com/b\u{202e}.git",
+    );
+    let body = "format: 1\npacks:\n  demo:\n    path: demo\n    versions:\n      - { version: 1.0.0, tag: demo-v1.0.0, commit: '1111111111111111111111111111111111111111' }\n";
+    seed_versions(&env, a, body);
+    seed_versions(&env, b, body);
+    put(
+        &env.config(),
+        "registries.yaml",
+        "starters:\n  - url: \"https://example.com/a\\e[31m.git\"\n  - url: \"https://example.com/b\\u202e.git\"\n",
+    );
+    let (path, _) = fake_tools(env.dir.path());
+    let r = env.run(&["pack", "add", "demo"], &[("PATH", &path)]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err_has("Error: pack demo is in several of your sources (https://example.com/a\\u{1b}[31m.git, https://example.com/b\\u{202e}.git): pass --source <url>"),
+        "{}",
+        r.err
+    );
+}
+
+#[test]
+fn sync_escapes_the_locked_version_in_its_note() {
+    let env = Env::new();
+    let c1 = env.publish("1.0.0");
+    git(&env.origin(), &["tag", "demo-v1.0.0"]);
+    env.publish("1.1.0");
+    git(&env.origin(), &["tag", "demo-v1.1.0"]);
+    env.registries(&[&env.url()]);
+    env.reference(&env.url(), "^1", &c1);
+    put(
+        &env.root(),
+        ".armadai/pack.lock",
+        &format!(
+            "format: 1\npack: demo\nsource: '{}'\nresolved:\n  version: \"1.0.0-a\\e[31m\"\n  tag: demo-v1.0.0\n  commit: '{c1}'\n",
+            env.url()
+        ),
+    );
+    let run = env.run(&["pack", "sync"], &[]);
+    let line = "note: pack demo 1.1.0 is in the cache (locked: 1.0.0-a\\u{1b}[31m): run `armadai pack update`";
+    assert!(run.err_has(line), "{}{}", run.out, run.err);
+    assert!(!run.err.contains('\u{1b}'), "{:?}", run.err);
+}
+
+#[test]
+fn add_escapes_the_parse_error_of_project_yaml() {
+    let env = Env::new();
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        "schema_version: 1\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+    );
+    let r = env.run(&["pack", "add", "demo"], &[]);
+    let line = format!(
+        "Error: {}: duplicate mapping key: \\u{{202e}}k at line 3, column 1",
+        env.root()
+            .canonicalize()
+            .unwrap()
+            .join(".armadai/project.yaml")
+            .display()
+    );
+    assert!(r.err_has(&line), "{}{}", r.out, r.err);
+}

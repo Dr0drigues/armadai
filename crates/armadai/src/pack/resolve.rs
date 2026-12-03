@@ -1,5 +1,7 @@
 //! Version ranges of `pack.version`, resolved against the cached versions of a pack.
 
+use armadai_core::starter::printable;
+
 use super::cache::Available;
 
 #[derive(Debug, Clone)]
@@ -19,9 +21,13 @@ pub fn parse_range(s: &str) -> Result<Range, String> {
     if let Ok(v) = semver::Version::parse(s) {
         return Ok(Range::Exact(v));
     }
-    semver::VersionReq::parse(s)
-        .map(Range::Req)
-        .map_err(|e| format!("`{s}` is not `latest`, a version or a version range: {e}"))
+    semver::VersionReq::parse(s).map(Range::Req).map_err(|e| {
+        // the range comes from `project.yaml`: shown escaped (`e` escapes its own character)
+        format!(
+            "`{}` is not `latest`, a version or a version range: {e}",
+            printable(s)
+        )
+    })
 }
 
 /// The highest version `range` accepts; a pre-release only for an exact range.
@@ -86,6 +92,14 @@ mod tests {
         assert_eq!(
             parse_range("not a range").unwrap_err(),
             format!("`not a range` is not `latest`, a version or a version range: {semver_err}")
+        );
+    }
+
+    #[test]
+    fn a_range_that_does_not_parse_is_shown_escaped() {
+        assert_eq!(
+            parse_range("^1\u{202e}").unwrap_err(),
+            "`^1\\u{202e}` is not `latest`, a version or a version range: expected comma after major version number, found '\\u{202e}'"
         );
     }
 }
