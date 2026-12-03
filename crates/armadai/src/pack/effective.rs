@@ -283,7 +283,8 @@ fn snapshot(
     Ok((dir, shown))
 }
 
-/// An error that names `real` names `shown` instead.
+/// An error that names `real` names `shown` instead. Shortcut: the error chain is
+/// flattened to one line (`{e:#}`), only when the two paths differ (the rc.15 fallback).
 pub(crate) fn shown_in(e: anyhow::Error, real: &Path, shown: &Path) -> anyhow::Error {
     if real == shown {
         return e;

@@ -1325,21 +1325,35 @@ const TOKEN: &str = "Tok3nSecret99";
 /// A project locked on `C1` of a source with a token in its fragment, whose cache is under
 /// the rc.15 key only. Returns the env and the current key's snapshot path.
 fn token_env(files: &[(&str, &str)]) -> (Env, PathBuf) {
+    token_env_of(false, files)
+}
+
+/// [`token_env`], the pack referenced under `standards:` when `standards` is set.
+fn token_env_of(standards: bool, files: &[(&str, &str)]) -> (Env, PathBuf) {
     let real = format!("https://example.com/p.tar.gz#{TOKEN}");
     let shown = "https://example.com/p.tar.gz#***";
-    let env = Env::new(&[
+    let (project, lock) = if standards {
         (
-            ".armadai/project.yaml",
-            &format!(
+            format!(
+                "schema_version: 1\nstandards:\n  - {{ name: demo, source: '{shown}', version: latest }}\n"
+            ),
+            format!(
+                "format: 1\nstandards:\n- pack: demo\n  source: '{shown}'\n  resolved:\n    version: 1.0.0\n    commit: '{C1}'\n"
+            ),
+        )
+    } else {
+        (
+            format!(
                 "schema_version: 1\npack: {{ name: demo, source: '{shown}', version: latest }}\n"
             ),
-        ),
-        (
-            ".armadai/pack.lock",
-            &format!(
+            format!(
                 "format: 1\npack: demo\nsource: '{shown}'\nresolved:\n  version: 1.0.0\n  commit: '{C1}'\n"
             ),
-        ),
+        )
+    };
+    let env = Env::new(&[
+        (".armadai/project.yaml", &project),
+        (".armadai/pack.lock", &lock),
     ]);
     put(
         &env.dir.path().join("config"),
@@ -1393,7 +1407,10 @@ fn no_message_shows_the_fragment_token_of_the_rc15_folder_name() {
     ] {
         let out = env.run(args, &[], "");
         let text = both(&out);
-        assert!(!text.contains(TOKEN), "{args:?}: {text}");
+        assert!(
+            !text.to_lowercase().contains(&TOKEN.to_lowercase()),
+            "{args:?}: {text}"
+        );
         if args[0] == "link" {
             assert!(out.status.success(), "{text}");
             // the unreadable versions.yaml is named under the current key
@@ -1433,7 +1450,10 @@ fn a_link_in_a_snapshot_under_the_rc15_folder_is_refused_without_its_token() {
     let out = env.run(&["link"], &[], "");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success());
-    assert!(!both(&out).contains(TOKEN), "{err}");
+    assert!(
+        !both(&out).to_lowercase().contains(&TOKEN.to_lowercase()),
+        "{err}"
+    );
     let line = format!(
         "Error: the pack holds a symbolic link, refused: {}",
         current.join("agents/evil.md").display()
@@ -1463,10 +1483,56 @@ fn pack_test_names_the_current_key_never_the_rc15_folder() {
     let out = env.run(&["pack", "test"], &[], "");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success());
-    assert!(!both(&out).contains(TOKEN), "{err}");
+    assert!(
+        !both(&out).to_lowercase().contains(&TOKEN.to_lowercase()),
+        "{err}"
+    );
     let line = format!(
         "Error: the pack holds a symbolic link, refused: {}",
         current.join("evil.md").display()
+    );
+    assert!(err.lines().any(|l| l == line), "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_standards_pack_under_the_rc15_folder_is_refused_without_its_token() {
+    // a link in the snapshot (native_pack::files)
+    let (env, current) = token_env_of(true, &[("pack.yaml", &std_pack("demo"))]);
+    let real = format!("https://example.com/p.tar.gz#{TOKEN}");
+    let old_dir = env
+        .dir
+        .path()
+        .join("config/registry/packs")
+        .join(armadai_core::registries::cache_key_rc15(&real).unwrap())
+        .join("demo")
+        .join(C1);
+    std::os::unix::fs::symlink("/etc/hosts", old_dir.join("evil.md")).unwrap();
+    let out = env.run(&["link"], &[], "");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        !both(&out).to_lowercase().contains(&TOKEN.to_lowercase()),
+        "{err}"
+    );
+    let line = format!(
+        "Error: the pack holds a symbolic link, refused: {}",
+        current.join("evil.md").display()
+    );
+    assert!(err.lines().any(|l| l == line), "{err}");
+
+    // no pack.yaml in the snapshot (StarterPack::load)
+    let (env, current) = token_env_of(true, &[("skills/s/SKILL.md", &slot_skill("s", "x"))]);
+    let out = env.run(&["link"], &[], "");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        !both(&out).to_lowercase().contains(&TOKEN.to_lowercase()),
+        "{err}"
+    );
+    let line = format!(
+        "Error: standards demo: No pack.yaml found in {}",
+        current.display()
     );
     assert!(err.lines().any(|l| l == line), "{err}");
 }
