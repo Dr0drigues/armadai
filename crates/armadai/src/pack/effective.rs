@@ -259,7 +259,15 @@ fn open_locked(
     build(root, team, &stds, vars, registry)
 }
 
-fn snapshot(root: &Path, lock: &PackLock, kind: Kind, registry: &Path) -> anyhow::Result<PathBuf> {
+/// The snapshot to read, and the path to show for it: under the current cache key even
+/// when the folder read is the one rc.15 left under another name, which may hold a token
+/// (#544).
+fn snapshot(
+    root: &Path,
+    lock: &PackLock,
+    kind: Kind,
+    registry: &Path,
+) -> anyhow::Result<(PathBuf, PathBuf)> {
     let (dir, id) = snapshot_path_of(root, lock, kind, registry)?;
     if !dir.is_dir() {
         bail!(
@@ -270,7 +278,18 @@ fn snapshot(root: &Path, lock: &PackLock, kind: Kind, registry: &Path) -> anyhow
             id12(&id)
         );
     }
-    Ok(dir)
+    let url = super::source::real_url(&lock.source)?;
+    let shown = super::cache::snapshot_dir_in(registry, &url, &lock.pack, &id);
+    Ok((dir, shown))
+}
+
+/// An error that names `real` names `shown` instead.
+fn shown_in(e: anyhow::Error, real: &Path, shown: &Path) -> anyhow::Error {
+    if real == shown {
+        return e;
+    }
+    let text = format!("{e:#}").replace(&real.display().to_string(), &shown.display().to_string());
+    anyhow::Error::msg(text)
 }
 
 /// Where the locked snapshot of the team pack is (or would be) in the cache, and its id;
@@ -401,8 +420,8 @@ fn build(
     if !plain {
         let mut team_files = None;
         if let Some(lock) = team {
-            let snap = snapshot(root, lock, Kind::Pack, registry)?;
-            let pack = native_pack::files(&snap)?;
+            let (read, snap) = snapshot(root, lock, Kind::Pack, registry)?;
+            let pack = native_pack::files(&read).map_err(|e| shown_in(e, &read, &snap))?;
             exec_pack.extend(pack.files.iter().filter(|f| f.2).map(|f| f.0.clone()));
             team_files = Some(
                 pack.files
@@ -418,10 +437,11 @@ fn build(
         }
         let mut layers: Vec<BTreeMap<PathBuf, Vec<u8>>> = Vec::new();
         for lock in stds {
-            let snap = snapshot(root, lock, Kind::Standards, registry)?;
-            let pack = native_pack::files(&snap)?;
-            let kind = StarterPack::load(&snap)
-                .with_context(|| format!("standards {}", lock.pack))?
+            let (read, snap) = snapshot(root, lock, Kind::Standards, registry)?;
+            let pack = native_pack::files(&read).map_err(|e| shown_in(e, &read, &snap))?;
+            let kind = StarterPack::load(&read)
+                .with_context(|| format!("standards {}", lock.pack))
+                .map_err(|e| shown_in(e, &read, &snap))?
                 .kind;
             if kind != PackKind::Standards {
                 extra.push(standards::wrong_kind(&lock.pack, &snap));

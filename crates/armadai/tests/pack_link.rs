@@ -1317,3 +1317,115 @@ fn read_the_rc15_key(url: &str) {
     assert_eq!(tree(&registry), before);
     assert!(!registry.join("packs").join(&new).exists());
 }
+
+// The folder name rc.15 gave a source with a fragment holds its token: no message shows it.
+
+const TOKEN: &str = "Tok3nSecret99";
+
+/// A project locked on `C1` of a source with a token in its fragment, whose cache is under
+/// the rc.15 key only. Returns the env and the current key's snapshot path.
+fn token_env(files: &[(&str, &str)]) -> (Env, PathBuf) {
+    let real = format!("https://example.com/p.tar.gz#{TOKEN}");
+    let shown = "https://example.com/p.tar.gz#***";
+    let env = Env::new(&[
+        (
+            ".armadai/project.yaml",
+            &format!(
+                "schema_version: 1\npack: {{ name: demo, source: '{shown}', version: latest }}\n"
+            ),
+        ),
+        (
+            ".armadai/pack.lock",
+            &format!(
+                "format: 1\npack: demo\nsource: '{shown}'\nresolved:\n  version: 1.0.0\n  commit: '{C1}'\n"
+            ),
+        ),
+    ]);
+    put(
+        &env.dir.path().join("config"),
+        "registries.yaml",
+        &format!("starters:\n  - url: '{real}'\n"),
+    );
+    let old = armadai_core::registries::cache_key_rc15(&real).unwrap();
+    assert!(old.contains(TOKEN));
+    let packs = env.dir.path().join("config/registry/packs");
+    let dir = packs.join(&old).join("demo").join(C1);
+    for (p, c) in files {
+        put(&dir, p, c);
+    }
+    put(
+        &packs.join(&old),
+        "versions.yaml",
+        "format: [not a version file\n",
+    );
+    let current = packs
+        .join(armadai_core::registries::cache_key(&real))
+        .join("demo")
+        .join(C1);
+    (env, current)
+}
+
+fn both(out: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+#[test]
+fn no_message_shows_the_fragment_token_of_the_rc15_folder_name() {
+    let (env, current) = token_env(&[
+        ("project.yaml", PACK_MANIFEST),
+        ("agents/one.md", &agent("One")),
+    ]);
+    for args in [&["link"][..], &["pack", "status"][..], &["list"][..]] {
+        let out = env.run(args, &[], "");
+        let text = both(&out);
+        assert!(!text.contains(TOKEN), "{args:?}: {text}");
+        if args[0] == "link" {
+            assert!(out.status.success(), "{text}");
+            // the unreadable versions.yaml is named under the current key
+            let warn = format!(
+                "  warn: {} is not readable: ",
+                current
+                    .parent()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .join("versions.yaml")
+                    .display()
+            );
+            assert!(text.lines().any(|l| l.starts_with(&warn)), "{text}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_a_snapshot_under_the_rc15_folder_is_refused_without_its_token() {
+    let (env, current) = token_env(&[("project.yaml", PACK_MANIFEST)]);
+    let old_dir = env
+        .dir
+        .path()
+        .join("config/registry/packs")
+        .join(
+            armadai_core::registries::cache_key_rc15(&format!(
+                "https://example.com/p.tar.gz#{TOKEN}"
+            ))
+            .unwrap(),
+        )
+        .join("demo")
+        .join(C1);
+    std::fs::create_dir_all(old_dir.join("agents")).unwrap();
+    std::os::unix::fs::symlink("/etc/hosts", old_dir.join("agents/evil.md")).unwrap();
+    let out = env.run(&["link"], &[], "");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(!both(&out).contains(TOKEN), "{err}");
+    let line = format!(
+        "Error: the pack holds a symbolic link, refused: {}",
+        current.join("agents/evil.md").display()
+    );
+    assert!(err.lines().any(|l| l == line), "{err}");
+}

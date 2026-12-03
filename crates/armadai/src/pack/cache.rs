@@ -256,15 +256,18 @@ fn make_read_only(dir: &Path) -> anyhow::Result<()> {
 
 /// `versions.yaml` of a source: no network, no git.
 pub fn versions_in(registry: &Path, url: &str) -> Option<Versions> {
-    versions_at(&store_path_to_read(registry, url, Path::new(VERSIONS_FILE)))
+    let read = store_path_to_read(registry, url, Path::new(VERSIONS_FILE));
+    // The warning names the current key's path, never the rc.15 folder: its name may hold
+    // a token (#544).
+    versions_at(&read, &store_dir_in(registry, url).join(VERSIONS_FILE))
 }
 
-fn versions_at(path: &Path) -> Option<Versions> {
+fn versions_at(path: &Path, shown: &Path) -> Option<Versions> {
     let text = std::fs::read_to_string(path).ok()?;
     match armadai_model::yaml::from_str(&text) {
         Ok(v) => Some(v),
         Err(e) => {
-            eprintln!("  warn: {} is not readable: {e}", path.display());
+            eprintln!("  warn: {} is not readable: {e}", shown.display());
             None
         }
     }
@@ -289,7 +292,8 @@ pub fn sync_source_with(
     let url = &source.url;
     let clone = registry.join("starters").join(cache_key(url));
     // The current key alone: the rc.15 folder may be shared by two forged sources (#492).
-    let previous = versions_at(&store_dir_in(registry, url).join(VERSIONS_FILE));
+    let current = store_dir_in(registry, url).join(VERSIONS_FILE);
+    let previous = versions_at(&current, &current);
     fetcher.fetch(url, &clone)?;
     let (packs, indexed) = listed_packs(&clone);
     let versions = match source.resolved_kind() {
