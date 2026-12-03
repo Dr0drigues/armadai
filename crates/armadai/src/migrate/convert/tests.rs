@@ -568,6 +568,11 @@ fn project_level_dead_sections_are_reported() {
     assert_eq!(dropped(&r, "project"), ["defaults", "routing", "sources"]);
     // an empty `registries:` section loses nothing, so it reports nothing
     assert!(!(r.dropped.iter()).any(|d| d.subject.starts_with("registries")));
+    // `defaults.orchestration` alone is enough to report the section
+    o.config =
+        armadai_model::yaml::from_str("defaults: { orchestration: { max_rounds: 3 } }\n").unwrap();
+    let (_, _, r) = convert(&o);
+    assert_eq!(dropped(&r, "project"), ["defaults"]);
 }
 
 /// The `registries.*` lines of a conversion: (sorted Dropped lines, Warnings).
