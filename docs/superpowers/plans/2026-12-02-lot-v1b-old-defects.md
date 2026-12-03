@@ -815,7 +815,7 @@ Bilan : 18 sites, 13 tests (les sites 14, 15 et 21 dépendent de la mesure ; 17 
 **Hors périmètre, relevé et non traité.** La spec borne B6 au chemin de synchronisation ; ces messages citent une valeur d'un lock, d'un pin ou d'un snapshot de pack sur d'autres chemins (`link`, `pack update`, `pack pin`, `models sync`) : `pack/effective.rs:265-271`, `308-322`, `332-342`, `424`, `447-452`, `462`, `517` ; `pack/copy.rs:375`, `391`, `405`, `417` ; `pack/lock.rs:203-205`, `261-265` ; `cli/models.rs:116` (erreur du catalogue). Voir Q2.
 
 **Écarts du constructeur (T7, 2026-12-03).**
-- **Mesure `serde-saphyr`** (test temporaire retiré, `RawLock`, `Index`, `Versions`, 16 documents : caractère de contrôle brut en clé ou en valeur, `"\e"` échappé, U+202E, `\n`, clé inconnue, type faux) : l'erreur ne contient **jamais** un octet de contrôle ni un caractère bidi brut. Un ESC brut dans le document est refusé par le lecteur (``unexpected character: `\u{1b}' ``, déjà échappé) ; une clé inconnue est citée en `{:?}` (`unknown field `a\u{1b}[31m``) ; les autres erreurs ne citent que la position. **Les sites 14, 15 et 21 ne se déclenchent par aucun test** : traitement gardé (`printable_text`), aucun test, aucune mutation ; `guardian` les relit à la main.
+- **Mesure `serde-saphyr` (corrigée après le rejet du guardian)** : un ESC ou un caractère de contrôle brut dans le document est refusé par le lecteur (déjà échappé dans l'erreur), et une valeur `"\e"` échappée revient échappée (`{:?}`). **Mais `{:?}` n'échappe pas U+202E** : une clé inconnue de `RawLock` (`deny_unknown_fields`) et une clé en double (`duplicate mapping key: ‮k`, pour `Index` et `Versions`) le citent brut. Les sites 14, 15 et 21 se déclenchent donc, avec U+202E : tests `sync_escapes_an_unreadable_index`, `sync_escapes_an_unreadable_versions_file` (`pack_cmd.rs`, clé en double) et `read_file_escapes_its_parse_error` (`lock.rs`, clé inconnue), ligne entière, une mutation chacun (rouge).
 - **Verdicts « sûr » confirmés** : `cli/pack.rs` `Err(e)` de `report_masking` (ex-433) : les erreurs sont celles de `read_pin` (site 21 et des chemins locaux), d'E/S locales et de `lock::write`, dont le refus `pinned_refusal` est inatteignable (`sort_for_masking` met une source sous pin dans `pinned`, `lock::write` n'est alors pas appelé) ; `{file}` du site 29 : constante (`.armadai/pack.lock` ou `.armadai/project.yaml`).
 - **Verdict corrigé : `pack/mod.rs` `in_range` (ex-299)** : `one.version` (les deux appelants passent une version qui parse en semver) et `d.version` (déjà passé par `parse_range`) sont sûrs, mais **`d.name` est le nom de `project.yaml`, non validé** : `printable(&d.name)`. Même liaison dans `resolve_in` (`no cached version of {what} {name}`, `way_out`).
 - **Site 29** : `report_masking` extrait `masking_lines(file, &MaskOutcome) -> (stdout, stderr)` (pur, même texte) ; l'échappement est appliqué à la citation, pas aux `push` (les champs de `MaskOutcome` restent les sources telles quelles, le test existant les compare). Un seul test (`masking_lines_escape_each_source_they_cite`) à quatre valeurs distinctes ; une mutation par catégorie.
@@ -824,6 +824,29 @@ Bilan : 18 sites, 13 tests (les sites 14, 15 et 21 dépendent de la mesure ; 17 
 - **Hors périmètre, pour #594** (messages hors de la voie de synchronisation qui citent une valeur de lock ou de `project.yaml`, mesurés par lecture, non corrigés) : `pinned_refusal` (`lock.rs`), les lignes de `pack pin` et `pack unpin` (`cli/pack.rs`), les lignes de résumé de `pack update` et `pack add` (`Pack {name}: {was} -> …`, `pack/mod.rs`), `others_lines`, les messages de `effective.rs` qui citent `lock.pack` ou `name` (l.340-375). Le CHANGELOG le dit.
 - `pack/mod.rs:665` (`pack add <name>`) et `cli/init.rs` `ensure!(… {asked})` : la saisie de l'utilisateur, pas une source ; inchangés.
 - Piège repéré, non corrigé : `status::id12` coupe à 12 octets (`&id[..12]`) : une valeur de lock à caractère multi-octet à la frontière ferait paniquer.
+
+**Écarts, 2e passe (rejet du guardian sur `1080eec`) : relevé complet des messages de `pack sync`, `pack add`, `pack update` (référence) et `init --pack` qui citent une valeur de lock, `project.yaml`, `registries.yaml`, index, `versions.yaml` ou `pack.yaml`.**
+
+Tests du tableau, écarts : site 22 `tag_moved_escapes_the_name_and_tag_it_refuses` ; site 24 `a_masked_source_that_matches_nothing_or_several_is_escaped` ; sites 25-26 par une source git `file://` dont le dossier porte un ESC ; site 28 de bout en bout (`add_escapes_the_cached_versions_it_lists`) ; ajoutés `update_outside_the_range_escapes_the_project_pack_name` et `update_with_no_matching_version_escapes_the_project_pack_name` (ligne entière).
+
+| Message | Valeur | Verdict | Test (mutation rouge) |
+|---|---|---|---|
+| `pack/status.rs` `note` (`pack sync`) | pack, version du lock | corrigé | `the_note_escapes_the_pack_and_both_versions`, `sync_escapes_the_locked_version_in_its_note` |
+| `pack/mod.rs` `add_in` : `already references pack {there}` | nom de `project.yaml` | corrigé | `add_escapes_the_pack_name_the_project_already_references` |
+| `add_in` : `is in several of your sources` | URL de `registries.yaml` | corrigé | `add_in_several_sources_escapes_their_urls` |
+| `Undo::message` et son `warn` | pack, version (lock, `project.yaml`) | corrigé (le `warn` « could not put the record back » : pas de test, il faut une écriture qui échoue) | `the_undo_message_escapes_the_pack_and_version` |
+| `lock.rs` `pinned_refusal` (`add`, `update`) | pack, version du pin | corrigé | `the_pin_refusal_escapes_the_pack_and_version` |
+| `effective.rs` : `lock_missing`, lock ou pin pour un autre pack, sans commit, nom ou id invalide, snapshot absent, YAML invalide du pack | nom de `project.yaml`, lock, erreur YAML | corrigé (7 sites) | sept tests `effective::tests` |
+| `resolve.rs` `parse_range` | plage de `project.yaml` | corrigé (`printable(s)` ; l'erreur de `semver` échappe son caractère elle-même) | `a_range_that_does_not_parse_is_shown_escaped` |
+| `init.rs` `pack '{}' uses format {n}`, `Created .armadai/ from pack` (legacy) | nom de `pack.yaml` | corrigé | `init_pack_escapes_the_pack_name_of_an_unsupported_format`, `..._of_a_legacy_pack` |
+| `native_pack.rs` : `is invalid`, `Created .armadai/ from pack` (natif), automation (`id`, `run`, événement), lien refusé | nom, automation, nom de lien du pack | corrigé | `init_pack_escapes_*` (`init_pack.rs`) |
+| `init.rs` `note: … {source}` | libellé de source | sûr : déjà échappé dans `armadai-core` (`the_note_escapes_control_characters`) | existant |
+| `native_pack.rs` `skills/{} exists, kept`, `{} exists, kept` | dossier, fichier du pack | sûr : un id refusé (`bad-id`) avant l'écriture ; essai rejeté par la mesure | n/a |
+| `native_pack.rs` `{} is a symbolic link, refused` (`read_listed`) | arbre du projet, pas d'une source | hors périmètre | n/a |
+| `pack/mod.rs` `changed.push("pack {d.name} …")` | nom de `project.yaml` | sûr par la lecture de `resolve_in` (échoue avant, `cached: none`) ; `d.pack` et `d.resolved.version` du lock (standards retirés) : non corrigés, pas de test raisonnable | n/a |
+| `pack/mod.rs` `Pack {name}: {was} -> …`, `others_lines` | lock, `project.yaml` | hors périmètre (lignes de résumé, #594) | n/a |
+| `pack pin`, `pack unpin`, `copy.rs` (mise à jour d'un pack copié), `vars.rs`, `Diagnostic::render` (`validate`, `link`), avertissements de `migrate` (pack legacy), erreurs d'E/S qui nomment un fichier du pack | lock, manifeste, pack | hors périmètre, #594 |  n/a |
+| `referents.rs` | fichier du dossier de configuration de l'utilisateur, écrit par `armadai` | sûr | n/a |
 
 ### T8 (schema-specialist) — B2 : `validate` refuse `registries:` (#479)
 
