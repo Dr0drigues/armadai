@@ -843,9 +843,15 @@ Tests du tableau, écarts : site 22 `tag_moved_escapes_the_name_and_tag_it_refus
 | `init.rs` `note: … {source}` | libellé de source | sûr : déjà échappé dans `armadai-core` (`the_note_escapes_control_characters`) | existant |
 | `native_pack.rs` `skills/{} exists, kept`, `{} exists, kept` | dossier, fichier du pack | sûr : un id refusé (`bad-id`) avant l'écriture ; essai rejeté par la mesure | n/a |
 | `native_pack.rs` `{} is a symbolic link, refused` (`read_listed`) | arbre du projet, pas d'une source | hors périmètre | n/a |
-| `pack/mod.rs` `changed.push("pack {d.name} …")` | nom de `project.yaml` | sûr par la lecture de `resolve_in` (échoue avant, `cached: none`) ; `d.pack` et `d.resolved.version` du lock (standards retirés) : non corrigés, pas de test raisonnable | n/a |
+| `pack/mod.rs` `changed.push("pack {d.name} …")` | nom de `project.yaml` | sûr par la lecture de `resolve_in` (échoue avant, `cached: none`) ; `d.pack` et `d.resolved.version` du lock (standards retirés) : corrigés (`printable`), sans test (le sujet n'apparaît que si `check` échoue après le retrait d'un standard du lock : aucun scénario raisonnable) | n/a |
 | `pack/mod.rs` `Pack {name}: {was} -> …`, `others_lines` | lock, `project.yaml` | hors périmètre (lignes de résumé, #594) | n/a |
 | `pack pin`, `pack unpin`, `copy.rs` (mise à jour d'un pack copié), `vars.rs`, `Diagnostic::render` (`validate`, `link`), avertissements de `migrate` (pack legacy), erreurs d'E/S qui nomment un fichier du pack | lock, manifeste, pack | hors périmètre, #594 |  n/a |
+| `StarterPack::load` (`armadai-core`, un seul point) : erreur d'analyse du `pack.yaml` (`init --pack` l.507 et 511, `effective.rs` standards, `pack test`, `validate`) | corrigé (`printable_text` à la source de l'erreur) | `load_shows_the_parse_error_of_a_pack_yaml_escaped` (core), `init_pack_escapes_the_parse_error_of_a_pack_yaml`, `a_standards_pack_with_an_unreadable_pack_yaml_is_shown_escaped` (`{e:#}`) |
+| `pack/mod.rs` `add_in` : erreur d'analyse de `project.yaml` | corrigé | `add_escapes_the_parse_error_of_project_yaml` |
+| `native_pack.rs` `read_listed` : `{} is a symbolic link, refused` (`pack add`, `pack update` via `effective.rs`, nom venu d'un dépôt cloné) | corrigé (revient sur le verdict « hors périmètre ») | `read_listed_escapes_the_link_it_refuses` |
+| Lecteurs YAML de la famille : `pack/mod.rs` `with_standards` (`.ok()`), `status.rs`, `effective.rs` l.78 (`.ok()`), `manifest.rs` (`.ok()`) | sûr : l'erreur n'est pas citée | n/a |
+| `registries.yaml` (`config.rs`), `referents.rs` | sûr : fichiers de l'utilisateur, écrits ou tenus par lui | n/a |
+| `copy.rs` l.404-421 (`project.yaml` fusionné, copie), `vars.rs` l.23 | hors périmètre, #594 | n/a |
 | `referents.rs` | fichier du dossier de configuration de l'utilisateur, écrit par `armadai` | sûr | n/a |
 
 ### T8 (schema-specialist) — B2 : `validate` refuse `registries:` (#479)

@@ -18,7 +18,7 @@ use std::path::Path;
 
 use anyhow::{bail, ensure};
 use armadai_core::registries::RegistrySource;
-use armadai_core::starter::printable;
+use armadai_core::starter::{printable, printable_text};
 
 use self::cache::{Available, valid_name};
 use self::lock::{PackLock, Resolved};
@@ -686,8 +686,9 @@ pub fn add_in(
         Err(e) => bail!("{}: {e}", file.display()),
     };
     if let Some(t) = &text {
-        let v = armadai_model::yaml::from_str_manifest(t)
-            .map_err(|e| anyhow::anyhow!("{}: {e}", file.display()))?;
+        let v = armadai_model::yaml::from_str_manifest(t).map_err(|e| {
+            anyhow::anyhow!("{}: {}", file.display(), printable_text(&e.to_string()))
+        })?;
         if standards {
             let listed = v.get("standards").and_then(|s| s.as_array());
             let there = (listed.into_iter().flatten())

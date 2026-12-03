@@ -111,7 +111,10 @@ pub(crate) fn read_listed(
         if meta.file_type().is_symlink() {
             let to_dir = std::fs::metadata(&path).is_ok_and(|m| m.is_dir());
             if strict && (listed(&rel) || to_dir) {
-                bail!("{} is a symbolic link, refused", path.display());
+                bail!(
+                    "{} is a symbolic link, refused",
+                    printable(&path.display().to_string())
+                );
             }
             // not strict: a link to a file is read through, to look at it only
             if !strict
@@ -637,5 +640,20 @@ mod tests {
         );
         // the same files in a team pack: nothing about standards
         assert_eq!(stage_codes(""), []);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_listed_escapes_the_link_it_refuses() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("agents/real")).unwrap();
+        std::os::unix::fs::symlink("real", d.path().join("agents/l\u{1b}")).unwrap();
+        assert_eq!(
+            read_listed(d.path(), true).unwrap_err().to_string(),
+            format!(
+                "{}/agents/l\\u{{1b}} is a symbolic link, refused",
+                d.path().display()
+            )
+        );
     }
 }

@@ -55,7 +55,9 @@ impl StarterPack {
             anyhow::bail!("No pack.yaml found in {}", dir.display());
         }
         let content = std::fs::read_to_string(&pack_file)?;
-        let pack: StarterPack = armadai_model::yaml::from_str(&content)?;
+        // the file may come from a source: its parse error is shown escaped
+        let pack: StarterPack = armadai_model::yaml::from_str(&content)
+            .map_err(|e| anyhow::anyhow!("{}", printable_text(&e.to_string())))?;
         Ok(pack)
     }
 
@@ -919,6 +921,20 @@ description: Minimal pack
         assert_eq!(
             printable_text(&printable_text(MIXED)),
             printable_text(MIXED)
+        );
+    }
+
+    #[test]
+    fn load_shows_the_parse_error_of_a_pack_yaml_escaped() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("pack.yaml"),
+            "name: n\ndescription: d\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+        )
+        .unwrap();
+        assert_eq!(
+            StarterPack::load(dir.path()).unwrap_err().to_string(),
+            "duplicate mapping key: \\u{202e}k at line 4, column 1"
         );
     }
 }

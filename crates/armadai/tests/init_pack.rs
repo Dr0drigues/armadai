@@ -1173,3 +1173,22 @@ fn init_pack_escapes_the_pack_name_of_a_legacy_pack() {
     let line = format!("Created .armadai/ from pack '{SHOWN_NAME}': 1 agent(s), 0 skill(s)");
     assert!(out.lines().any(|l| l == line), "{out}");
 }
+
+#[test]
+fn init_pack_escapes_the_parse_error_of_a_pack_yaml() {
+    let env = Env::new();
+    let pack = env.pack(
+        "dup",
+        &[(
+            "pack.yaml",
+            "format: 1\nname: n\ndescription: d\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+        )],
+    );
+    let (ok, _, err) = env.init(&pack, &[]);
+    assert!(
+        !ok && err
+            .lines()
+            .any(|l| l == "Error: duplicate mapping key: \\u{202e}k at line 5, column 1"),
+        "{err}"
+    );
+}

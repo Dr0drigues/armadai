@@ -4679,3 +4679,23 @@ fn sync_escapes_the_locked_version_in_its_note() {
     assert!(run.err_has(line), "{}{}", run.out, run.err);
     assert!(!run.err.contains('\u{1b}'), "{:?}", run.err);
 }
+
+#[test]
+fn add_escapes_the_parse_error_of_project_yaml() {
+    let env = Env::new();
+    put(
+        &env.root(),
+        ".armadai/project.yaml",
+        "schema_version: 1\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+    );
+    let r = env.run(&["pack", "add", "demo"], &[]);
+    let line = format!(
+        "Error: {}: duplicate mapping key: \\u{{202e}}k at line 3, column 1",
+        env.root()
+            .canonicalize()
+            .unwrap()
+            .join(".armadai/project.yaml")
+            .display()
+    );
+    assert!(r.err_has(&line), "{}{}", r.out, r.err);
+}

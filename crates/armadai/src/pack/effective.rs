@@ -1893,4 +1893,26 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn a_standards_pack_with_an_unreadable_pack_yaml_is_shown_escaped() {
+        let sx = Sx::new(false, &["std-a"]);
+        sx.lock(false, &[std_lock("std-a", C1)]);
+        sx.snap(
+            "std-a",
+            C1,
+            &[
+                (
+                    "pack.yaml",
+                    "format: 1\nname: std-a\nkind: standards\n\"\u{202e}k\": 1\n\"\u{202e}k\": 2\n",
+                ),
+                ("skills/s/SKILL.md", &skill_of("s")),
+            ],
+        );
+        let err = sx.open().err().expect("an error");
+        assert_eq!(
+            format!("{err:#}"),
+            "standards std-a: duplicate mapping key: \\u{202e}k at line 5, column 1"
+        );
+    }
 }
