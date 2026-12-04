@@ -367,6 +367,10 @@ fn sync_leaves_a_source_registries_yaml_does_not_give_back() {
     *nope*) echo "fatal: unable to access '$a'" >&2; exit 128;;
   esac
 done
+# a fetch reaches its source through `url.<real URL>.insteadOf`: point that at the origin
+case "$GIT_CONFIG_KEY_0" in
+  url.https://u:s3cret@*) export GIT_CONFIG_KEY_0="url.$ORIGIN.insteadOf";;
+esac
 for a in "$@"; do
   case "$a" in
     https://u:s3cret@*) a="$ORIGIN";;
@@ -430,9 +434,19 @@ fn the_source_is_never_read_as_a_git_option() {
         .config()
         .join("registry/starters")
         .join(armadai_core::registries::cache_key(&env.url()));
-    let want = format!("clone --depth 1 -q -- {} {}", env.url(), dest.display());
+    // cloned into a staging folder next to the cache folder, then moved in (#600)
+    let want = format!(
+        "clone --depth 1 --no-checkout -q -- {} {}/.armadai-staging-{}+",
+        env.url(),
+        dest.parent().unwrap().display(),
+        dest.file_name().unwrap().to_string_lossy()
+    );
     let argv = std::fs::read_to_string(&log).unwrap();
-    assert!(argv.lines().any(|l| l == want), "{argv}");
+    assert!(
+        argv.lines()
+            .any(|l| l.starts_with(&want) && l.ends_with("/new")),
+        "{argv}"
+    );
 }
 
 /// `git` and `curl` that leave a witness and fail.
@@ -1618,7 +1632,7 @@ fn an_ssh_source_has_no_secret_and_is_written_as_it_is() {
     env.registries(&[SSH]);
     // the clone of the ssh URL reads the local origin instead
     let body = format!(
-        "n=$#; i=0\nwhile [ $i -lt $n ]; do a=$1; shift; [ \"$a\" = '{SSH}' ] && a='{}'; set -- \"$@\" \"$a\"; i=$((i+1)); done\nexec \"$REAL\" \"$@\"",
+        "[ \"$GIT_CONFIG_KEY_0\" = 'url.{SSH}.insteadOf' ] && export GIT_CONFIG_KEY_0='url.{0}.insteadOf'\nn=$#; i=0\nwhile [ $i -lt $n ]; do a=$1; shift; [ \"$a\" = '{SSH}' ] && a='{0}'; set -- \"$@\" \"$a\"; i=$((i+1)); done\nexec \"$REAL\" \"$@\"",
         env.url()
     );
     let path = fake_git(env.dir.path(), &body);
@@ -2327,6 +2341,30 @@ fn a_failing_link_brings_back_the_output_it_removed() {
     assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
     assert!(r.err_has(NOT_APPLIED_COPY), "{}", r.err);
     assert_eq!(std::fs::read(&old).unwrap(), compiled);
+}
+
+/// A manifest tracked by git is never written: `pack update` of a copied pack refuses before
+/// applying anything, and does not claim to put a record back (#599).
+/// Mutation: remove the early `ensure_writable` of `update_in`.
+#[test]
+fn update_of_a_copied_pack_refuses_before_writing_when_the_manifest_is_tracked() {
+    let env = Env::new();
+    env.copied(&[]);
+    env.native("1.1.0", &[("agents/b.md", &agent("B"))], &[]);
+    git(&env.root(), &["init", "-q"]);
+    git(&env.root(), &["add", "-f", ".armadai/link-manifest.yaml"]);
+    let before = tree(&env.root().join(".armadai"));
+    let r = env.run(&["pack", "update"], &[]);
+    assert_ne!(r.code, Some(0), "{}{}", r.out, r.err);
+    assert!(
+        r.err
+            .lines()
+            .any(|l| l.contains("the link manifest is tracked by git and is not written")),
+        "{}",
+        r.err
+    );
+    assert!(!r.err.contains("could not put the record"), "{}", r.err);
+    assert_eq!(tree(&env.root().join(".armadai")), before);
 }
 
 #[test]

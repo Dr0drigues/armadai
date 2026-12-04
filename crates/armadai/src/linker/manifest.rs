@@ -662,12 +662,58 @@ pub enum Lookup {
 
 /// Read the manifest (if any) and look up `target`'s data.
 pub fn lookup_target(root: &Path, target: &str) -> Lookup {
+    // a manifest tracked by git may have come with a clone: it names files for
+    // `link` and `unlink` to overwrite or delete, so it is ignored as if absent (#599)
+    if tracked_by_git(root) {
+        return Lookup::Fallback;
+    }
     let Some(manifest) = read(root) else {
         return Lookup::Fallback;
     };
     match manifest.targets.get(target) {
         Some(t) => Lookup::Found(t.clone()),
         None => Lookup::Fallback,
+    }
+}
+
+/// Whether git tracks `.armadai/link-manifest.yaml`: true only when `git ls-files
+/// --error-unmatch` exits 0. No git, no repository, or an `.armadai` that is a link
+/// leading nowhere all answer false. The question is put to git on the real place of the
+/// manifest: `.armadai` itself may be a link, to a folder of the same repository or out of it.
+pub fn tracked_by_git(root: &Path) -> bool {
+    tracked_by_git_in(root, &[])
+}
+
+/// [`tracked_by_git`] with `inherited` set on the child first, to stand for the caller's
+/// environment without touching the process's own.
+fn tracked_by_git_in(root: &Path, inherited: &[(&str, &Path)]) -> bool {
+    use std::process::{Command, Stdio};
+    let Ok(dir) = std::fs::canonicalize(root.join(".armadai")) else {
+        return false;
+    };
+    Command::new("git")
+        .envs(inherited.iter().copied())
+        // A caller's own repository variables must not redirect the question to another repository.
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .arg("-C")
+        .arg(dir)
+        .args(["ls-files", "--error-unmatch", "--", "link-manifest.yaml"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Say once, on stderr, that a tracked manifest is ignored (see [`tracked_by_git`]).
+pub fn warn_if_tracked(root: &Path) {
+    if tracked_by_git(root) {
+        let w = crate::cli::style::warn();
+        anstream::eprintln!(
+            "{w}warning: .armadai/link-manifest.yaml is tracked by git: link and unlink ignore it, as if absent (it may have come with a clone); run `git rm .armadai/link-manifest.yaml` to stop tracking it{w:#}"
+        );
     }
 }
 
@@ -702,7 +748,7 @@ pub fn ensure_gitignore(root: &Path) -> std::io::Result<bool> {
         Ok(m) if m.is_dir() => return Ok(false),
         Ok(_) => {
             let text = std::fs::read_to_string(&path)?;
-            let missing: String = ["state/", "vars.local.yaml"]
+            let missing: String = ["link-manifest.yaml", "state/", "vars.local.yaml"]
                 .iter()
                 .filter(|want| !text.lines().any(|l| l.trim() == **want))
                 .map(|want| format!("{want}\n"))
@@ -770,6 +816,11 @@ pub fn write_target(
     entries: Vec<ManifestEntry>,
     patched: &[PatchedFile],
 ) -> std::io::Result<()> {
+    // a manifest tracked by git is never written: it stays as HEAD has it, so that
+    // `git rm` works and nothing forged in it is kept (#599)
+    if tracked_by_git(root) {
+        return Ok(());
+    }
     let mut manifest = read(root).unwrap_or_else(|| Manifest {
         version: MANIFEST_VERSION,
         targets: BTreeMap::new(),
@@ -801,8 +852,21 @@ pub fn installed_packs(root: &Path) -> BTreeMap<String, InstalledPack> {
     read(root).map(|m| m.packs).unwrap_or_default()
 }
 
+/// The error `write_installed_pack` gives for a manifest tracked by git; callers that write
+/// something else first ask it before the first write, so that nothing is left behind.
+pub fn ensure_writable(root: &Path) -> std::io::Result<()> {
+    if tracked_by_git(root) {
+        return Err(std::io::Error::other(
+            "the link manifest is tracked by git and is not written",
+        ));
+    }
+    Ok(())
+}
+
 /// Record (replace) one installed pack; creates the manifest when absent.
 pub fn write_installed_pack(root: &Path, name: &str, pack: InstalledPack) -> std::io::Result<()> {
+    // an error, not a silent skip: the pack's origin would otherwise be lost unseen
+    ensure_writable(root)?;
     let mut manifest = read(root).unwrap_or_else(|| Manifest {
         version: MANIFEST_VERSION,
         targets: BTreeMap::new(),
@@ -820,6 +884,11 @@ pub fn write_installed_pack(root: &Path, name: &str, pack: InstalledPack) -> std
 
 /// Forget `target` (after `unlink`); the manifest file goes once no target is left.
 pub fn remove_target(root: &Path, target: &str) -> std::io::Result<()> {
+    // a manifest tracked by git is never written: it stays as HEAD has it, so that
+    // `git rm` works and nothing forged in it is kept (#599)
+    if tracked_by_git(root) {
+        return Ok(());
+    }
     let Some(mut manifest) = read(root) else {
         return Ok(());
     };
@@ -854,7 +923,7 @@ pub fn append_entries(
     target: &str,
     entries: Vec<ManifestEntry>,
 ) -> std::io::Result<()> {
-    if entries.is_empty() {
+    if entries.is_empty() || tracked_by_git(root) {
         return Ok(());
     }
     let Some(mut manifest) = read(root) else {
@@ -1162,7 +1231,7 @@ mod tests {
         assert!(path.is_dir());
     }
 
-    /// An existing `.gitignore` gets each missing line (`state/`, `vars.local.yaml`)
+    /// An existing `.gitignore` gets each missing line (`link-manifest.yaml`, `state/`, `vars.local.yaml`)
     /// appended once, in that order, nothing else changed; a complete one stays byte for byte.
     #[test]
     fn ensure_gitignore_adds_the_vars_local_line() {
@@ -1174,13 +1243,22 @@ mod tests {
                 "link-manifest.yaml\n.migrated/\n",
                 "link-manifest.yaml\n.migrated/\nstate/\nvars.local.yaml\n",
             ),
-            ("mine", "mine\nstate/\nvars.local.yaml\n"),
-            ("", "state/\nvars.local.yaml\n"),
-            ("state/\nmine", "state/\nmine\nvars.local.yaml\n"),
-            ("vars.local.yaml", "vars.local.yaml\nstate/\n"),
+            (
+                "mine",
+                "mine\nlink-manifest.yaml\nstate/\nvars.local.yaml\n",
+            ),
+            ("", "link-manifest.yaml\nstate/\nvars.local.yaml\n"),
+            (
+                "state/\nmine",
+                "state/\nmine\nlink-manifest.yaml\nvars.local.yaml\n",
+            ),
+            (
+                "vars.local.yaml",
+                "vars.local.yaml\nlink-manifest.yaml\nstate/\n",
+            ),
             (
                 "a\n  state/  \n vars.local.yaml\nb\n",
-                "a\n  state/  \n vars.local.yaml\nb\n",
+                "a\n  state/  \n vars.local.yaml\nb\nlink-manifest.yaml\n",
             ),
         ] {
             std::fs::write(&path, before).unwrap();
@@ -1249,6 +1327,96 @@ targets:
             installed_packs(dir.path()),
             BTreeMap::from([("demo".to_string(), demo_pack())])
         );
+    }
+
+    /// No writer touches a manifest that git tracks (#599). Mutation: remove the guard of
+    /// one writer, the byte comparison fails (or `write_installed_pack` returns `Ok`).
+    #[test]
+    fn no_writer_touches_a_tracked_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = ManifestEntry {
+            path: PathBuf::from(".claude/agents/a.md"),
+            produced_by: ProducedBy::agent("a"),
+            outcome: Outcome::Created,
+            digest: Some("sha256:00".into()),
+        };
+        write_target(
+            dir.path(),
+            "claude",
+            PathBuf::from(".claude"),
+            vec![],
+            vec![],
+            &[],
+        )
+        .unwrap();
+        let git = |args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir.path())
+                .args(args)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "-f", ".armadai/link-manifest.yaml"]);
+        let before = std::fs::read(manifest_path(dir.path())).unwrap();
+        let same = |what: &str| {
+            assert_eq!(
+                std::fs::read(manifest_path(dir.path())).unwrap(),
+                before,
+                "{what}"
+            );
+        };
+        write_target(
+            dir.path(),
+            "opencode",
+            PathBuf::from(".opencode"),
+            vec![],
+            vec![entry.clone()],
+            &[],
+        )
+        .unwrap();
+        same("write_target");
+        append_entries(dir.path(), "claude", vec![entry]).unwrap();
+        same("append_entries");
+        assert!(write_installed_pack(dir.path(), "demo", demo_pack()).is_err());
+        same("write_installed_pack");
+        remove_target(dir.path(), "claude").unwrap();
+        same("remove_target");
+    }
+
+    /// `tracked_by_git` answers for the real repository whatever `GIT_DIR` says (#599).
+    /// Mutation: drop the `env_remove` calls, the answer becomes false.
+    #[test]
+    fn tracked_by_git_ignores_git_dir_of_the_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        write_target(
+            dir.path(),
+            "claude",
+            PathBuf::from(".claude"),
+            vec![],
+            vec![],
+            &[],
+        )
+        .unwrap();
+        let git = |at: &Path, args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .arg("-C")
+                .arg(at)
+                .args(args)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        git(dir.path(), &["init", "-q"]);
+        git(dir.path(), &["add", "-f", ".armadai/link-manifest.yaml"]);
+        git(other.path(), &["init", "-q"]);
+        let git_dir = other.path().join(".git");
+        assert!(tracked_by_git_in(dir.path(), &[("GIT_DIR", &git_dir)]));
     }
 
     #[test]

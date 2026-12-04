@@ -1093,11 +1093,9 @@ pub fn execute(
     json: bool,
     adopt_hooks: bool,
 ) -> anyhow::Result<()> {
-    check_outgoing_links(
-        &compile::find_project(&std::env::current_dir()?)?,
-        "link",
-        true,
-    )?;
+    let found = compile::find_project(&std::env::current_dir()?)?;
+    manifest::warn_if_tracked(&found);
+    check_outgoing_links(&found, "link", true)?;
     let (root, view, project) = load_project()?;
     // after the load: a project with a pack or variables has already refused any link
     crate::cli::native_pack::links_leaving(&root)?;

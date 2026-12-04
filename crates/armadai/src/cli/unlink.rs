@@ -13,6 +13,7 @@ pub fn execute(
     agents_filter: Option<Vec<String>>,
 ) -> anyhow::Result<()> {
     let root = compile::find_project(&std::env::current_dir()?)?;
+    linker::manifest::warn_if_tracked(&root);
     // before anything is deleted: a pinned checkout must not delete through a link out
     crate::cli::link::check_outgoing_links(&root, "unlink", false)?;
     // targets and outputs only: a project that no longer validates can still be unlinked

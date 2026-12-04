@@ -104,7 +104,8 @@ fn the_three_surfaces_signal_a_newer_version() {
         std::fs::write(
             &p,
             format!(
-                "#!/bin/sh\necho {tool} >> '{}'\nexit 1\n",
+                // the local `git -C <root> ls-files` asked about the link manifest is not the network
+                "#!/bin/sh\n[ \"$1\" = -C ] && [ \"$3\" = ls-files ] && exit 1\necho {tool} >> '{}'\nexit 1\n",
                 witness.display()
             ),
         )

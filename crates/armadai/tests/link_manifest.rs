@@ -2438,4 +2438,314 @@ mod tests {
         std::fs::write(skill_dir.join("refs/style.md"), "reference material\n").unwrap();
         dir
     }
+
+    // ---- #599: a link manifest tracked by git is ignored ----
+
+    const TRACKED_WARNING: &str = "warning: .armadai/link-manifest.yaml is tracked by git: link and unlink ignore it, as if absent (it may have come with a clone); run `git rm .armadai/link-manifest.yaml` to stop tracking it";
+
+    fn git(root: &std::path::Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?} failed");
+    }
+
+    fn git_init_and_track_manifest(root: &std::path::Path) {
+        git(root, &["init", "-q"]);
+        git(root, &["add", "-f", ".armadai/link-manifest.yaml"]);
+    }
+
+    /// A manifest for `claude` with one `created` entry whose digest matches `content`.
+    fn forged_manifest_for(entry: &str, content: &[u8]) -> String {
+        [
+            "version: 1",
+            "targets:",
+            "  claude:",
+            "    linked_at: \"2026-01-01T00:00:00Z\"",
+            "    root: .claude",
+            "    created_dirs: []",
+            "    entries:",
+            &format!("      - path: {entry}"),
+            "        produced_by: { kind: agent, name: solo }",
+            "        outcome: created",
+            &format!("        digest: \"{}\"", sha256_digest(content)),
+            "",
+        ]
+        .join("\n")
+    }
+
+    /// Link once, then forge a manifest naming a user file the manifest never owned.
+    fn project_with_forged_manifest(tracked: bool) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = project_minimal();
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let (ok, _, err) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(ok, "link must succeed: stderr={err}");
+        let mine = root.join(".claude/agents/mine.md");
+        std::fs::write(&mine, b"mine, not link's\n").unwrap();
+        std::fs::write(
+            manifest_path(&root),
+            forged_manifest_for(".claude/agents/mine.md", b"mine, not link's\n"),
+        )
+        .unwrap();
+        if tracked {
+            git_init_and_track_manifest(&root);
+        } else {
+            git(&root, &["init", "-q"]);
+        }
+        (dir, mine)
+    }
+
+    /// Mutation: `lookup_target` without the `tracked_by_git` check deletes the file.
+    #[test]
+    fn a_tracked_manifest_is_ignored_by_unlink() {
+        let (dir, mine) = project_with_forged_manifest(true);
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let (ok, _, stderr) = run_armadai(&root, &config, &["unlink", "--target", "claude"]);
+        assert!(ok, "unlink must exit as it does with no manifest: {stderr}");
+        assert!(
+            mine.exists(),
+            "a file named by a tracked manifest is not deleted"
+        );
+        let lines: Vec<&str> = stderr.lines().map(str::trim).collect();
+        assert!(lines.contains(&TRACKED_WARNING), "stderr={stderr}");
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("No link manifest found for target 'claude'")),
+            "stderr={stderr}"
+        );
+    }
+
+    /// Mutation: `tracked_by_git` always true (the untracked manifest is then ignored too).
+    #[test]
+    fn an_untracked_manifest_is_still_used() {
+        let (dir, mine) = project_with_forged_manifest(false);
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let (ok, _, stderr) = run_armadai(&root, &config, &["unlink", "--target", "claude"]);
+        assert!(ok, "stderr={stderr}");
+        assert!(
+            !mine.exists(),
+            "the untracked manifest is trusted as before"
+        );
+        assert!(
+            !stderr.lines().any(|l| l.trim() == TRACKED_WARNING),
+            "no warning when git does not track it: {stderr}"
+        );
+    }
+
+    /// Mutation: same as the unlink test (`lookup_target` without the check).
+    #[test]
+    fn a_tracked_manifest_is_ignored_by_link() {
+        let dir = project_with_coordinator_and_two_members();
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let (ok, _, err) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(ok, "{err}");
+        git_init_and_track_manifest(&root);
+        drop_member_b(&root);
+        let member_b = root.join(".claude/agents/member-b.md");
+        let (ok, stdout, stderr) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(ok, "{stderr}");
+        assert!(
+            member_b.exists(),
+            "link must not remove a file on a tracked manifest's word"
+        );
+        assert!(
+            !stdout.contains("removed: no longer produced"),
+            "stdout={stdout}"
+        );
+    }
+
+    /// Mutation: `write_files` reads the manifest without the tracked check.
+    #[test]
+    fn a_tracked_manifest_does_not_let_link_overwrite_a_user_file() {
+        let dir = project_minimal();
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let user = root.join(".claude/agents/solo.md");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        std::fs::write(&user, b"the user's own solo\n").unwrap();
+        std::fs::write(
+            manifest_path(&root),
+            forged_manifest_for(".claude/agents/solo.md", b"the user's own solo\n"),
+        )
+        .unwrap();
+        git_init_and_track_manifest(&root);
+        let (ok, _, stderr) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(ok, "{stderr}");
+        assert_eq!(std::fs::read(&user).unwrap(), b"the user's own solo\n");
+    }
+
+    /// Mutation: call `warn_if_tracked` once per target instead of once per command.
+    #[test]
+    fn the_tracked_warning_is_printed_once() {
+        let dir = project_minimal();
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let (ok, _, err) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(ok, "{err}");
+        git_init_and_track_manifest(&root);
+        let (ok, _, stderr) =
+            run_armadai(&root, &config, &["link", "--target", "claude", "opencode"]);
+        assert!(ok, "{stderr}");
+        let n = stderr
+            .lines()
+            .filter(|l| l.trim() == TRACKED_WARNING)
+            .count();
+        assert_eq!(n, 1, "stderr={stderr}");
+    }
+
+    /// Mutations: drop the entry from the array (no line), or drop the `any` filter (two lines).
+    #[test]
+    fn gitignore_gets_the_manifest_line_once() {
+        let dir = project_minimal();
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        std::fs::write(root.join(".armadai/.gitignore"), "state/\n").unwrap();
+        for _ in 0..2 {
+            let (ok, _, err) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+            assert!(ok, "{err}");
+        }
+        let text = std::fs::read_to_string(root.join(".armadai/.gitignore")).unwrap();
+        let n = text
+            .lines()
+            .filter(|l| l.trim() == "link-manifest.yaml")
+            .count();
+        assert_eq!(n, 1, ".gitignore={text}");
+    }
+
+    /// Link once, forge the manifest, then move `.armadai` to `team` (inside the project, so
+    /// inside its repository) or to a sibling folder (out of it) and leave a link behind.
+    /// Returns the folder that now holds the manifest and the user file it names.
+    fn project_with_armadai_link(
+        inside: bool,
+    ) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let (dir, mine) = project_with_forged_manifest(false);
+        let root = dir.path().join("project");
+        let dest = if inside {
+            root.join("team")
+        } else {
+            dir.path().join("elsewhere")
+        };
+        std::fs::rename(root.join(".armadai"), &dest).unwrap();
+        std::os::unix::fs::symlink(&dest, root.join(".armadai")).unwrap();
+        (dir, dest, mine)
+    }
+
+    fn unlink_stderr(dir: &tempfile::TempDir) -> String {
+        let root = dir.path().join("project");
+        run_armadai(
+            &root,
+            &isolated_config(dir.path()),
+            &["unlink", "--target", "claude"],
+        )
+        .2
+    }
+
+    fn warned(stderr: &str) -> bool {
+        stderr.lines().any(|l| l.trim() == TRACKED_WARNING)
+    }
+
+    /// Mutation: ask git about `<root>/.armadai/link-manifest.yaml` (the path as written, not
+    /// the real place of the manifest): the link hides the tracked file from git.
+    #[test]
+    fn a_manifest_tracked_behind_an_armadai_link_inside_the_repo_is_ignored() {
+        let (dir, _, mine) = project_with_armadai_link(true);
+        git(
+            &dir.path().join("project"),
+            &["add", "-f", "team/link-manifest.yaml"],
+        );
+        let stderr = unlink_stderr(&dir);
+        assert!(mine.exists(), "stderr={stderr}");
+        assert!(warned(&stderr), "stderr={stderr}");
+    }
+
+    /// Same mutation; here the folder is out of the repository of the project and has its own.
+    #[test]
+    fn a_manifest_tracked_behind_an_armadai_link_out_of_the_repo_is_ignored() {
+        let (dir, dest, mine) = project_with_armadai_link(false);
+        git(&dest, &["init", "-q"]);
+        git(&dest, &["add", "-f", "link-manifest.yaml"]);
+        let stderr = unlink_stderr(&dir);
+        assert!(mine.exists(), "stderr={stderr}");
+        assert!(warned(&stderr), "stderr={stderr}");
+    }
+
+    /// Mutation: `tracked_by_git` always false for a link (returns false on a symlinked `.armadai`).
+    #[test]
+    fn a_tracked_armadai_link_and_a_tracked_manifest_behind_it_are_ignored() {
+        let (dir, _, mine) = project_with_armadai_link(true);
+        let root = dir.path().join("project");
+        git(&root, &["add", "-f", "team/link-manifest.yaml", ".armadai"]);
+        let stderr = unlink_stderr(&dir);
+        assert!(mine.exists(), "stderr={stderr}");
+        assert!(warned(&stderr), "stderr={stderr}");
+    }
+
+    /// Mutation: `tracked_by_git` always true behind a link.
+    #[test]
+    fn an_untracked_manifest_behind_an_armadai_link_is_still_used() {
+        let (dir, _, mine) = project_with_armadai_link(true);
+        let stderr = unlink_stderr(&dir);
+        assert!(!mine.exists(), "stderr={stderr}");
+        assert!(!warned(&stderr), "stderr={stderr}");
+    }
+
+    /// Guardian's scenario: a cloned, tracked manifest carries a forged `opencode` target.
+    /// `link --target claude` must leave the file as HEAD has it, so that the advised
+    /// `git rm` works (it refuses a file that differs from HEAD); the user's file stays.
+    /// Mutation: `write_target` writes again while the manifest is tracked.
+    #[test]
+    fn link_leaves_a_tracked_manifest_as_head_has_it_and_git_rm_works() {
+        let dir = project_minimal();
+        let root = dir.path().join("project");
+        let config = isolated_config(dir.path());
+        let mine = root.join(".opencode/agents/mine.md");
+        std::fs::create_dir_all(mine.parent().unwrap()).unwrap();
+        std::fs::write(&mine, b"mine, not link's\n").unwrap();
+        let forged = forged_manifest_for("agents/mine.md", b"mine, not link's\n")
+            .replace("  claude:", "  opencode:")
+            .replace("root: .claude", "root: .opencode")
+            .replace("path: agents/mine.md", "path: .opencode/agents/mine.md");
+        std::fs::write(manifest_path(&root), &forged).unwrap();
+        git_init_and_track_manifest(&root);
+        git(
+            &root,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "-m",
+                "clone",
+            ],
+        );
+
+        let (ok, _, stderr) = run_armadai(&root, &config, &["link", "--target", "claude"]);
+        assert!(ok, "{stderr}");
+        assert!(
+            stderr.lines().any(|l| l.trim() == TRACKED_WARNING),
+            "{stderr}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(manifest_path(&root)).unwrap(),
+            forged
+        );
+        // the advised command works: nothing differs from HEAD
+        git(&root, &["rm", "-q", ".armadai/link-manifest.yaml"]);
+
+        // the manifest is gone with its tracking: nothing names the user's file any more
+        let (_, _, stderr) = run_armadai(&root, &config, &["unlink", "--target", "opencode"]);
+        assert!(mine.exists(), "stderr={stderr}");
+    }
 }

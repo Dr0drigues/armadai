@@ -388,7 +388,7 @@ fn link_reports_the_gitignore_it_patched() {
     assert_eq!(out.matches(&line).count(), 1, "{out}");
     assert_eq!(
         std::fs::read_to_string(&ignore).unwrap(),
-        "mine\nstate/\nvars.local.yaml\n"
+        "mine\nlink-manifest.yaml\nstate/\nvars.local.yaml\n"
     );
     let (_, out, _) = env.run(&env.root(), &["link", "--target", "claude"]);
     assert!(!out.contains(&line), "{out}");

@@ -482,6 +482,9 @@ fn record_origin(
 /// scratch directory and converted by `migrate`, then its `.armadai/` is copied
 /// here, backup excluded.
 fn init_project_from_pack(root: &Path, pack_name: &str, force: bool) -> anyhow::Result<()> {
+    // before the first write: the origin of the pack could not be recorded afterwards
+    crate::linker::manifest::ensure_writable(root)
+        .context("cannot record the origin of the pack in .armadai/link-manifest.yaml")?;
     if !force {
         ensure_no_project(root)?;
     }
