@@ -436,6 +436,11 @@ output directory from the project config and refuses the manifest wholesale if t
 and it refuses any individual entry or recorded directory that resolves outside the target's own
 root, onto that root itself, or that corresponds to no file `link` recorded creating.
 
+A manifest that git tracks (it may have come with a clone) is not trusted at all: `link` and `unlink`
+ignore it, as if it were absent, never write it, and say so on stderr; run `git rm .armadai/link-manifest.yaml`
+to stop tracking it. `link` adds `link-manifest.yaml` to an existing `.armadai/.gitignore` that lacks it.
+While it is tracked, `init --pack` and `pack update` of a pack installed by copy refuse before writing anything.
+
 `unlink --agents x` removes the files of those agents and, as for the skills, every command (a
 command belongs to no agent). Directories link created are removed once empty, except the
 target root itself (`.claude/`, `.opencode/`…), which `unlink` never removes: it stays, empty.

@@ -1369,7 +1369,7 @@ fn link_adds_the_state_line_to_an_existing_gitignore_once() {
     env.ok(&["link"]);
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
-        "state/\n# mine\nvars.local.yaml\n"
+        "state/\n# mine\nlink-manifest.yaml\nvars.local.yaml\n"
     );
 }
 

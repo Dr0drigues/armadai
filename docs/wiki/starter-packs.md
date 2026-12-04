@@ -100,7 +100,9 @@ by every command that reads the project (`link`, `list`, `inspect`, `graph`, `fl
 
 **The cache.** `pack sync` clones each git source (`--depth 1` first, then the whole history and
 every tag, so any version can be extracted) or downloads each archive, and writes
-`~/.config/armadai/registry/packs/<key>/versions.yaml`. Each version used is extracted once into
+`~/.config/armadai/registry/packs/<key>/versions.yaml`. A git source needs git 2.31 or later:
+`pack sync` gives git the URL of the source through its environment, and keeps only the masked URL
+in the cache's `.git/config`. Each version used is extracted once into
 `<key>/<pack>/<commit>/` and never rewritten; its files are read-only. `link` and the other
 commands read the cache without the network or `git`. A source's folder keeps a readable name; a
 URL that contains an uppercase letter gets a name followed by a long digest, so that two sources
@@ -878,9 +880,7 @@ with macOS, Windows 10+ and most Linux distributions), then extracted with `tar`
 - the names `tar` lists are decoded from its escaping (`\303\251` for `é` in the C locale, `\t`, `\\`) before these checks, so a non-ASCII name is accepted whatever the locale; a real `\` in a name is still refused;
 - an encrypted zip is refused, never prompted for.
 
-Known limits: named pipes (FIFOs) in an archive are extracted into the cache; the credentials
-of a git source URL are stored in clear in its cache's `.git/config`, as `git clone` writes
-them.
+Known limit: named pipes (FIFOs) in an archive are extracted into the cache.
 
 ## See Also
 

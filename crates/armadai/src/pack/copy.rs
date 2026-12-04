@@ -266,6 +266,9 @@ pub fn update_in(
         });
     }
 
+    // before the first write: the new record could not be written afterwards
+    manifest::ensure_writable(root)
+        .context("cannot record the pack in .armadai/link-manifest.yaml")?;
     refuse_invalid(root, registry, env, "armadai pack update")?;
     let base = root.join(".armadai");
     let incoming = native_pack::files(&new.dir)?;

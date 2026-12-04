@@ -202,7 +202,12 @@ fn link_opens_no_connection() {
         let script = bin.join(tool);
         std::fs::write(
             &script,
-            format!("#!/bin/sh\ntouch '{}'\nexit 1\n", witness.display()),
+            // the local `git -C <root> ls-files` that `link` asks about the manifest is not
+            // the network: it fails quietly, anything else leaves the witness
+            format!(
+                "#!/bin/sh\n[ \"$1\" = -C ] && [ \"$3\" = ls-files ] && exit 1\ntouch '{}'\nexit 1\n",
+                witness.display()
+            ),
         )
         .unwrap();
         #[cfg(unix)]

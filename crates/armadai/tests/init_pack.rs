@@ -1192,3 +1192,47 @@ fn init_pack_escapes_the_parse_error_of_a_pack_yaml() {
         "{err}"
     );
 }
+
+/// A link manifest that git tracks is never written, so `init --pack` refuses before its first
+/// write, with and without `--force`: nothing is left behind (#599).
+/// Mutation: remove the early `ensure_writable` of `init_project_from_pack`.
+#[test]
+fn init_pack_refuses_before_writing_when_the_manifest_is_tracked() {
+    for force in [false, true] {
+        let env = Env::new();
+        let pack = env.pack("demo", NATIVE);
+        let root = env.root();
+        let git = |args: &[&str]| {
+            let st = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(st.success(), "git {args:?}");
+        };
+        std::fs::create_dir_all(root.join(".armadai")).unwrap();
+        std::fs::write(root.join(".armadai/link-manifest.yaml"), "version: 1\n").unwrap();
+        if force {
+            std::fs::write(root.join(".armadai/project.yaml"), "schema_version: 1\n").unwrap();
+        }
+        git(&["init", "-q"]);
+        git(&["add", "-f", ".armadai/link-manifest.yaml"]);
+        let before = tree(&root.join(".armadai"));
+        let mut extra = vec!["--no-link"];
+        if force {
+            extra.push("--force");
+        }
+        let (ok, out, err) = env.init(&pack, &extra);
+        assert!(!ok, "force={force}: {out}\n{err}");
+        assert!(
+            err.lines().any(|l| l
+                .contains("cannot record the origin of the pack in .armadai/link-manifest.yaml")),
+            "force={force}: {err}"
+        );
+        assert!(!out.contains("Created .armadai/"), "force={force}: {out}");
+        assert_eq!(tree(&root.join(".armadai")), before, "force={force}");
+    }
+}

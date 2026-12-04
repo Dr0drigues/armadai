@@ -52,61 +52,187 @@ pub struct GitFetcher;
 
 impl StarterFetcher for GitFetcher {
     fn fetch(&self, url: &str, dest: &Path) -> anyhow::Result<()> {
-        if dest.join(".git").is_dir() {
-            let dir = path_arg(dest)?;
-            run_git(&["-C", dir, "fetch", "--force", "-q"]).map_err(|e| masked(e, url))?;
-            // The cache keeps nothing of its own, so a reset loses nothing: it is how
-            // an origin whose history was rewritten (amend, forced branch) is followed.
-            let args = [
-                "-C",
-                dir,
-                "merge-base",
-                "--is-ancestor",
-                "HEAD",
-                "FETCH_HEAD",
-            ];
-            // A cache cloned from an empty origin has no HEAD yet: nothing to compare.
-            let has_head = std::process::Command::new("git")
-                .args(["-C", dir, "rev-parse", "--verify", "-q", "HEAD"])
+        let result = fetch_git(url, dest);
+        // on every way out: a failed run leaves what git wrote of the URL just the same
+        scrub_cache(dest);
+        result
+    }
+}
+
+fn fetch_git(url: &str, dest: &Path) -> anyhow::Result<()> {
+    if dest.join(".git").is_dir() {
+        let dir = path_arg(dest)?;
+        // An older cache holds the raw URL: record the masked one before fetching.
+        mask_remote(dir, url)?;
+        git_with_url(&["-C", dir, "fetch", "--force", "-q"], url)?;
+        // before anything is updated: a refused tree leaves the cache as it was
+        check_tree(dir, "FETCH_HEAD", url)?;
+        // The cache keeps nothing of its own, so a reset loses nothing: it is how
+        // an origin whose history was rewritten (amend, forced branch) is followed.
+        let args = [
+            "-C",
+            dir,
+            "merge-base",
+            "--is-ancestor",
+            "HEAD",
+            "FETCH_HEAD",
+        ];
+        // A cache cloned from an empty origin has no HEAD yet: nothing to compare.
+        let has_head = std::process::Command::new("git")
+            .args(["-C", dir, "rev-parse", "--verify", "-q", "HEAD"])
+            .output()?
+            .status
+            .success();
+        let code = if has_head {
+            std::process::Command::new("git")
+                .args(args)
                 .output()?
                 .status
-                .success();
-            let code = if has_head {
-                std::process::Command::new("git")
-                    .args(args)
-                    .output()?
-                    .status
-                    .code()
-            } else {
-                Some(0)
-            };
-            match code {
-                Some(0) => {}
-                Some(1) => eprintln!("{}", history_rewritten_warning(url)),
-                _ => anyhow::bail!(masked(
-                    anyhow::anyhow!("git {} failed", args.join(" ")),
-                    url
-                )),
-            }
-            run_git(&["-C", dir, "reset", "--hard", "-q", "FETCH_HEAD"])
-                .map_err(|e| masked(e, url))?;
+                .code()
         } else {
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            run_git(&[
+            Some(0)
+        };
+        match code {
+            Some(0) => {}
+            Some(1) => eprintln!("{}", history_rewritten_warning(url)),
+            _ => anyhow::bail!(masked(
+                anyhow::anyhow!("git {} failed", args.join(" ")),
+                url
+            )),
+        }
+        run_git(&["-C", dir, "reset", "--hard", "-q", "FETCH_HEAD"]).map_err(|e| masked(e, url))?;
+    } else {
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        // Cloned without a checkout next to `dest`, its names checked, then moved in:
+        // a refused source leaves no folder in the cache. The clone gets the masked URL
+        // and the real one through the environment, so `origin` is masked from the start.
+        let parent = dest
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("no parent directory for {}", dest.display()))?;
+        sweep_orphans(parent, STAGING_PREFIX, true);
+        let staging = private_tempdir(
+            &format!(
+                "{STAGING_PREFIX}{}+",
+                dest.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            parent,
+        )?;
+        let clone = staging.path().join("new");
+        let dir = path_arg(&clone)?;
+        git_with_url(
+            &[
                 "clone",
                 "--depth",
                 "1",
+                "--no-checkout",
                 "-q",
                 // a source starting with `-` is a URL, never an option
                 "--",
-                url,
-                path_arg(dest)?,
-            ])?;
+                &redact_url(url),
+                dir,
+            ],
+            url,
+        )?;
+        // an empty origin has no HEAD: nothing to check or check out
+        if has_commit(dir, "HEAD")? {
+            check_tree(dir, "HEAD", url)?;
+            run_git(&["-C", dir, "reset", "--hard", "-q", "HEAD"]).map_err(|e| masked(e, url))?;
         }
-        Ok(())
+        std::fs::rename(&clone, dest)?;
     }
+    Ok(())
+}
+
+fn has_commit(dir: &str, rev: &str) -> anyhow::Result<bool> {
+    Ok(std::process::Command::new("git")
+        .args(["-C", dir, "rev-parse", "--verify", "-q", rev])
+        .output()?
+        .status
+        .success())
+}
+
+/// Refuse a source whose git tree at `rev` holds an entry name that [`entry_name_is_safe`]
+/// refuses, before any checkout: the names an archive may not carry, a git source may not
+/// either. The message names the source masked and the entry escaped.
+fn check_tree(dir: &str, rev: &str, url: &str) -> anyhow::Result<()> {
+    // run apart from `git_output`, which trims: a name may start with a newline
+    let out = std::process::Command::new("git")
+        .args(["-C", dir, "ls-tree", "-r", "-z", "--name-only", rev])
+        .output()?;
+    if !out.status.success() {
+        anyhow::bail!(masked(
+            anyhow::anyhow!(git_failure(
+                &["-C", dir, "ls-tree", rev],
+                &String::from_utf8_lossy(&out.stderr)
+            )),
+            url
+        ));
+    }
+    for name in out.stdout.split(|b| *b == 0).filter(|n| !n.is_empty()) {
+        // a name that is not valid UTF-8 is refused, shown escaped (lossy)
+        let valid = std::str::from_utf8(name).ok();
+        let name = String::from_utf8_lossy(name);
+        if !valid.is_some_and(entry_name_is_safe) {
+            anyhow::bail!(
+                "refusing source {}: unsafe entry path '{}' in its git tree",
+                printable(&redact_url(url)),
+                printable(&name)
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Record `redact_url(url)` as the remote of the clone in `dir`: the raw URL may hold a
+/// secret, and `.git/config` is not ours alone. No-op when the URL has nothing to mask.
+fn mask_remote(dir: &str, url: &str) -> anyhow::Result<()> {
+    let shown = redact_url(url);
+    if shown == url {
+        return Ok(());
+    }
+    run_git(&["-C", dir, "remote", "set-url", "--", "origin", &shown]).map_err(|e| masked(e, url))
+}
+
+/// Like [`git_output`], for a run that talks to the source: git gets the real URL for
+/// the masked one of `origin` through its environment (`url.<real>.insteadOf`, git 2.31+),
+/// so the secret stays out of `.git/config` and out of the argv of `git`. `-c` would
+/// split the key at the first `=`, which a query may contain.
+fn git_with_url(args: &[&str], url: &str) -> anyhow::Result<String> {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .envs(rewrite_env(url))
+        .output()?;
+    if !out.status.success() {
+        return Err(masked(
+            anyhow::anyhow!(git_failure(args, &String::from_utf8_lossy(&out.stderr))),
+            url,
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The environment that makes git read the masked URL of `origin` as `url`; empty when
+/// the URL has nothing to mask.
+fn rewrite_env(url: &str) -> Vec<(&'static str, String)> {
+    let shown = redact_url(url);
+    if shown == url {
+        return Vec::new();
+    }
+    vec![
+        ("GIT_CONFIG_COUNT", "1".into()),
+        ("GIT_CONFIG_KEY_0", format!("url.{url}.insteadOf")),
+        ("GIT_CONFIG_VALUE_0", shown),
+    ]
+}
+
+/// Remove what git wrote of the source URL outside `.git/config`: `FETCH_HEAD` and the
+/// reflogs (an old cache holds `clone: from <url>`). Nothing of ours reads them.
+fn scrub_cache(dest: &Path) {
+    let git = dest.join(".git");
+    let _ = std::fs::remove_file(git.join("FETCH_HEAD"));
+    let _ = std::fs::remove_dir_all(git.join("logs"));
 }
 
 /// The warning for a source whose history was rewritten, its URL masked then escaped.
@@ -142,7 +268,9 @@ pub(crate) fn complete_clone(dest: &Path, url: &str) -> anyhow::Result<()> {
     // A tag deleted in the origin is deleted here too (`pack sync` reports it as gone);
     // `--tags` would turn pruning off, `--prune-tags` fetches the tags by itself.
     args.extend(["--force", "--prune", "--prune-tags", "-q"]);
-    run_git(&args).map_err(|e| masked(e, url))
+    let result = git_with_url(&args, url).map(|_| ());
+    scrub_cache(dest);
+    result
 }
 
 /// A path as a `git` argument; a path that is not UTF-8 is an error, never `.`.
@@ -201,6 +329,12 @@ fn archive_entry_is_safe(name: &str) -> bool {
     })
 }
 
+/// [`archive_entry_is_safe`] and no control character (a newline or an escape in a name
+/// forges lines in every listing): the one rule for an archive entry and a git tree entry.
+fn entry_name_is_safe(name: &str) -> bool {
+    archive_entry_is_safe(name) && !name.chars().any(char::is_control)
+}
+
 /// `program` with stdin closed: `tar`, `unzip` and `curl` never wait on the terminal.
 fn tool(program: &str) -> std::process::Command {
     let mut cmd = std::process::Command::new(program);
@@ -214,7 +348,13 @@ fn tool(program: &str) -> std::process::Command {
 /// anything else (so `\101`, an `A` tar would print as is) is kept, so a name that held a real
 /// backslash is never turned into a safe-looking one: [`archive_entry_is_safe`] still
 /// refuses it. `None` when the decoded bytes are not UTF-8.
+#[cfg(test)]
 fn decode_tar_name(line: &[u8]) -> Option<String> {
+    String::from_utf8(decode_tar_bytes(line)).ok()
+}
+
+/// The bytes of a listed `tar -t` name, escapes undone ([`decode_tar_name`] without the UTF-8 check).
+fn decode_tar_bytes(line: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(line.len());
     let mut i = 0;
     while i < line.len() {
@@ -257,7 +397,7 @@ fn decode_tar_name(line: &[u8]) -> Option<String> {
             None => out.push(b'\\'),
         }
     }
-    String::from_utf8(out).ok()
+    out
 }
 
 /// List entry paths inside an archive without extracting it, so they can be
@@ -275,7 +415,11 @@ fn list_archive_entries(
     use std::io::{BufRead, Read};
     let mut cmd = if is_zip {
         let mut c = tool("unzip");
-        c.arg("-Z1").arg(archive);
+        // Under `C` or `POSIX`, `unzip -Z1` turns a byte it cannot print into `?`, and the
+        // name would pass the guard: ask for a UTF-8 locale so it prints the raw byte.
+        // shortcut: where `C.UTF-8` does not exist (measured on macOS only, not on Linux)
+        // the name may still print as `?`, which is safe to extract and never a path escape.
+        c.env("LC_ALL", "C.UTF-8").arg("-Z1").arg(archive);
         c
     } else {
         let mut c = tool("tar");
@@ -296,6 +440,7 @@ fn list_archive_entries(
     });
     let mut stdout = std::io::BufReader::new(child.stdout.take().expect("piped stdout"));
     let (mut entries, mut names_bytes, mut line) = (Vec::new(), 0usize, Vec::new());
+    let mut bad_name: Option<String> = None;
     let refusal = loop {
         line.clear();
         let max_line = limits.name_bytes as u64 + 1; // the name and its newline
@@ -324,11 +469,29 @@ fn list_archive_entries(
         if entries.len() == limits.entries {
             break Some(format!("more than the {} entries allowed", limits.entries));
         }
-        // `unzip -Z1` prints names raw; only `tar -t` escapes them. A name that does not
-        // decode keeps its raw form, backslash included, and the guard refuses it.
-        let name = if is_zip { None } else { decode_tar_name(&line) };
-        entries.push(name.unwrap_or_else(|| String::from_utf8_lossy(&line).into_owned()));
+        // `unzip -Z1` prints names raw; only `tar -t` escapes them.
+        let bytes = if is_zip {
+            line.clone()
+        } else {
+            decode_tar_bytes(&line)
+        };
+        match String::from_utf8(bytes) {
+            Ok(name) => entries.push(name),
+            // not valid UTF-8: refused like any unsafe name, shown escaped (lossy)
+            Err(e) => {
+                bad_name = Some(String::from_utf8_lossy(e.as_bytes()).into_owned());
+                break None;
+            }
+        }
     };
+    if let Some(bad) = bad_name {
+        let _ = child.kill();
+        let _ = child.wait();
+        anyhow::bail!(
+            "refusing to extract archive {label}: unsafe entry path '{}' (zip-slip guard)",
+            printable(&bad)
+        );
+    }
     if let Some(reason) = refusal {
         let _ = child.kill();
         let _ = child.wait();
@@ -365,7 +528,7 @@ pub(crate) fn extract_archive(
 
     let entries = list_archive_entries(archive, is_zip, label, limits)?;
     check_extracted_size(archive, is_zip, limits.bytes, label)?;
-    if let Some(unsafe_entry) = entries.iter().find(|e| !archive_entry_is_safe(e)) {
+    if let Some(unsafe_entry) = entries.iter().find(|e| !entry_name_is_safe(e)) {
         anyhow::bail!(
             "refusing to extract archive {label}: unsafe entry path '{}' (zip-slip guard)",
             printable(unsafe_entry)
@@ -1168,31 +1331,31 @@ pub(crate) mod archive_tests {
 
     #[test]
     fn a_rewritten_history_warning_masks_the_source() {
-        const SECRET_S6: &str = "https://u:TOKUSER61@h.invalid/x?sig=SIGSECRET62#FRAGSECRET63";
         let tmp = tempfile::tempdir().unwrap();
-        let origin = tmp.path().join("origin");
+        // the secret is in the URL itself: git reads the directory name as the path
+        let origin = tmp.path().join("origin?sig=SIGSECRET62");
         fs::create_dir_all(&origin).unwrap();
         git_in(&origin, &["init", "-q"]);
         write(&origin.join("a"), "a");
         git_in(&origin, &["add", "-A"]);
         git_in(&origin, &["commit", "-qm", "a"]);
-        let clear = format!("file://{}", origin.display());
+        let url = format!("file://{}", origin.display());
         let dest = tmp.path().join("cache");
-        GitFetcher.fetch(&clear, &dest).unwrap();
+        GitFetcher.fetch(&url, &dest).unwrap();
 
         // The origin rewrites its history: another tree under another message.
         write(&origin.join("a"), "changed");
         git_in(&origin, &["add", "-A"]);
         git_in(&origin, &["commit", "--amend", "-qm", "a2"]);
-        // The URL only reaches the messages: the fetch itself goes through `origin`.
-        let out = fetch_in_child(SECRET_S6, &dest);
+        let out = fetch_in_child(&url, &dest);
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{err}");
-        let expected = "  warn: the history of https://***@h.invalid/x?*** was rewritten at the source; its cache was reset to it";
+        let expected = format!(
+            "  warn: the history of file://{}/origin?*** was rewritten at the source; its cache was reset to it",
+            tmp.path().display()
+        );
         assert_eq!(err.lines().filter(|l| *l == expected).count(), 1, "{err}");
-        for secret in ["TOKUSER61", "SIGSECRET62", "FRAGSECRET63"] {
-            assert!(!err.contains(secret), "{err}");
-        }
+        assert!(!err.contains("SIGSECRET62"), "{err}");
         assert_eq!(
             git_in(&dest, &["rev-parse", "HEAD"]),
             git_in(&origin, &["rev-parse", "HEAD"])
@@ -1275,6 +1438,38 @@ pub(crate) mod archive_tests {
         clone_with_failing_origin(tmp.path());
         let err = complete_clone(tmp.path(), SECRET_URL).unwrap_err();
         assert!(!err.to_string().contains("QUERYSECRET123"), "{err}");
+    }
+
+    #[test]
+    fn credentials_reach_git_through_its_environment_only() {
+        let url = "https://user:v1f-fake-token@example.com/org/repo.git".to_string();
+        let env = rewrite_env(&url);
+        assert_eq!(
+            env,
+            vec![
+                ("GIT_CONFIG_COUNT", "1".to_string()),
+                ("GIT_CONFIG_KEY_0", format!("url.{url}.insteadOf")),
+                (
+                    "GIT_CONFIG_VALUE_0",
+                    "https://***@example.com/org/repo.git".to_string()
+                ),
+            ]
+        );
+        assert!(rewrite_env("file:///srv/repo").is_empty());
+    }
+
+    #[test]
+    fn the_history_warning_names_the_source_masked() {
+        assert_eq!(
+            history_rewritten_warning(
+                "https://u:TOKUSER61@h.invalid/x?sig=SIGSECRET62#FRAGSECRET63"
+            ),
+            "  warn: the history of https://***@h.invalid/x?*** was rewritten at the source; its cache was reset to it"
+        );
+        assert_eq!(
+            history_rewritten_warning("https://u:TOKUSER61@h.invalid/x#FRAGSECRET63"),
+            "  warn: the history of https://***@h.invalid/x#*** was rewritten at the source; its cache was reset to it"
+        );
     }
 
     #[test]
@@ -1979,6 +2174,123 @@ pub(crate) mod archive_tests {
         );
         assert!(!err.contains('\u{1b}'), "{err:?}");
         assert!(err.contains("x\\u{1b}[31m.zip"), "{err}");
+    }
+
+    #[test]
+    fn entry_name_is_safe_refuses_each_form() {
+        for bad in ["..", "/abs", "a\\b", "C:/x", "a\nb", "a\u{1b}b", ""] {
+            assert!(!entry_name_is_safe(bad), "{bad:?}");
+        }
+        for good in ["a/b.md", "\u{e9}.md"] {
+            assert!(entry_name_is_safe(good), "{good:?}");
+        }
+    }
+
+    /// Measure (#600): a control character in an archive name is refused like any unsafe name.
+    #[cfg(unix)]
+    #[test]
+    fn an_archive_with_a_control_character_in_a_name_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = tar_gz(dir.path(), "c", |root| write(&root.join("a\nb.md"), "x"));
+        let out = dir.path().join("out");
+        assert_eq!(
+            extract_archive(&archive, &out, "lbl", EXTRACT_LIMITS)
+                .unwrap_err()
+                .to_string(),
+            r"refusing to extract archive lbl: unsafe entry path './a\u{a}b.md' (zip-slip guard)"
+        );
+        assert!(!out.join("a\nb.md").exists());
+    }
+
+    /// A zip entry whose name is not valid UTF-8, written by hand (no file system involved:
+    /// APFS refuses such a name). `unzip -Z1` prints it raw.
+    #[cfg(unix)]
+    #[test]
+    fn a_zip_entry_with_a_name_that_is_not_utf8_is_refused() {
+        let name: &[u8] = b"a\xffb.md";
+        let n = u16::try_from(name.len()).unwrap().to_le_bytes();
+        let mut z = Vec::new();
+        z.extend(b"PK\x03\x04");
+        z.extend([10, 0, 0, 0, 0, 0, 0, 0, 0, 0]); // version, flags, method, time, date
+        z.extend([0u8; 12]); // crc, sizes
+        z.extend(n);
+        z.extend([0, 0]);
+        z.extend(name);
+        let cd = z.len();
+        z.extend(b"PK\x01\x02");
+        z.extend([10, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        z.extend([0u8; 12]); // crc, sizes
+        z.extend(n);
+        z.extend([0u8; 12]); // extra, comment, disk, attrs
+        z.extend(0u32.to_le_bytes()); // offset of the local header
+        z.extend(name);
+        let cd_len = u32::try_from(z.len() - cd).unwrap().to_le_bytes();
+        z.extend(b"PK\x05\x06");
+        z.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+        z.extend(cd_len);
+        z.extend(u32::try_from(cd).unwrap().to_le_bytes());
+        z.extend([0, 0]);
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("n.zip");
+        fs::write(&zip, z).unwrap();
+        for locale in [None, Some("C")] {
+            let res = {
+                // the unzip child inherits the process environment: set it under the lock
+                let _g = armadai_core::test_support::IsolatedConfigDir::enter()
+                    .with_var("LC_ALL", locale);
+                extract_archive(&zip, &dir.path().join("out"), "lbl", EXTRACT_LIMITS)
+            };
+            assert_eq!(
+                res.unwrap_err().to_string(),
+                "refusing to extract archive lbl: unsafe entry path 'a\u{fffd}b.md' (zip-slip guard)",
+                "{locale:?}"
+            );
+        }
+    }
+
+    /// A tar entry whose name is not valid UTF-8, header written by hand (no file system
+    /// involved). `tar -t` prints the raw byte in a UTF-8 locale and `\377` in the C one:
+    /// both are refused.
+    #[cfg(unix)]
+    #[test]
+    fn a_tar_entry_with_a_name_that_is_not_utf8_is_refused() {
+        use std::io::Write;
+        let mut h = [0u8; 512];
+        h[..6].copy_from_slice(b"a\xffb.md");
+        h[100..108].copy_from_slice(b"0000644\0");
+        h[124..136].copy_from_slice(b"00000000000\0");
+        h[148..156].copy_from_slice(b"        ");
+        h[156] = b'0';
+        h[257..263].copy_from_slice(b"ustar\0");
+        h[263..265].copy_from_slice(b"00");
+        let sum: u32 = h.iter().map(|b| u32::from(*b)).sum();
+        h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        let mut tar = h.to_vec();
+        tar.extend([0u8; 1024]);
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("n.tar.gz");
+        let gz = std::fs::File::create(&archive).unwrap();
+        let mut child = std::process::Command::new("gzip")
+            .arg("-c")
+            .stdin(std::process::Stdio::piped())
+            .stdout(gz)
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(&tar).unwrap();
+        assert!(child.wait().unwrap().success());
+        for locale in [None, Some("C")] {
+            let res = {
+                // the tar child inherits the process environment: set it under the lock
+                let _g = armadai_core::test_support::IsolatedConfigDir::enter()
+                    .with_var("LC_ALL", locale);
+                extract_archive(&archive, &dir.path().join("out"), "lbl", EXTRACT_LIMITS)
+            };
+            assert_eq!(
+                res.unwrap_err().to_string(),
+                "refusing to extract archive lbl: unsafe entry path 'a\u{fffd}b.md' (zip-slip guard)",
+                "{locale:?}"
+            );
+        }
     }
 
     /// The name keeps its real backslash (so the guard refuses it) and its ESC is shown escaped.

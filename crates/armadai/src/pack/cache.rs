@@ -791,6 +791,238 @@ mod tests {
         git(&clone, &["cat-file", "-e", &first]);
     }
 
+    const TOKEN: &str = "v1f-fake-token";
+
+    /// An origin whose directory name carries `suffix`, so that its `file://` URL holds
+    /// a fake secret the way a real URL holds a token.
+    fn secret_origin(tmp: &Path, suffix: &str) -> (PathBuf, RegistrySource) {
+        let repo = tmp.join(format!("repo{suffix}"));
+        fs::create_dir_all(repo.join("demo")).unwrap();
+        git(&repo, &["init", "-q"]);
+        commit(&repo, &[("demo/pack.yaml", "name: demo\n"), ("f", "1")]);
+        (
+            repo.clone(),
+            RegistrySource {
+                url: format!("file://{}", repo.display()),
+                kind: None,
+            },
+        )
+    }
+
+    /// Every file under `dir` that holds `needle`.
+    fn files_holding(dir: &Path, needle: &str) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for e in fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                out.extend(files_holding(&p, needle));
+            } else {
+                // a file may vanish between the listing and the read: git's own
+                // housekeeping after a fetch removes temporary files
+                match fs::read(&p) {
+                    Ok(b) if b.windows(needle.len()).any(|w| w == needle.as_bytes()) => out.push(p),
+                    Ok(_) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => panic!("{}: {e}", p.display()),
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_synced_cache_holds_no_secret_of_its_url() {
+        for suffix in [format!("?token={TOKEN}"), format!("#{TOKEN}")] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (repo, source) = secret_origin(tmp.path(), &suffix);
+            let registry = tmp.path().join("registry");
+            let clone = registry.join("starters").join(cache_key(&source.url));
+            sync_source_in(&registry, &source).unwrap();
+            assert_eq!(
+                files_holding(&clone, TOKEN),
+                Vec::<PathBuf>::new(),
+                "{suffix}"
+            );
+            // the second sync still reaches the origin, through the real URL
+            let second = commit(&repo, &[("f", "2")]);
+            sync_source_in(&registry, &source).unwrap();
+            git(&clone, &["cat-file", "-e", &second]);
+            assert_eq!(
+                files_holding(&clone, TOKEN),
+                Vec::<PathBuf>::new(),
+                "{suffix}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_old_cache_gets_its_url_rewritten() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, source) = secret_origin(tmp.path(), &format!("?token={TOKEN}"));
+        let registry = tmp.path().join("registry");
+        let clone = registry.join("starters").join(cache_key(&source.url));
+        fs::create_dir_all(clone.parent().unwrap()).unwrap();
+        // cloned the way earlier versions did
+        git_output(&["clone", "-q", "--", &source.url, clone.to_str().unwrap()]).unwrap();
+        assert!(
+            !files_holding(&clone, TOKEN).is_empty(),
+            "the fixture leaks"
+        );
+        let second = commit(&repo, &[("f", "2")]);
+        sync_source_in(&registry, &source).unwrap();
+        git(&clone, &["cat-file", "-e", &second]);
+        assert_eq!(files_holding(&clone, TOKEN), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_sync_that_fails_after_its_fetch_leaves_no_secret_either() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, source) = secret_origin(tmp.path(), &format!("?token={TOKEN}"));
+        let registry = tmp.path().join("registry");
+        let clone = registry.join("starters").join(cache_key(&source.url));
+        sync_source_in(&registry, &source).unwrap();
+        commit(&repo, &[("f", "2")]);
+        // what an interrupted sync leaves: `reset --hard` refuses, after the fetch
+        fs::write(clone.join(".git/index.lock"), "").unwrap();
+        sync_source_in(&registry, &source).unwrap_err();
+        assert_eq!(files_holding(&clone, TOKEN), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_failed_fetch_does_not_show_the_secret() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, source) = secret_origin(tmp.path(), &format!("?token={TOKEN}"));
+        let registry = tmp.path().join("registry");
+        sync_source_in(&registry, &source).unwrap();
+        fs::remove_dir_all(&repo).unwrap();
+        let err = sync_source_in(&registry, &source).unwrap_err().to_string();
+        assert!(!err.contains(TOKEN), "{err}");
+        assert!(err.contains("?***"), "{err}");
+    }
+
+    /// A git source with a control character in a name is refused with the one-line
+    /// message, before anything lands in the cache, and the secret goes with it.
+    #[cfg(unix)]
+    #[test]
+    fn a_git_source_with_a_control_character_in_a_name_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, source) = secret_origin(tmp.path(), &format!("?token={TOKEN}"));
+        commit(&repo, &[("demo/a\nb.md", "x")]);
+        let registry = tmp.path().join("registry");
+        let err = sync_source_in(&registry, &source).unwrap_err().to_string();
+        assert_eq!(
+            err,
+            format!(
+                "refusing source {}?***: unsafe entry path 'demo/a\\u{{a}}b.md' in its git tree",
+                source.url.split('?').next().unwrap()
+            )
+        );
+        // no folder for the source, no staging left behind
+        let starters = registry.join("starters");
+        let left: Vec<_> = fs::read_dir(&starters)
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        assert_eq!(left, Vec::<PathBuf>::new());
+    }
+
+    /// The origin adds a bad name after a clean first sync: the second sync is refused and
+    /// the cache keeps its old commit and its files.
+    #[cfg(unix)]
+    #[test]
+    fn a_fetch_bringing_a_bad_name_leaves_the_cache_as_it_was() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, source) = secret_origin(tmp.path(), &format!("?token={TOKEN}"));
+        let registry = tmp.path().join("registry");
+        let clone = registry.join("starters").join(cache_key(&source.url));
+        sync_source_in(&registry, &source).unwrap();
+        let before = git(&clone, &["rev-parse", "HEAD"]);
+        commit(&repo, &[("demo/a\u{1b}b.md", "x")]);
+        let err = sync_source_in(&registry, &source).unwrap_err().to_string();
+        assert!(
+            err.ends_with("'demo/a\\u{1b}b.md' in its git tree"),
+            "{err}"
+        );
+        assert_eq!(git(&clone, &["rev-parse", "HEAD"]), before);
+        assert!(!clone.join("demo/a\u{1b}b.md").exists());
+        assert_eq!(files_holding(&clone, TOKEN), Vec::<PathBuf>::new());
+    }
+
+    /// A tree entry whose name is not valid UTF-8, built with `mktree` (no file system
+    /// involved: APFS refuses such a name).
+    #[cfg(unix)]
+    #[test]
+    fn a_git_source_with_a_name_that_is_not_utf8_is_refused() {
+        use std::io::Write;
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, source) = secret_origin(tmp.path(), "");
+        let run = |args: &[&str], input: &[u8]| -> String {
+            let mut c = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+                .args(args)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            c.stdin.take().unwrap().write_all(input).unwrap();
+            let out = c.wait_with_output().unwrap();
+            assert!(out.status.success(), "{args:?}");
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+        let blob = run(&["hash-object", "-w", "--stdin"], b"x");
+        let mut entry = format!("100644 blob {blob}\t").into_bytes();
+        entry.extend(b"a\xffb.md\0");
+        let tree = run(&["mktree", "-z"], &entry);
+        let parent = git(&repo, &["rev-parse", "HEAD"]);
+        let commit = run(&["commit-tree", &tree, "-p", &parent, "-m", "bad"], b"");
+        run(&["update-ref", "HEAD", &commit], b"");
+        let registry = tmp.path().join("registry");
+        let err = sync_source_in(&registry, &source).unwrap_err().to_string();
+        assert_eq!(
+            err,
+            format!(
+                "refusing source {}: unsafe entry path 'a\u{fffd}b.md' in its git tree",
+                source.url
+            )
+        );
+    }
+
+    fn walk(dir: &Path) -> Vec<PathBuf> {
+        let Ok(rd) = fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        rd.flatten()
+            .flat_map(|e| {
+                let p = e.path();
+                let mut v = vec![p.clone()];
+                v.extend(walk(&p));
+                v
+            })
+            .collect()
+    }
+
+    /// Why a git source has no snapshot after `pack sync` (#600): `sync_source_with` freezes
+    /// snapshots for an archive source only; a git one is built on demand (`ensure_snapshot_in`).
+    /// This test fails the day `sync` builds it, which would call for a new look at that explanation.
+    #[test]
+    fn git_sync_builds_no_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = origin(tmp.path());
+        commit(
+            &repo,
+            &[("demo/pack.yaml", "name: demo\n"), ("demo/a.md", "A")],
+        );
+        let registry = tmp.path().join("registry");
+        sync_source_in(&registry, &file_url(&repo)).unwrap();
+        // measured: `packs/` holds the source's store with its `versions.yaml`, no snapshot
+        let store = store_dir_in(&registry, &file_url(&repo).url);
+        assert_eq!(
+            walk(&registry.join("packs")),
+            vec![store.clone(), store.join(VERSIONS_FILE)]
+        );
+    }
+
     /// Two tagged versions of `demo`, `a.md` holding `A1` then `A2`.
     fn two_versions(tmp: &Path) -> (RegistrySource, PathBuf, Versions) {
         let repo = origin(tmp);
