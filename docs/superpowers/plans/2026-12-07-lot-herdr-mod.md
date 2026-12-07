@@ -10,7 +10,14 @@ Ordre : A1, puis M1, M2, M3. M3 a besoin du contrat d'A1. M1 répond au besoin d
 
 Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a validés le 2026-12-07 ; ses réponses sont en section 9, « Décisions ». Si une mesure d'A1.1 impose de changer un texte, il revient à Dimitri avant d'entrer dans un golden.
 
-**État (2026-12-07, 13:15).**
+**État (2026-12-07, 14:22).**
+- **M1** : publiée. herdr-armadai PR #1 fusionnée (`fc77a17`), `master` protégé. Le plan aligné sur M1 a été fusionné dans armadai (PR #613). Les lignes « M1 » ci-dessous sont l'état de 13:15, gardé pour mémoire.
+- **M2** (`feature/m2-transcripts`, tête `504bb95`) :
+  - M2.1 (`4a0f4c8`) et M2.2 (`1b38a1b`) sont construites ;
+  - M2.1 a été rejetée par guardian. Les correctifs (`504bb95`) sont faits : appel exact `READ_SESSION`, test de non-fuite du texte de conversation, phrase de version du README, règle sur les appelants de `loadClaude`. Il restait le plan et la spec, alignés ici sur l'option a de 6.2 et sur l'interface réelle (M2.1, M2.2, §9 Q4, spec §4.2) ;
+  - prochaines étapes : nouvelle revue de M2.1 et revue de M2.2 par guardian, puis la revue de branche, validator et l'essai de M2 (liste à la fin de M2.2).
+
+**État antérieur (2026-12-07, 13:15).**
 - **A1** : fusionnée (PR #611, validée sur `abaade8`, essai de Dimitri 6/6).
 - **herdr-armadai** :
   - amorce faite : `master` réécrit avec l'identité d'auteur d'armadai, à `18697dc` ;
@@ -979,20 +986,45 @@ PR `feat: core views of the armadai mod`.
 
 **Rappel de la revue de M1 (reviewer, à faire dans cette tâche)** : `ae3df32` a retiré `exec` du contrôle de garde `checking()` (`guardViolations`), puisque tout `exec` est refusé en M1. En rouvrant la forme exacte `exec("tail", ["-c", "4194304", <variable>])`, remettre `exec` dans ce contrôle de garde, avec sa mutation (un `exec("tail", …)` hors garde doit rougir).
 
-```js
-// sessions.js
-/** Which Claude Code session belongs to this terminal: by foreground pid, else by unique cwd. */
-export async function sessionFor({ address, cwd }, { hc, readTextFile, listSessions, configDir }); // -> {sessionId, cwd, version} | {none: "absent"|"ambiguous"}
-export function transcriptPath(configDir, cwd, sessionId); // every "/" and "." of cwd -> "-"
+Interfaces livrées (`feature/m2-transcripts`, `504bb95`). Elles suivent l'option a de 6.2 : appariement par le pid de premier plan seulement, **aucun repli par `cwd`**, aucun `readdir`, aucune valeur `ambiguous`.
 
-// transcript.js
-/** Last assistant usage and cost from the tail of a transcript; every key optional. */
+```js
+// sessions.js (pure, effects injected)
+export function sessionFile(configDir, pid);   // `${configDir}/sessions/${pid}.json`; throws "not a pid" unless pid is a positive integer
+export function transcriptPath(configDir, cwd, sessionId); // every "/" and "." of cwd -> "-"
+/** By the foreground pid only: {sessionId, cwd, version} or {none: "absent"}. No fallback by cwd. */
+export async function sessionFor(address, { get, read });
+//   get(address) -> JSON text of `hc get <address> --json` (field `foreground`)
+//   read(pid)    -> text of the session file of that pid
+//   absent when: no integer foreground pid, unreadable or non-JSON file, file pid != foreground pid,
+//   sessionId not /^[\w-]+$/, empty cwd, or any exception
+export async function metricsFor(address, { get, read, tail, configDir }); // readTail of the transcript's last 4 MiB, or {none: "absent"}
+
+// transcript.js (pure)
+/** Last assistant usage and last cost-state of the window; every key optional, a wrong type gives null. */
 export function readTail(text); // -> { model, input, output, cacheRead, cacheCreate, context, costUSD, version, recognised }
+//   each line is JSON.parse'd in try/catch: the partial first line and any non-JSON line are skipped, never thrown
+
+// main.js
+async loadClaude(address);  // `if (checking()) return {none: "absent"}`; configDir = `${home()}/.claude`; wires
+//   get  = hc(["get", a, "--json"]).stdout
+//   read = readTextFile(sessionFile(configDir, pid))
+//   tail = exec("tail", ["-c", "4194304", path]), stdout when code 0, else null
 ```
 
-- Lecture : `exec("tail", ["-c", "4194304", path])`, première ligne partielle écartée, toute ligne illisible ignorée.
+`host.js` exporte aussi `home`.
 
-**À trancher avant M2 : `"-c"`.** Le test de contenu de M1 refuse `"-c"` partout, pour écarter `sh -c`. Or cet appel en a besoin. M2 rouvre `exec`, fermé en M1, et la question doit être réglée à ce moment-là.
+**Règles ajoutées au test de contenu** (`test/content.test.js`) :
+- **`EXEC_TAIL`** = `/\bexec\("tail", \["-c", "4194304", [A-Za-z_]\w*\]\)/g`.
+  - Dans `main.js` seulement, les appels de cette forme exacte sont retirés du texte avant toutes les autres règles. `"-c"` reste donc refusé partout ailleurs, et tout autre `exec` est refusé.
+  - Formes refusées par test : `"4194303"`, `"-n"`, `cat`, un argument de plus (`"-f"`), un chemin littéral, une option `{ cwd }`, la même forme hors de `main.js`, et `"-c"` ailleurs dans `main.js`.
+- **`READ_SESSION`** = `/\breadTextFile\(sessionFile\(configDir, [A-Za-z_]\w*\)\)/g`.
+  - Seul l'appel exact `readTextFile(sessionFile(configDir, <id>))`, dans `main.js`, est admis. Tout autre `readTextFile` est refusé.
+  - Formes refusées par test : un suffixe (`+ "/../../../etc/hosts"`, `.replace(…)`), `sessionFile("/etc", pid)`, un chemin littéral, la mention nue, et l'appel exact hors de `main.js`.
+- **Garde `checking()`** : elle couvre de nouveau `exec` et `readTextFile`, en plus de `hc` et `openOverlay` (rappel de la revue de M1, fait). Elle s'applique au texte brut, donc aussi aux formes admises.
+- **Appelants de `loadClaude`** : toute méthode qui appelle `loadClaude(` (hors sa déclaration `async loadClaude(`) doit d'abord rendre la main sur `if (checking()) return` **et** sur `if (window()?.visible === false) return`. Trois corps refusés par test : sans l'une des deux gardes, ou sans aucune.
+
+**`"-c"` : tranché le 2026-12-07 (option a, reprise par lead sous mandat, journal 13:20 ; appliqué par `EXEC_TAIL` ci-dessus).** Le test de contenu de M1 refuse `"-c"` partout, pour écarter `sh -c`. Or cet appel en a besoin. M2 rouvre `exec`, fermé en M1.
 
 | Option | Ce que fait le test | Coût |
 |---|---|---|
@@ -1011,42 +1043,63 @@ Chacune doit rougir. M3 ajoute de la même façon ses deux formes d'`armadai` (`
 - `context` = `input + cacheRead + cacheCreate`.
 - `costUSD` vient de la dernière ligne `cost-state` dans la fenêtre, sinon `null`.
 - `recognised: false` si la fenêtre ne contient aucune ligne `assistant` avec `usage`.
-- `listSessions` n'existe que si 6.2 retient le repli par `cwd` (`fs/promises.readdir`, en lecture dans le home, extrait 2.1).
+- `version` vient de la dernière ligne qui porte `version`, sinon de la session.
+- Le dossier de config est `~/.claude` (`home()`). `CLAUDE_CONFIG_DIR` n'est pas suivi.
 
-**Fixtures** (`test/fixtures/transcript/`), avec les clés réelles, des valeurs inventées distinctes deux à deux et aucun texte :
+**Fixtures** (`test/fixtures/transcript/`), avec les clés réelles, des valeurs inventées distinctes deux à deux et aucun texte réel :
 - `basic.jsonl` ;
 - `cost-outside-window.jsonl` ;
 - `renamed-usage.jsonl` (`usage` renommé en `token_usage`) ;
 - `partial-first-line.jsonl` ;
-- `wrong-types.jsonl` (`input_tokens: "12"`).
+- `wrong-types.jsonl` (`input_tokens: "12"`) ;
+- `with-content.jsonl` (un `message.content` aux mots inventés, pour le test de non-fuite).
 
-| Test | Mutation |
+| Test (`transcript.test.js`, `sessions.test.js`) | Mutation |
 |---|---|
-| les quatre compteurs égaux à ceux de la **dernière** ligne `assistant` (deux lignes à valeurs distinctes) | prendre la première ligne |
+| les quatre compteurs, le modèle et le coût viennent de la **dernière** ligne `assistant` et de la dernière ligne `cost-state` (deux lignes à valeurs distinctes) | prendre la première ligne |
 | `context` = la somme des trois | omettre `cacheCreate` |
+| aucune ligne `cost-state` dans la fenêtre : coût `null` | rendre `0` |
 | clé renommée : `recognised: false`, la version lue, aucun nombre inventé | rendre `0` au lieu de `null` |
 | type faux : cette valeur devient `null`, les autres restent | `Number(x)` au lieu d'un contrôle `typeof` |
-| première ligne partielle écartée | ne pas l'écarter, et le parse doit lever |
+| première ligne partielle écartée, la suivante lue (`try/catch` par ligne, aucune exception) | sortir du `catch` par `throw` au lieu de `continue` |
+| fenêtre vide : non reconnue | `recognised: true` par défaut |
+| « no text of the conversation reaches the output, even when the line carries one » : sortie égale, champ par champ, à `{model: null, input: 15, output: 26, cacheRead: 37, cacheCreate: 48, context: 100, costUSD: null, version: "9.9.9", recognised: true}` | renvoyer `message` ou la ligne entière |
+| la session est celle du pid de premier plan | lire un autre pid |
+| aucune session si `foreground` manque, n'est pas un entier, si le fichier manque, n'est pas du JSON, porte un autre pid ou un `sessionId` hors de `/^[\w-]+$/`, ou si `get` ne rend pas du JSON | retirer le contrôle `s?.pid !== pid` |
+| `sessionFile` refuse tout pid qui n'est pas un entier positif (`"../x"`, `"1"`, `0`, `-3`, `1.5`, `null`) | accepter une chaîne |
 | `transcriptPath` sur un cwd avec `/` et `.` ; le `_` reste non décidé (spec) | ne remplacer que les `/` |
-| appariement : deux sessions de même `cwd` donnent `ambiguous`, jamais la première | prendre `[0]` |
-| pid de premier plan sans fichier : `absent` (6.2, option a retenue) | rendre la session de même `cwd` |
-| aucun texte de conversation dans la sortie de `readTail`, même avec une fixture qui en contient (`message.content`) | renvoyer la ligne entière |
+| `metricsFor` lit la fin du transcript de la session ; sans session, aucun `tail` ; `tail` qui ne rend rien donne `absent` | appeler `tail` avant `sessionFor` |
+| règles `EXEC_TAIL`, `READ_SESSION`, garde `checking()` et appelants de `loadClaude` (ci-dessus) | chaque forme refusée listée doit rougir |
 
-**Commit** : `feat: Claude Code transcript metrics`.
+**Commit** : `feat: Claude Code transcript metrics`, puis `test: pin the session read, the transcript output and the loadClaude guard` (correctifs du rejet de guardian).
 
 ### Tâche M2.2 : vue des tokens (`cli-specialist`)
 
-- Dans la section Metrics : le modèle, les quatre compteurs, le contexte du dernier tour et le coût, ou bien « — », « ambiguous session » ou « unknown format (Claude Code <v>) » (Q4).
-- Une ligne fixe dit la limite : « last 4 MiB of the transcript; totals are not complete ».
-- Minuteur de 10 s, mêmes gardes que dans M1.3.
-- README :
-  - ce qui est lu hors du dossier (`~/.claude/sessions`, `~/.claude/projects`) ;
-  - `CLAUDE_CONFIG_DIR` non suivi ;
-  - les versions de Claude Code essayées ;
-  - « numbers and a model name only ».
-- CHANGELOG.
+Livré dans `1b38a1b` :
+- **`claudeAgents(rows)`** (`agents.js`, pur) rend les agents dont `programKey === "claude"`. `programKey` est `program.key` de `agents()`, ajouté à la ligne d'agent.
+  - La valeur `"claude"` vient de la documentation (`herdr.d.ts`, extrait 2.5 : « e.g. "claude", "nvim", … ») et n'a **pas été mesurée**. L'essai de M2 la relève.
+  - Test : sur `t1` (key `claude`), `t2` (`pi`), `t3` (nom sans key) et `t4` (sans `program`), seul `t1` est rendu.
+- **`claudeLines(m)`** (`labels.js`, pur) donne les lignes sous un agent Claude Code dans Metrics. Textes validés en §9, Q4.
+  - Avant la première lecture : `—`.
+  - Session absente : `no session found in ~/.claude`.
+  - Format non reconnu : `unknown format (Claude Code <version>)`.
+  - Sinon, deux lignes : `<model> · context <n> · cost $<n.nn>`, puis `input <n> · output <n> · cache read <n> · cache created <n>`. Toute valeur `null` s'affiche `—`.
+- **`TRANSCRIPT_LIMIT`** = `last 4 MiB of the transcript; totals are not complete`, affichée sous Metrics quand au moins un agent Claude Code est listé.
+- **`refreshClaude(cx)`** (`main.js`) :
+  - un minuteur de 10 s (`CLAUDE_MS = 10000`), lancé dans `init` hors des rôles `titlebar` et `lines`, plus une première lecture immédiate ;
+  - il rend la main sur `checking()` puis sur `window()?.visible === false` ;
+  - il appelle `loadClaude` pour chaque agent de `claudeAgents`, et range `{none: "absent"}` sur une exception.
+  - Cette garde n'est couverte que par la règle de texte « appelants de `loadClaude` » du test de contenu : la vue ne se teste pas sous `node`.
+- **README** (texte validé en §9, Q4) : une puce sur ce qui est lu pour un agent Claude Code, et la phrase « starts no program other than `hc` … and `tail -c 4194304` on a transcript ».
+- CHANGELOG : inchangé. L'entrée `Added` sur les métriques de Claude Code était déjà écrite (Q11).
 
-**Commit** : `feat: token and context view`. Essai M2 : spec, « Essais réels », critère 6.
+**Commit** : `feat: token and context view`.
+
+**Essai de M2** (`trial.sh` + `TRIAL.md`, `mods/trial-armadai/`, spec « Essais réels » et critère 6). Ce qu'il doit observer (`OBSERVED:` ou `OK`), et qui ne se teste pas sous `node` :
+- **`program.key`** : la valeur réelle pour un agent Claude Code dans `agents()`. Si ce n'est pas `"claude"`, aucune ligne de tokens ne s'affiche, et `claudeAgents` est à corriger ;
+- **clés réelles du transcript** de la session d'essai : `message.model`, `message.usage.input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, les lignes `type: "cost-state"` avec `totalCostUSD`, et `version`. On relève les noms seulement, jamais le contenu ;
+- **les nombres** : les quatre compteurs affichés égaux à ceux de la dernière ligne `assistant` (critère 6, comparés par le script) ;
+- **le rendu des deux lignes** et de la ligne de limite dans Metrics, avec les libellés validés ; une session lancée avec un `CLAUDE_CONFIG_DIR` jetable montre `no session found in ~/.claude`.
 
 ### Tâche M3.1 : couche ArmadAI, données (`adapter-specialist`, branche `feature/m3-armadai`)
 
@@ -1293,6 +1346,19 @@ README du mod (M1.3), sections Install et « What it reads and runs » : **[text
   > It rereads them every 3 seconds, in memory, without starting any program.
 
 La phrase du README « starts no program other than `hc`, with the verbs `ls`, `get` and `read` only » devient exacte avec le correctif `ae3df32`, qui ferme `exec` en M1. C'était l'écart (1) de la revue de M1.
+
+**Lignes de tokens dans Metrics (M2.2, `claudeLines`)** : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « Tels quels (Recommandé) ». Toute valeur absente s'affiche `—`.
+> `<model> · context <n> · cost $<n.nn>`
+>
+> `input <n> · output <n> · cache read <n> · cache created <n>`
+
+Les autres lignes de M2.2 reprennent des libellés déjà validés plus haut dans cette même section Q4 : `—`, `no session found in ~/.claude`, `unknown format (Claude Code <version>)` et la ligne de limite. Le libellé `ambiguous session` n'est plus utilisé : l'option a de 6.2 n'a pas de cas ambigu.
+
+**Textes du README pour M2** : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « Tels quels (Recommandé) ». La phrase sur la version a été retouchée, décision « Nommer la version (Recommandé) ».
+- Puce ajoutée à « What it reads and runs » :
+  > For an agent that runs Claude Code, it reads `~/.claude/sessions/<pid>.json` for the pid in the foreground of the agent's terminal (to get the session id and folder), then runs `tail -c 4194304` on that session's transcript in `~/.claude/projects/`. It keeps only numbers (token counts, cost), the model name and the Claude Code version; the text of the conversation is not kept or shown. The format of transcripts is not documented by Anthropic and changes between Claude Code versions: a key it does not find shows as the absent value.
+- Phrase modifiée :
+  > It writes no file, uses no network, and starts no program other than `hc`, with the verbs `ls`, `get` and `read` only, and `tail -c 4194304` on a transcript.
 
 Section du wiki d'armadai, « The Herdr mod », retenue telle quelle :
 
