@@ -1892,6 +1892,13 @@ Textes nouveaux, **à valider** avant M4.3 (règle du 2026-10-27) :
 
 Recommandation : les quatre tels quels.
 
+**Réponses de Dimitri (2026-12-07) aux questions Q12 à Q15 et Q17.**
+- Q12 : « Tels quels » : les textes a à d sont validés [texte validé].
+- Q13 : « Anneau + nombre » (option a).
+- Q14 : liste des noms interdits « Telle quelle ».
+- Q15 : « Selon la mesure » : le petit vérificateur maison, sauf si M4.1 montre que svglint couvre toute la liste fermée ; dans ce cas, Dimitri tranche avec le nombre exact de paquets.
+- Q17 : « Mots pirates » (option a).
+
 **Q13. La jauge du contexte.** La spec dessine une « jauge ronde », et dit aussi « pas de pourcentage de remplissage du contexte » (la taille de fenêtre de chaque modèle n'est pas dans les transcripts).
 
 | Option | Ce qu'on voit | Coût |
