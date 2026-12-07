@@ -1,0 +1,11 @@
+{"ts":1792660500,"event":"mark","agent_type":"writer","flow":"review","step":"write","lot":"7"}
+{"ts":1792660501,"event":"start","agent_id":"w1","agent_type":"writer","state":null}
+{"ts":1792660510,"event":"stop","agent_id":"w1","agent_type":"writer","state":null}
+{"ts":1792660520,"event":"mark","agent_type":"checker","flow":"review","step":"check","lot":"7"}
+{"ts":1792660521,"event":"start","agent_id":"c1","agent_type":"checker","state":null}
+{"ts":1792660530,"event":"stop","agent_id":"c1","agent_type":"checker","state":"rejected"}
+{"ts":1792660540,"event":"mark","agent_type":"writer","flow":"review","step":"write","lot":"7"}
+{"ts":1792660541,"event":"start","agent_id":"w2","agent_type":"writer","state":null}
+{"ts":1792660550,"event":"stop","agent_id":"w2","agent_type":"writer","state":null}
+{"ts":1792660560,"event":"mark","agent_type":"checker","flow":"review","step":"check","lot":"7"}
+{"ts":1792660561,"event":"start","agent_id":"c2","agent_type":"checker","state":null}
