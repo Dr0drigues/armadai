@@ -20,7 +20,7 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
     - la phrase `CLAUDE_CONFIG_DIR` du README ;
     - la ligne Metrics du CHANGELOG ;
   - la revue de branche est **rejetée** sur deux points :
-    - (1) le test de non-fuite a un trou par la `version` : corrigé en `7705850` (canaux `version` et coût couverts par `with-content.jsonl`, mutations rouges), avec la levée du drapeau `reading` si `cx.spawn` lève ;
+    - (1) le test de non-fuite a un trou par la `version` : corrigé en `7705850` puis `b4a7d09` (canaux `version`, par la question et par la réponse, et coût couverts par `with-content.jsonl`, mutations rouges), avec la levée du drapeau `reading` si `cx.spawn` lève ;
     - (2) le plan ne décrivait pas `5381435`, et la section de l'essai contredisait « Tes agents réels » : corrigé ici (M2.2, l'essai de M2, §9 Q4 et Q11) ;
   - prochaines étapes : nouvelle revue de branche, validator, puis l'essai de M2 (fin de M2.2).
 
