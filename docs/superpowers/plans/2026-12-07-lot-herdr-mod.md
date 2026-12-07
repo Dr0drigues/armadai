@@ -1003,7 +1003,7 @@ export function transcriptPath(configDir, cwd, sessionId); // every "/" and "." 
 export async function sessionFor(address, { get, read });
 //   get(address) -> JSON text of `hc get <address> --json` (field `foreground`)
 //   read(pid)    -> text of the session file of that pid
-//   absent when: no integer foreground pid, unreadable or non-JSON file, file pid != foreground pid,
+//   absent when: no integer foreground.pid, unreadable or non-JSON file, file pid != foreground pid,
 //   sessionId not /^[\w-]+$/, empty cwd, or any exception
 export async function metricsFor(address, { get, read, tail, configDir }); // readTail of the transcript's last 4 MiB, or {none: "absent"}
 
@@ -1072,7 +1072,7 @@ Chacune doit rougir. M3 ajoute de la même façon ses deux formes d'`armadai` (`
 | fenêtre vide : non reconnue | `recognised: true` par défaut |
 | « no text of the conversation reaches the output, even when the line carries one » : sortie égale, champ par champ, à `{model: null, input: 15, output: 26, cacheRead: 37, cacheCreate: 48, context: 100, costUSD: null, version: "9.9.9", recognised: true}` | renvoyer `message` ou la ligne entière |
 | la session est celle du pid de premier plan | lire un autre pid |
-| aucune session si `foreground` manque, n'est pas un entier, si le fichier manque, n'est pas du JSON, porte un autre pid ou un `sessionId` hors de `/^[\w-]+$/`, ou si `get` ne rend pas du JSON | retirer le contrôle `s?.pid !== pid` |
+| aucune session si `foreground` (un objet `{argv, cwd, name, pid}`) manque ou si son `pid` n'est pas un entier, si le fichier manque, n'est pas du JSON, porte un autre pid ou un `sessionId` hors de `/^[\w-]+$/`, ou si `get` ne rend pas du JSON | retirer le contrôle `s?.pid !== pid` |
 | `sessionFile` refuse tout pid qui n'est pas un entier positif (`"../x"`, `"1"`, `0`, `-3`, `1.5`, `null`) | accepter une chaîne |
 | `transcriptPath` sur un cwd avec `/` et `.` ; le `_` reste non décidé (spec) | ne remplacer que les `/` |
 | `metricsFor` lit la fin du transcript de la session ; sans session, aucun `tail` ; `tail` qui ne rend rien donne `absent` | appeler `tail` avant `sessionFor` |
@@ -1257,7 +1257,7 @@ Source : le résumé que Dimitri a collé, gardé hors dépôt. Le dossier brut 
 |---|---|---|
 | 1a | `hc run --json --bg` | code 0 ; sortie `{"address":"t4q","agent":"sh","cwd":…,"name":"essai-run-a","parent":"t4p","state":"live","turn":0}` : le champ d'id est `address` |
 | 1a | entrée de `hc ls --json` | clés `address, agent, cwd, name, parent, state, turn, where` ; `labels` absent (le script lit `null`) ; `parent` = le terminal lanceur |
-| 1a | `hc get --json` | clés `address, argv, cols, created_ms, cwd, die_with_parent, exit_code, finished_ms, foreground, identity, keep, labels, name, notify, parent, pid, reason, reported, rm, rows, screen, signal, state, status, status_ms, template, title, turn` ; `labels` présent (verdict OK) ; `foreground` = `41564` (pid ; `ps` : `sh`) |
+| 1a | `hc get --json` | clés `address, argv, cols, created_ms, cwd, die_with_parent, exit_code, finished_ms, foreground, identity, keep, labels, name, notify, parent, pid, reason, reported, rm, rows, screen, signal, state, status, status_ms, template, title, turn` ; `labels` présent (verdict OK) ; `foreground` = un objet `{argv, cwd, name, pid}` (le script de mesure l'aplatissait en `.pid` : `41564`, `ps` : `sh` ; forme réelle relevée à la validation de M2) |
 | 1a | `hc wait` | code **0**, 6 s (la commande dure 8 s et avait démarré environ 2 s avant) : attend la fin, mais ne rend **pas** le code 3 de la commande |
 | 1a | après la fin, sans `--keep` | `state: "finished"` ; `hc read` rend encore `essai-start|essai-end|` |
 | 1b | `--bg --keep` | code 0 ; `state: "finished"` ; `hc wait` code 0 |
