@@ -10,12 +10,19 @@ Ordre : A1, puis M1, M2, M3. M3 a besoin du contrat d'A1. M1 répond au besoin d
 
 Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a validés le 2026-12-07 ; ses réponses sont en section 9, « Décisions ». Si une mesure d'A1.1 impose de changer un texte, il revient à Dimitri avant d'entrer dans un golden.
 
-**État (2026-12-07, 14:22).**
+**État (2026-12-07, 14:46).**
 - **M1** : publiée. herdr-armadai PR #1 fusionnée (`fc77a17`), `master` protégé. Le plan aligné sur M1 a été fusionné dans armadai (PR #613). Les lignes « M1 » ci-dessous sont l'état de 13:15, gardé pour mémoire.
-- **M2** (`feature/m2-transcripts`, tête `504bb95`) :
-  - M2.1 (`4a0f4c8`) et M2.2 (`1b38a1b`) sont construites ;
-  - M2.1 a été rejetée par guardian. Les correctifs (`504bb95`) sont faits : appel exact `READ_SESSION`, test de non-fuite du texte de conversation, phrase de version du README, règle sur les appelants de `loadClaude`. Il restait le plan et la spec, alignés ici sur l'option a de 6.2 et sur l'interface réelle (M2.1, M2.2, §9 Q4, spec §4.2) ;
-  - prochaines étapes : nouvelle revue de M2.1 et revue de M2.2 par guardian, puis la revue de branche, validator et l'essai de M2 (liste à la fin de M2.2).
+- **M2** (`feature/m2-transcripts`, tête `5381435`) :
+  - M2.1 : construite (`4a0f4c8`), rejetée par guardian, corrigée (`504bb95`), puis approuvée ;
+  - M2.2 : construite (`1b38a1b`), puis complétée par `5381435` :
+    - `isClaude` et `pruneClaude` ;
+    - le drapeau `reading` ;
+    - la phrase `CLAUDE_CONFIG_DIR` du README ;
+    - la ligne Metrics du CHANGELOG ;
+  - la revue de branche est **rejetée** sur deux points :
+    - (1) le test de non-fuite a un trou par la `version` : corrigé en `7705850` (canaux `version` et coût couverts par `with-content.jsonl`, mutations rouges), avec la levée du drapeau `reading` si `cx.spawn` lève ;
+    - (2) le plan ne décrivait pas `5381435`, et la section de l'essai contredisait « Tes agents réels » : corrigé ici (M2.2, l'essai de M2, §9 Q4 et Q11) ;
+  - prochaines étapes : nouvelle revue de branche, validator, puis l'essai de M2 (fin de M2.2).
 
 **État antérieur (2026-12-07, 13:15).**
 - **A1** : fusionnée (PR #611, validée sur `abaade8`, essai de Dimitri 6/6).
@@ -1075,10 +1082,14 @@ Chacune doit rougir. M3 ajoute de la même façon ses deux formes d'`armadai` (`
 
 ### Tâche M2.2 : vue des tokens (`cli-specialist`)
 
-Livré dans `1b38a1b` :
-- **`claudeAgents(rows)`** (`agents.js`, pur) rend les agents dont `programKey === "claude"`. `programKey` est `program.key` de `agents()`, ajouté à la ligne d'agent.
+Livré dans `1b38a1b`, puis complété par `5381435` :
+- **`isClaude(row)`** (`agents.js`, pur) : `row.programKey === "claude"`. C'est le seul prédicat pour Claude Code, utilisé par `claudeAgents` et par `metricRow`. `programKey` est `program.key` de `agents()`, ajouté à la ligne d'agent.
   - La valeur `"claude"` vient de la documentation (`herdr.d.ts`, extrait 2.5 : « e.g. "claude", "nvim", … ») et n'a **pas été mesurée**. L'essai de M2 la relève.
+  - Test : vrai pour `claude` seulement, faux pour `pi` et pour `null`.
+- **`claudeAgents(rows)`** (`agents.js`, pur) : `rows.filter(isClaude)`.
   - Test : sur `t1` (key `claude`), `t2` (`pi`), `t3` (nom sans key) et `t4` (sans `program`), seul `t1` est rendu.
+- **`pruneClaude(results, rows)`** (`agents.js`, pur) : ne garde que les résultats des adresses qui sont encore des agents Claude Code ; les autres sont retirés.
+  - Test : sur des résultats `t1`, `t2`, `t3` et des lignes `t1` (`claude`) et `t2` (`pi`), seul `t1` est gardé, et l'objet d'entrée n'est pas modifié.
 - **`claudeLines(m)`** (`labels.js`, pur) donne les lignes sous un agent Claude Code dans Metrics. Textes validés en §9, Q4.
   - Avant la première lecture : `—`.
   - Session absente : `no session found in ~/.claude`.
@@ -1088,18 +1099,41 @@ Livré dans `1b38a1b` :
 - **`refreshClaude(cx)`** (`main.js`) :
   - un minuteur de 10 s (`CLAUDE_MS = 10000`), lancé dans `init` hors des rôles `titlebar` et `lines`, plus une première lecture immédiate ;
   - il rend la main sur `checking()` puis sur `window()?.visible === false` ;
+  - il rend aussi la main si une passe précédente lit encore (drapeau `this.reading`, posé avant `cx.spawn`, levé dans un `finally` de la passe, et aussi par `try { … } catch (e) { this.reading = false; throw e; }` autour de `cx.spawn`) : une passe plus longue que le minuteur ne s'empile pas ;
+  - il élague `this.claude` par `pruneClaude` avant la passe ;
   - il appelle `loadClaude` pour chaque agent de `claudeAgents`, et range `{none: "absent"}` sur une exception.
-  - Cette garde n'est couverte que par la règle de texte « appelants de `loadClaude` » du test de contenu : la vue ne se teste pas sous `node`.
-- **README** (texte validé en §9, Q4) : une puce sur ce qui est lu pour un agent Claude Code, et la phrase « starts no program other than `hc` … and `tail -c 4194304` on a transcript ».
-- CHANGELOG : inchangé. L'entrée `Added` sur les métriques de Claude Code était déjà écrite (Q11).
+  - Ces gardes ne sont couvertes que par la règle de texte « appelants de `loadClaude` » du test de contenu, et par l'essai : la vue ne se teste pas sous `node`. Le journal (14:44) note que les mutations du câblage de `main.js` restent vertes. Une exception levée par `cx.spawn` lui-même ne laisse plus le drapeau `reading` levé (`7705850`).
+- **`metricRow`** : les deux lignes de tokens ne s'ajoutent sous la ligne d'un agent que si `isClaude(a)`.
+- **README** (texte validé en §9, Q4) :
+  - une puce sur ce qui est lu pour un agent Claude Code, avec la phrase `CLAUDE_CONFIG_DIR` ;
+  - la phrase « starts no program other than `hc` … and `tail -c 4194304` on a transcript ».
+- **CHANGELOG** : la ligne Metrics de `Added` est complétée (coût, `no session found in ~/.claude`, `unknown format (Claude Code <version>)`). Décision « Compléter (Recommandé) », texte en §9, Q11.
 
 **Commit** : `feat: token and context view`.
 
-**Essai de M2** (`trial.sh` + `TRIAL.md`, `mods/trial-armadai/`, spec « Essais réels » et critère 6). Ce qu'il doit observer (`OBSERVED:` ou `OK`), et qui ne se teste pas sous `node` :
-- **`program.key`** : la valeur réelle pour un agent Claude Code dans `agents()`. Si ce n'est pas `"claude"`, aucune ligne de tokens ne s'affiche, et `claudeAgents` est à corriger ;
-- **clés réelles du transcript** de la session d'essai : `message.model`, `message.usage.input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, les lignes `type: "cost-state"` avec `totalCostUSD`, et `version`. On relève les noms seulement, jamais le contenu ;
-- **les nombres** : les quatre compteurs affichés égaux à ceux de la dernière ligne `assistant` (critère 6, comparés par le script) ;
-- **le rendu des deux lignes** et de la ligne de limite dans Metrics, avec les libellés validés ; une session lancée avec un `CLAUDE_CONFIG_DIR` jetable montre `no session found in ~/.claude`.
+**Essai de M2** (`trial.sh` + `TRIAL.md`, `mods/trial-armadai/`). Décision de Dimitri, 2026-12-07 : « Tes agents réels (Recommandé) » (§9).
+- Dimitri regarde dans le panneau un de ses agents Claude Code réels, déjà lancés.
+- Le mod n'en lit que des nombres et le nom du modèle.
+- Le script ne lit ni ne copie aucun transcript ni fichier de session : il ne relève ni clé ni valeur.
+- Le cas sans session se joue avec une session lancée sous un `CLAUDE_CONFIG_DIR` jetable.
+
+Le critère 6 de la spec (« comparés par le validator ») est remplacé, pour cet essai, par la comparaison à l'œil du point 5.
+
+Ce que l'essai doit observer (`OBSERVED:`, ou `OK` sur une réponse de Dimitri), et qui ne se teste pas sous `node` :
+1. **`program.key`** : la valeur réelle pour un agent Claude Code. Si ce n'est pas `"claude"`, aucune ligne de tokens ne s'affiche, et `isClaude` est à corriger.
+2. **Le câblage** :
+   - les deux lignes de tokens apparaissent sous un agent Claude Code, et sous aucun autre agent ;
+   - la ligne de limite n'apparaît que si un agent Claude Code est listé ;
+   - sous un agent Claude Code, `—` s'affiche d'abord, puis les chiffres en moins de 10 s.
+3. **Pas de gel** : le panneau reste réactif pendant les lectures (listes, clics, fenêtre d'un terminal).
+4. **Pendant un outil Bash et sur `--resume`** :
+   - pendant qu'un agent exécute un outil Bash, le `foreground` de son terminal est l'enfant (A1.1, §8.2) : on note ce que montre la ligne (`no session found in ~/.claude` ou les derniers chiffres) ;
+   - après un `claude --resume`, on note si les chiffres suivent la session reprise.
+5. **Modèle et chiffres** comparés à l'œil avec ce que montre Claude Code dans cet agent (modèle, et contexte ou coût s'il les affiche).
+6. **`no session found in ~/.claude`** pour une session lancée avec un `CLAUDE_CONFIG_DIR` jetable, dans sa propre commande (règle d'essai de `claude`).
+7. **Fenêtre cachée et `check`** :
+   - Herdr réduit : aucune lecture pendant deux cycles de 10 s au moins, puis reprise au retour ;
+   - `herdr-app check` rend 0 sur la copie d'essai.
 
 ### Tâche M3.1 : couche ArmadAI, données (`adapter-specialist`, branche `feature/m3-armadai`)
 
@@ -1357,8 +1391,18 @@ Les autres lignes de M2.2 reprennent des libellés déjà validés plus haut dan
 **Textes du README pour M2** : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « Tels quels (Recommandé) ». La phrase sur la version a été retouchée, décision « Nommer la version (Recommandé) ».
 - Puce ajoutée à « What it reads and runs » :
   > For an agent that runs Claude Code, it reads `~/.claude/sessions/<pid>.json` for the pid in the foreground of the agent's terminal (to get the session id and folder), then runs `tail -c 4194304` on that session's transcript in `~/.claude/projects/`. It keeps only numbers (token counts, cost), the model name and the Claude Code version; the text of the conversation is not kept or shown. The format of transcripts is not documented by Anthropic and changes between Claude Code versions: a key it does not find shows as the absent value.
+- Phrase ajoutée à la fin de cette puce. Décision de Dimitri, 2026-12-07 : « Ajouter (Recommandé) » :
+  > Only sessions under `~/.claude` are found: a Claude Code started with another `CLAUDE_CONFIG_DIR` shows as `no session found in ~/.claude`.
 - Phrase modifiée :
   > It writes no file, uses no network, and starts no program other than `hc`, with the verbs `ls`, `get` and `read` only, and `tail -c 4194304` on a transcript.
+
+**Essai de M2.** Décision de Dimitri, 2026-12-07 : « Tes agents réels (Recommandé) ».
+- Dimitri regarde dans le panneau un de ses agents Claude Code réels.
+- Le mod n'en lit que des nombres.
+- Le script ne lit ni ne copie rien.
+- Le cas sans session se vérifie avec un `CLAUDE_CONFIG_DIR` jetable.
+
+Liste de ce que l'essai observe : fin de M2.2.
 
 Section du wiki d'armadai, « The Herdr mod », retenue telle quelle :
 
@@ -1402,12 +1446,12 @@ Au premier passage, Herdr « docks one copy per `mod.json` into the shown layout
 - Section `Added`.
 - Un seul tag, `v0.1.0`, posé par lead à la fusion de M3.
 
-Entrées retenues sous `Unreleased` :
+Entrées retenues sous `Unreleased`. La ligne Metrics a été complétée en M2.2, décision de Dimitri du 2026-12-07 « Compléter (Recommandé) », **[texte validé]** :
 
 > ### Added
 > - Agents: each agent's state, time in that state and program; a click opens its live screen in a window.
 > - Long commands: terminals started with `hc run` by an agent, with their command, state, duration and last lines.
-> - Metrics: time per state while the mod runs; for Claude Code agents, model, input, output, cache read and cache created tokens, and the context of the last turn, read from the end of the transcript.
+> - Metrics: time per state while the mod runs; for Claude Code agents, model, input, output, cache read and cache created tokens, the context of the last turn and the cost when the transcript has it, read from the end of the transcript, with `no session found in ~/.claude` or `unknown format (Claude Code <version>)` when it cannot read them.
 > - ArmadAI layer, for agents whose project has `.armadai/project.yaml` and an `armadai` binary in `PATH`: live flows, and the flow and step of each agent.
 
 **Règle du lot : passe `.gitignore` avant commit et push.** Dimitri, 2026-12-07 : « avant de commit/push, on fera une passe sur .gitignore ».
