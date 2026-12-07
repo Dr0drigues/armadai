@@ -12,7 +12,7 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
 
 **État (2026-12-07, 14:46).**
 - **M1** : publiée. herdr-armadai PR #1 fusionnée (`fc77a17`), `master` protégé. Le plan aligné sur M1 a été fusionné dans armadai (PR #613). Les lignes « M1 » ci-dessous sont l'état de 13:15, gardé pour mémoire.
-- **M2** (`feature/m2-transcripts`, tête `7705850`, plan à `6373813` et suivants) :
+- **M2** (`feature/m2-transcripts`, tête `b4a7d09`, plan à `6373813` et suivants) :
   - M2.1 : construite (`4a0f4c8`), rejetée par guardian, corrigée (`504bb95`), puis approuvée ;
   - M2.2 : construite (`1b38a1b`), puis complétée par `5381435` :
     - `isClaude` et `pruneClaude` ;
