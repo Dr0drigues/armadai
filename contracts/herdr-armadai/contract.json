@@ -1,6 +1,6 @@
 {
   "contract": "armadai.herdr-contract/1",
-  "provenance": "armadai 1.0.0-rc.17",
+  "provenance": "armadai 1.0.0-rc.16",
   "license": "MIT",
   "files": {
     "contract.json": "interface facts of armadai, MIT",

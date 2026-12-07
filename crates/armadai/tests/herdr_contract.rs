@@ -89,6 +89,10 @@ fn values<'a>(doc: &'a Value, path: &str) -> Vec<Option<&'a Value>> {
         found = found
             .into_iter()
             .flat_map(|v| {
+                // A null parent has no children; its own type is checked on its path.
+                if matches!(v, Some(Value::Null)) {
+                    return vec![];
+                }
                 let child = v.and_then(|v| v.get(key));
                 match (child, each) {
                     (Some(Value::Array(items)), true) => items.iter().map(Some).collect(),
@@ -99,6 +103,14 @@ fn values<'a>(doc: &'a Value, path: &str) -> Vec<Option<&'a Value>> {
             .collect();
     }
     found
+}
+
+#[test]
+fn a_null_parent_has_no_child_values_and_a_renamed_key_is_missing() {
+    let doc = serde_json::json!({ "session": null, "runs": [{ "flow": "f" }] });
+    assert!(values(&doc, "session.last_event_at").is_empty());
+    assert_eq!(values(&doc, "runs[].flow"), vec![Some(&Value::from("f"))]);
+    assert_eq!(values(&doc, "runs[].lot"), vec![None]);
 }
 
 fn type_name(v: &Value) -> &'static str {
@@ -181,13 +193,9 @@ fn the_contract_is_versioned_and_names_its_files() {
     let c = contract();
     assert_eq!(c["contract"], "armadai.herdr-contract/1");
     assert_eq!(c["license"], "MIT");
-    let provenance = c["provenance"].as_str().unwrap();
-    let version = provenance
-        .strip_prefix("armadai ")
-        .expect("armadai <version>");
-    assert!(
-        version.split('.').count() >= 3 && version.starts_with(|c: char| c.is_ascii_digit()),
-        "{provenance}"
+    assert_eq!(
+        c["provenance"],
+        format!("armadai {}", env!("CARGO_PKG_VERSION"))
     );
     let mut listed: Vec<&str> = c["files"]
         .as_object()

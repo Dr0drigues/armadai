@@ -571,7 +571,7 @@ echo "folder kept for the record: $OUT (remove with scratch.sh rm once read)"
 ```json
 {
   "contract": "armadai.herdr-contract/1",
-  "provenance": "armadai 1.0.0-rc.17",
+  "provenance": "armadai 1.0.0-rc.16",
   "license": "MIT",
   "files": {
     "contract.json": "interface facts of armadai, MIT",
@@ -606,7 +606,7 @@ echo "folder kept for the record: $OUT (remove with scratch.sh rm once read)"
 }
 ```
 
-Le spécialiste vérifie le type de chaque clé dans `crates/armadai/src/flow_status/json.rs` (`run`, l. 57-85) et dans le type `Run` : `lot` et `state` peuvent-ils être `null` ? Il corrige le tableau et le note. La provenance est la version d'armadai où le contrat a changé pour la dernière fois. Le test n'en vérifie que la forme (`armadai ` suivi d'une version), pour qu'un changement de version ne le fasse pas rougir. `license` et `files` répondent à la spec §4.5.
+Le spécialiste vérifie le type de chaque clé dans `crates/armadai/src/flow_status/json.rs` (`run`, l. 57-85) et dans le type `Run` : `lot` et `state` peuvent-ils être `null` ? Il corrige le tableau et le note. La provenance est la version d'armadai qui livre ce fichier, celle de `crates/armadai/Cargo.toml` ; un test vérifie l'égalité avec `env!("CARGO_PKG_VERSION")` (décision de Dimitri, « Version du Cargo.toml »). `license` et `files` répondent à la spec §4.5.
 
 **Tests** (`tests/herdr_contract.rs`, avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` jetables) :
 
@@ -615,7 +615,7 @@ Le spécialiste vérifie le type de chaque clé dans `crates/armadai/src/flow_st
 | `every_contract_key_is_in_the_document_with_its_type` | Lance `armadai flow status --session s1 --json` sur la fixture. Pour chaque chemin de `keys`, exige **au moins une** valeur (pas de vérité vide sur un tableau vide), et que chaque valeur trouvée ait un type de l'union. | renommer `"lot"` en `"batch"` dans `json.rs` ; remplacer `"times": times` par `"times": times.to_string()` ; vider `loops` de la fixture |
 | `the_example_is_the_document_of_the_fixture` | Égalité exacte avec `flow-status.example.json` (`UPDATE_GOLDEN=1` régénère, comme `link_golden`). | ajouter un champ à `run()` |
 | `outside_a_project_flow_status_json_exits_with_the_contract_code` | Lance `flow status --json` dans un dossier vide. Le code doit égaler `exit_code_outside_project` et stdout doit être vide. | dans `cli/flow.rs`, rendre `Ok(())` hors projet sous `--json` |
-| `the_contract_is_versioned_and_names_its_files` | `contract` vaut `armadai.herdr-contract/1`, `license` vaut `MIT`, `provenance` a la bonne forme, et `files` liste exactement les deux fichiers du dossier. | retirer `license` ; ajouter un troisième fichier dans le dossier |
+| `the_contract_is_versioned_and_names_its_files` | `contract` vaut `armadai.herdr-contract/1`, `license` vaut `MIT`, `provenance` vaut `armadai ` + `env!("CARGO_PKG_VERSION")`, et `files` liste exactement les deux fichiers du dossier. | retirer `license` ; changer la version de `provenance` ; ajouter un troisième fichier dans le dossier |
 | `the_example_holds_nothing_private` | Aucun chemin absolu, ni `/Users/` ni `/home/`, aucun `@`, dans l'exemple ni dans la fixture. Le précédent est `replay_fixtures_hold_nothing_private` (`flow_replay.rs`). | mettre un chemin absolu dans une note de la fixture |
 
 Le contrat se lit à l'exécution par `env!("CARGO_MANIFEST_DIR")` + `../../contracts/herdr-armadai`, comme `crates/armadai-model/tests/schema.rs`, et jamais par `include_str!` hors du crate : le crate doit rester publiable.
