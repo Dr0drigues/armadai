@@ -4,9 +4,15 @@ Spec : `docs/superpowers/specs/2026-12-07-lot-herdr-mod-design.md` (commit c1395
 
 Deux dépôts :
 - **armadai**, branche `feat/herdr-mod`, une PR : **A1** ;
-- **herdr-armadai** (`Dr0drigues/herdr-armadai`, public, MIT, vide), trois PR : **M1** (le cœur), **M2** (les transcripts), **M3** (la couche ArmadAI).
+- **herdr-armadai** (`Dr0drigues/herdr-armadai`, public, MIT, vide), quatre PR : **M1** (le cœur), **M2** (les transcripts), **M3** (la couche ArmadAI), **M4** (le thème pirate, ajouté le 2026-12-07 après M2).
 
-Ordre : A1, puis M1, M2, M3. M3 a besoin du contrat d'A1. M1 répond au besoin de départ.
+Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au besoin de départ. M4 habille ce que M1 à M3 affichent ; le tag `v0.1.0` se pose après la fusion de M4 (spec §1 et §4.6).
+
+**État (2026-12-07, M4 ajouté).**
+- **M1** et **M2** : fusionnées.
+- **M3** (`feature/m3-armadai`) : M3.1 construite (`c756aa2`, `7b8e854`) ; la section M3.1 ci-dessous décrit ce code. M3.2 est à construire, avec la contrainte du reviewer ajoutée en M3.2.
+- **M4** : planifiée en section 5, tâches M4.1 à M4.3. M4.1 (mesure) peut se jouer avant la fusion de M3 ; les commits de M4 partent d'une branche tirée de `master` après la fusion de M3.
+- Le journal du lot n'a pas été relu par l'architecte pour cette mise à jour (aucun outil de commande) : les décisions de M4 viennent du brief de lead, daté du 2026-12-07, et sont en §9, Q12.
 
 Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a validés le 2026-12-07 ; ses réponses sont en section 9, « Décisions ». Si une mesure d'A1.1 impose de changer un texte, il revient à Dimitri avant d'entrer dans un golden.
 
@@ -55,6 +61,18 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
 | §4.7 test de contenu | Ajout : aucun `exec`, `hc` ni écriture tant que `checking()` est vrai. `init()` tourne pour de vrai pendant `herdr-app check` (extrait 2.3). | extrait 2.3 |
 | §4.5 « fixture copiée avec la version d'armadai en en-tête » | Un document JSON n'a pas d'en-tête. La provenance et la licence de la fixture sont portées par `contract.json` (clé `files`). La fixture reste un document réel de `flow status --json`, inchangé. | Dimitri, 2026-12-07, Q10 « contracts/herdr-armadai/ (Recommandé) » |
 | Branche du clone `herdr-armadai` | Le clone local est sur une branche `main` sans commit. Le tronc sera `master` (cadre §6.6). | mesure Explore du 2026-12-07 |
+| §4.6, plan M3.2 et §9 Q11 : « tag à la fusion de M3 » | Le tag `v0.1.0` se pose après la fusion de M4. M3.2 et Q11 sont corrigés ici. | Dimitri, 2026-12-07 (« Après, avant la 0.1.0 ») |
+| §4.8 « qui les dessine : question ouverte » (M4.2) | Décidé : un constructeur dessine, Dimitri valide chaque image à l'essai. Le dessin est 100 % original (brief de l'artiste en M4.2b). | Dimitri, 2026-12-07 |
+| §4.8 « sous-dossier ou préfixe de nom, tranché en M4.1 » | Décidé : un sous-dossier par mode, `light/` et `dark/`. M4.1 mesure seulement que Herdr les lit ; s'il ne les lit pas, retour à Dimitri. | Dimitri, 2026-12-07 |
+| §3 et §6 « comment lire le mode clair ou sombre » ; cadre §2 (lecture hors du dossier) | AGENTS.md l. 1411 documente `settings()` « with `dark`: the appearance now » (extrait 2.8) : c'est une donnée de l'API, pas un fichier. Aucune lecture hors du dossier du mod n'est ajoutée, le README ne change pas sur ce point. M4.1 mesure la valeur et le re-rendu au changement de mode. | lecture du 2026-12-07 par l'architecte, extrait 2.8 |
+| §4.8 « plus il travaille longtemps, plus il est loin du port » | La position du navire ne change qu'à un redessin du panneau : à chaque changement des données vives de Herdr ou au `cx.notify()` des minuteries de données (3 s). Elle n'avance pas en continu. Le déplacement est une fonction pure `drift(inStateMs)`, bornée. | cadre M4 §2 |
+| §4.8 « jauge ronde » du contexte | Le non-objectif « pas de pourcentage de remplissage du contexte » tient : la jauge ne se remplit pas d'une fraction inventée. Forme retenue : question Q13 pour Dimitri. | spec §2, non-objectifs |
+| Critère 13 « quatre jeux de silhouettes différents » | Un test sur des fichiers ne voit pas une forme. Il prouve que les contenus diffèrent (empreintes sha256 distinctes deux à deux, par mode). La forme se juge à l'essai (critère 14). | cadre M4 §2 |
+| Critère 17 « capture en niveaux de gris que le script produit » | Pas de capture : Dimitri juge à l'œil, à l'essai, en passant son écran en niveaux de gris (réglage d'accessibilité de macOS) ou en regardant la première image fixe. | Dimitri, 2026-12-07 |
+| Critère 18 « borne proposée à fixer à la mesure M4.1 » | La borne se fixe après M4.1, sur sa mesure, par Dimitri. Le plan ne la propose pas d'avance. | Dimitri, 2026-12-07 |
+| Critère 19 « liste fixée au plan » | La liste est en M4.2a. Le README ne peut donc pas citer le mod de référence : c'est voulu (rien n'en est repris). | cadre M4 §2 ; Dimitri valide la liste à la relecture du plan |
+| Critère 20 « exactement les 13 textes » | `labels.js` porte d'autres textes (`—`, `no session found in ~/.claude`, `unknown format (…)`, ligne de limite, `Close`) qui restent inchangés. Le test compare en entier les 13 valeurs thématisées et leur emplacement ; il ne prétend pas que `labels.js` n'a que celles-là. | cadre M4 §2 |
+| §6 « réglage de mouvement réduit (aucun trouvé) » | Pas de réglage en 0.1.0 ; le README dit la limite (texte en Q12). Un réglage viendra après 0.1.0. | Dimitri, 2026-12-07 |
 
 ---
 
@@ -311,6 +329,81 @@ gpui-kit.d.ts l. 20669-20673 :
 
 Les lignes 940 à 1059 d'AGENTS.md (non lues par la spec) traitent des clés de `settings.json`. Elles ne disent rien de `hc run`, des étiquettes, de `terminals()` ni de `foreground`. La seule mention d'un lien symbolique (l. 1021-1023) concerne `~/.local/bin/herdr-app`, pas `mods/`.
 
+### 2.8 Images, animation, mode clair ou sombre (M4)
+Lus le **2026-12-07** par l'architecte (outil de lecture, sans écriture), dans les mêmes copies locales (herdr-app 0.1.20). Recopiés mot pour mot.
+
+AGENTS.md l. 1152-1155 :
+> - Images and SVGs are referenced from `~/.config/herdr-app`:
+>   `image("mods/<name>/logo.svg")` (full color), `svg("mods/<name>/icon.svg")`
+>   (tinted with the text color). Saving an asset under `mods/` updates every
+>   mod showing it, including images that were missing or invalid on first load.
+
+gpui-kit.d.ts l. 20321-20338 :
+> ```ts
+>   /**
+>    * A vector image from the application's own directory.
+>    *
+>    * The path resolves against the application root […] not against the file that asked for it, the way a web
+>    * application's public directory works. It inherits the surrounding text
+>    * color unless it sets its own.
+>    */
+>   export function svg(path: string): NativeElement;
+>
+>   /**
+>    * A full-color image from the application's own directory.
+>    *
+>    * Unlike `svg`, this preserves the source image's colors instead of using it
+>    * as a theme-tinted icon mask. SVG, PNG, JPEG and other GPUI image formats
+>    * are supported by the host image loader.
+>    */
+>   export function image(path: string): NativeElement;
+> ```
+
+AGENTS.md l. 1292-1306 :
+> - Use `theme()` colors so the mod follows the user's theme.
+> - **Animate natively, never with a timer.** Every redraw of a mod redraws
+>   the whole window, so `cx.timer.every(90, () => cx.notify())` for a
+>   spinner costs real battery. Use `.frames(["⠋", "⠙", …], 90)` (shows
+>   each string in turn as the element's text), `svg(arc).spin(900)` (turns
+>   an icon once every 900 ms: a ring spinner, e.g.
+>   `mods/workspace-chrome/spinner.svg`), or `.loop("opacity", { from:
+>   0.4, to: 1, period: 1200 })` (also width, height, left, top), and
+>   `.transition(...)` for changes: they run without your script and stop
+>   when not shown. Timers are for data (a clock, a fetch), and only as often
+>   as what they show changes. Mod timers keep running while the window is
+>   hidden. To pause a stream or poll, check `window()?.visible` in the timer
+>   and stop when it turns false. Read it in `render` and restart when true.
+>   `window()` is null when there is no window (`herdr-app check`), so use `?.`.
+>   See `herdr.d.ts` for what each platform reports.
+
+AGENTS.md l. 1405-1412 (extrait) :
+> `theme()` (every color by
+>   name: background (the terminals', cards), canvas (behind cards), chrome
+>   (sidebars, bars), surface, popover, raised, hover, selected, border,
+>   input (a stronger border), foreground, muted, dim, accent,
+>   accent_foreground, solid and solid_foreground (a primary button),
+>   selection, working, blocked, done, idle, unknown, ansi0..15; light and
+>   dark themes name the same ones), `settings()` (with `dark`: the
+>   appearance now), […]
+
+herdr.d.ts l. 370-379 :
+> ```ts
+> /** Every theme color by name: background (the terminals'), surface, canvas (behind cards),
+>  *  chrome (sidebars and bars), popover, raised, hover, selected, border, input, foreground,
+>  *  muted, dim, accent, accent_foreground, solid and solid_foreground (a primary button: ink on
+>  *  paper, paper on ink), selection, working, blocked, done, idle, unknown, ansi0..ansi15.
+>  *  Light and dark themes name the same colors, so a mod that uses them follows both. */
+> export function theme(): Record<string, string>;
+>
+> /** Every theme `app.theme` can use (presets, then `themes/*.json`), each with its colors and
+>  *  whether it's light. */
+> export function themes(): { name: string; light: boolean; colors: Record<string, string> }[];
+> ```
+
+Dans l'extrait de gpui-kit, `[…]` remplace une incise entre tirets cadratins (règle de rédaction du dépôt) ; elle dit que cette racine est « the directory passed to gpui-shell ».
+
+Non trouvé dans ces lectures : la signature de `settings()` dans `herdr.d.ts` (seule AGENTS.md la cite) ; un sous-dossier sous `mods/<name>/` pour une image (les exemples sont à plat) ; une limite de taille d'image ; une préférence « mouvement réduit ». M4.1 mesure les trois premiers points.
+
 ---
 
 ## 3. Diagrammes
@@ -329,10 +422,10 @@ flowchart LR
   MAIN -->|instantanés + now| CORE["agents.js, metrics.js, labels.js (cœur, purs)"]
   MAIN -->|MOD_NAME| NAME["armadai-name.js (cœur : nom du dossier du mod)"]
   MAIN -->|exec, readTextFile injectés| TR["sessions.js, transcript.js (M2, purs)"]
-  MAIN -->|exec, readTextFile injectés| LAYER["armadai-detect.js, armadai-flows.js (M3)"]
+  MAIN -->|"runArmadai(args, cwd), read(path) injectés"| LAYER["armadai-detect.js, armadai-flows.js (M3)"]
   LAYER -->|noms de clés| CONTRACT["armadai-contract.js (copie de contract.json)"]
   TR -->|"tail -c 4194304"| EXEC
-  LAYER -->|"armadai --version, flow status --json"| EXEC
+  LAYER -->|"runArmadai : --version, flow status --json"| EXEC
   CORE -.->|"aucune chaîne 'armadai'"| CORE
 ```
 
@@ -403,6 +496,45 @@ flowchart LR
 ```
 
 `link` écrit du texte et rien d'autre : il n'appelle ni `hc` ni `herdr-app`. Le test existant `link_never_calls_herdr_tools` le garde. La forme exacte de l'appel `hc run` (`--bg`, `--keep`) dépend de A1.1.
+
+### 3.4 M4 : d'où vient chaque image, et ce qui l'anime
+
+```mermaid
+flowchart LR
+  H["host.js : agents(), settings(), theme()"] -->|"status, inStateMs, dark"| MAIN["main.js (vues)"]
+  MAIN -->|"status, dark"| FR["frames.js (cœur, pur) : shipFrames, fuseFrames, drift"]
+  MAIN -->|"dark"| CH["armadai-chart.js (couche, pur) : chartFrames"]
+  FR -->|"'light/ship-sail-1.svg', ..."| MAIN
+  CH -->|"'dark/chart.svg', ..."| MAIN
+  MAIN -->|"image('mods/' + MOD_NAME + '/' + fichier)"| IMG["light/*.svg, dark/*.svg (dossier du mod)"]
+  MAIN -->|".loop opacity / left / top, .spin"| ANIM["animation native de Herdr (arrêtée quand non dessinée)"]
+  L["labels.js : at anchor, under sail, flag up, in port, ..."] -->|mot d'état| MAIN
+```
+
+Ce qu'il faut regarder :
+- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop`, `.spin`), que Herdr arrête quand l'élément n'est pas dessiné.
+- **Le chemin d'image se construit dans `main.js`**, à partir de `MOD_NAME` : la copie d'essai `trial-armadai` montre donc ses propres images.
+- **La carte au trésor reste dans la couche** (`armadai-chart.js`) ; navires, jauge, butin et canon sont dans le cœur (`frames.js`).
+- **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 mesure ce re-rendu.
+
+Le navire d'un agent selon son état (première image fixe à gauche, seconde en fondu) :
+
+```mermaid
+stateDiagram-v2
+  idle: idle = at anchor (ship-anchor-1/2, tangage .loop top)
+  working: working = under sail (ship-sail-1/2, vagues .loop left, drift)
+  blocked: blocked = flag up, needs you (ship-flag-1/2, fondu du pavillon)
+  done: done = in port (ship-port-1/2)
+  [*] --> idle
+  idle --> working
+  working --> blocked
+  blocked --> working
+  working --> done
+  done --> idle
+  working --> idle
+```
+
+Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état.
 
 ---
 
@@ -796,8 +928,13 @@ herdr-armadai/
     agents.js  metrics.js  labels.js  armadai-name.js   (M1, core)
     sessions.js  transcript.js                  (M2, core)
     armadai-contract.js  armadai-detect.js  armadai-flows.js   (M3, layer)
+    frames.js                                   (M4, core)
+    armadai-chart.js                            (M4, layer)
+    light/*.svg  dark/*.svg                     (M4, images; the same names in both)
   test/*.test.js  test/fixtures/…
 ```
+
+Depuis M4, le dossier du mod n'est plus plat : il admet exactement deux sous-dossiers, `light/` et `dark/`, de fichiers `.svg` simples (décision de Dimitri, 2026-12-07 ; règle d'entrées en M4.2a).
 
 Dans M1, `test/` contient :
 - `agents.test.js`, `metrics.test.js`, `labels.test.js` ;
@@ -806,7 +943,7 @@ Dans M1, `test/` contient :
 
 `armadai-name.js` est un fichier du cœur malgré son préfixe (§3.1).
 
-Le mod est un dossier plat : AGENTS.md documente `"./ui.js"` à côté de `main.js`, pas de sous-dossier. Le contrat est copié en module JS (`armadai-contract.js`), car l'import d'un `.json` par QuickJS n'est pas documenté. Un test vérifie que ce module égale `contract/contract.json`.
+Jusqu'à M3, le mod est un dossier plat : AGENTS.md documente `"./ui.js"` à côté de `main.js`, pas de sous-dossier. Le contrat est copié en module JS (`armadai-contract.js`), car l'import d'un `.json` par QuickJS n'est pas documenté. Un test vérifie que ce module égale `contract/contract.json`.
 
 ### 5.2 Choix de l'outillage JS (question Q7)
 
@@ -1137,28 +1274,36 @@ Ce que l'essai doit observer (`OBSERVED:`, ou `OK` sur une réponse de Dimitri),
 
 ### Tâche M3.1 : couche ArmadAI, données (`adapter-specialist`, branche `feature/m3-armadai`)
 
+Construite (`c756aa2`, puis `7b8e854`). Ce qui suit décrit ce code, lu le 2026-12-07 dans le clone (`mods/armadai/armadai-detect.js`, `armadai-flows.js`, `test/content.test.js`, `test/armadai-detect.test.js`, `biome.json`).
+
 **Fichiers.**
-- `contract/contract.json` et `contract/flow-status.example.json` : copies exactes de celles du tag d'armadai qui contient A1, ou de `master` si aucun tag ne les contient encore (dit dans le CHANGELOG).
+- `contract/contract.json` et `contract/flow-status.example.json` : **copies octet pour octet** de celles d'armadai (tag qui contient A1, sinon `master`, dit dans le CHANGELOG). Un test les épingle par leur empreinte sha256. `biome.json` ignore `contract` (`"files": { "includes": ["**", "!**/node_modules", "!contract"] }`), pour que le formateur ne les réécrive jamais.
 - `mods/armadai/armadai-contract.js` : `export default { … }`, égal à `contract/contract.json`.
-- `mods/armadai/armadai-detect.js` :
+- `mods/armadai/armadai-detect.js`. Les effets injectés sont `read(path)` (un lecteur de texte) et `runArmadai(args, cwd)` (le binaire `armadai`) ; l'état gardé s'appelle `memo` :
 
   ```js
-  /** Root of the ArmadAI project of a cwd: walk up at most 12 levels or to home, cache per cwd. */
-  export async function projectRoot(cwd, { readTextFile, home, cache });
-  /** The binary check, once, only after a first root is found, cwd = that root (spec §4.3 corrected). */
-  export async function binaryReady(root, { exec, state });
+  /** Root of the ArmadAI project of a cwd: the cwd, then at most 12 parents, stopping at home (included). Cached per cwd; a failing read counts as absent. */
+  export async function projectRoot(cwd, { read, home, cache });
+  /** The binary check, once (memo.ready), only after a first root is found, cwd = that root (spec §4.3 corrected). A rejecting runner gives false. */
+  export async function binaryReady(root, { runArmadai, memo });
+  /** The root the layer works on for a cwd, or null: no project (no call at all), or no binary. */
+  export async function layerRoot(cwd, { read, runArmadai, home, cache, memo });
   ```
 
 - `mods/armadai/armadai-flows.js` :
 
   ```js
-  export async function flowStatus(root, { exec });   // exec("armadai", contract.flow_status.args, {cwd: root})
-  export function parseFlowStatus(stdout);            // -> {runs} | {unknownSchema} | {error}
-  export function badge(terminal);                    // labels[contract.labels.flow] + "/" + labels[...step]
-  export function jobName(terminal);                  // labels[contract.labels.job] or null
+  export function projectFlowStatus(doc);        // the document reduced to the contract's keys; a wrong type throws
+  export function parseFlowStatus(stdout);       // -> {schema, session, runs} | {unknownSchema} | {error}
+  export async function flowStatus(root, { runArmadai }); // runArmadai(FS.args, root); never throws: {error} on failure
+  /** One refresh cycle: one flowStatus per project root of `cwds`, whatever the number of agents in it. */
+  export async function flowsByRoot(cwds, io);  // io = the layerRoot io; -> Map(root -> flowStatus result)
+  export function badge(terminal);               // `${labels[LABELS.flow]}/${labels[LABELS.step]}`, or null
+  export function jobName(terminal);             // labels[LABELS.job] or null
   ```
 
-  Chaque nom de clé lu passe par `armadai-contract.js`. Aucun littéral de clé n'apparaît dans ces modules, et le test de contrat le vérifie.
+  Chaque nom de clé, d'étiquette, de schéma et d'argument passe par `armadai-contract.js`. Aucun littéral de clé n'apparaît dans ces modules, et le test de contrat le vérifie.
+- `test/content.test.js` : **`layerViolations`**, une garde nouvelle sur les fichiers `armadai-*.js` (hors `armadai-contract.js` et `armadai-name.js`). `runArmadai` n'y est appelé que sous deux formes exactes, `runArmadai(["--version"], root)` et `runArmadai(FS.args, root)` ; `read` sous une seule, `read(markerPath(dir))`. Tout autre usage des deux noms (alias, référence gardée, argument passé à une autre fonction) est refusé, sauf dans un objet de paramètres ou d'arguments (`{ runArmadai, memo }`). Un test applique la garde aux vrais fichiers de la couche, après y avoir glissé un appel hors forme.
 - `.github/workflows/contract.yml` :
   - déclenché par `workflow_dispatch` et `schedule: "0 6 * * 1"` ;
   - lit le dernier tag d'armadai avec `gh release list --repo Dr0drigues/armadai --limit 1` ;
@@ -1166,33 +1311,285 @@ Ce que l'essai doit observer (`OBSERVED:`, ou `OK` sur une réponse de Dimitri),
   - échoue si le fichier diffère de `contract/contract.json` ;
   - sort à 0 avec un avertissement si le tag n'a pas encore le fichier.
 
-**Tests** (`test/armadai-*.test.js`, faux `exec` et faux `readTextFile` qui journalisent) :
+**Tests** (`test/armadai-*.test.js`, faux `read` et faux `runArmadai` qui journalisent `path`, puis `{args, cwd}`) :
 
 | Test | Mutation |
 |---|---|
-| hors projet (aucun `project.yaml` jusqu'au home) : **aucun** appel à `exec`, `--version` compris (critère 2, règle (b)) | appeler `binaryReady` avant la détection |
-| un projet : `--version` une fois puis `flow status --json` avec `cwd` = la racine, une fois par cycle ; deux agents de la même racine donnent un seul appel (critère 7) | supprimer le regroupement par racine |
-| remontée bornée à 12 niveaux et arrêtée au home | borne à 13 ; ne pas s'arrêter au home |
-| `.armadai` lien : lu (mesuré en 8.1, `readTextFile` suit le lien) | remplacer la lecture par un `null` quand le chemin traverse un lien |
-| `armadai` absent (`exec` rejette) : couche invisible, aucun message | propager l'erreur |
-| `schema` inconnu donne `unknownSchema` | ignorer `schema` |
-| contrat (côté mod, critère 10) : `armadai-contract.js` égale `contract/contract.json` ; `parseFlowStatus(example)` ne lit que des chemins de `keys` (le document est enveloppé dans un Proxy qui journalise les clés lues, et toute clé hors du contrat fait échouer) | lire `runs[].steps[].note` dans `armadai-flows.js` |
+| hors projet (aucun `project.yaml` jusqu'au home) : **aucun** appel à `runArmadai`, `--version` compris (critère 2, règle (b)) ; `layerRoot` rend `null` | appeler `binaryReady` avant la détection |
+| un projet : `--version` une fois, dans la première racine trouvée ; trois cwd sur deux racines ne donnent qu'un seul `--version` (`memo`) | ne pas garder `memo.ready` |
+| `flowsByRoot` : `flow status --json` avec `cwd` = la racine, une fois par racine et par cycle ; deux agents de la même racine donnent un seul appel (critère 7) | supprimer le regroupement par racine (`Set`) |
+| remontée bornée à 12 niveaux et arrêtée au home (home avec ou sans `/` final) | borne à 13 ; ne pas s'arrêter au home |
+| **`.armadai` lien, réinterprété** : le faux lecteur répond pour le chemin logique, comme l'app (mesure 8.1 : `readTextFile` suit le lien). Le test exige que **seul** `<cwd>/.armadai/project.yaml` soit demandé : aucune résolution de lien par le mod, aucun second chemin. Que l'app suive vraiment le lien se revoit à l'essai de M3. | demander un chemin résolu ou un second chemin (le journal des lectures diffère) |
+| lecture qui lève : comptée absente, et mise en cache par cwd | propager l'erreur ; ne pas mettre en cache |
+| `armadai` absent (`runArmadai` rejette) ou code non nul : couche invisible, aucun message, aucune exception | propager l'erreur |
+| `schema` inconnu donne `unknownSchema` ; un type faux donne `{error}` | ignorer `schema` ; retirer le contrôle de type de `project` |
+| contrat (côté mod, critère 10) : `armadai-contract.js` égale `contract/contract.json` ; les deux copies ont l'empreinte sha256 épinglée ; `parseFlowStatus(example)` ne lit que des chemins de `keys` (Proxy qui journalise les clés lues ; toute clé hors du contrat fait échouer) | lire `runs[].steps[].note` dans `armadai-flows.js` ; changer un octet d'une copie |
 | `badge` et `jobName` lisent les noms du contrat | écrire `"armadai.flow"` en dur, ce qui doit faire rougir le test de littéraux |
+| `layerViolations` : chaque forme refusée de sa liste de cas, et un appel hors forme glissé dans les vrais `armadai-detect.js` et `armadai-flows.js` | accepter tout appel `runArmadai(` ; retirer le contrôle « usage autre qu'un appel ou un paramètre » |
 
 **Commit** : `feat: ArmadAI layer data (detection, flow status, labels)`.
 
 ### Tâche M3.2 : couche ArmadAI, vues (`cli-specialist`)
 
-- **Section Flows** : par racine, les runs, les étapes et leur état, les boucles. Minuteur de 3 s et `watchFolder(<racine>/.armadai/state/claude)`, `cancel()` quand la section se cache.
+- **Section Flows** : par racine, les runs, les étapes et leur état, les boucles. Elle se rafraîchit **dans le cycle du minuteur `REFRESH_MS` existant** (3 s), sans troisième minuteur : la règle des minuteurs de M4.2a n'admet que `REFRESH_MS` et `CLAUDE_MS`. En plus, `watchFolder` sur le dossier d'état de la racine, `cancel()` quand la section se cache. Le chemin de ce dossier est construit dans `armadai-flows.js` (par exemple `stateFolder(root)`), jamais dans `main.js`, qui ne peut pas écrire la chaîne `armadai`.
 - **Badge** `<flow>/<step>` sur la ligne d'un agent.
 - Le nom `armadai.job` remplace l'`argv` dans Long commands.
-- Rien ne s'affiche quand `binaryReady` est faux ou qu'aucune racine n'existe.
+- Rien ne s'affiche quand `layerRoot` rend `null` pour tous les agents.
+- **Contrainte du reviewer de M3.1** : `main.js` écrit **exactement une** forme de l'appel au binaire et **une** forme de la lecture générique, dans un seul objet d'effets passé à la couche, et ne les appelle jamais lui-même :
+
+  ```js
+  /** Effects handed to the ArmadAI layer; only armadai-*.js call them. */
+  layerIo() {
+    if (checking()) return null;
+    return {
+      runArmadai: (args, cwd) => exec("armadai", args, { cwd }),
+      read: (path) => readTextFile(path),
+      home: home(),
+      cache: this.roots,
+      memo: this.binary,
+    };
+  }
+  ```
+
+  `runArmadai` et `read` sont seulement passés (`flowsByRoot(cwds, io)`), jamais appelés hors des fichiers `armadai-*`.
+- **Test de contenu étendu à `main.js`** (`test/content.test.js`), sur le modèle d'`EXEC_TAIL` :
+  - `EXEC_ARMADAI` = `/\brunArmadai: \(args, cwd\) => exec\("armadai", args, \{ cwd \}\),?/g` et `READ_PATH` = `/\bread: \(path\) => readTextFile\(path\),?/g` : chacune doit apparaître **exactement une fois** dans `main.js` (zéro ou deux : refus nommé), et nulle part ailleurs ; elles sont retirées du texte avant les autres règles, `nameViolations` compris ;
+  - la garde `checking()` s'applique au texte brut, donc à ces deux formes ;
+  - dans `main.js`, après ce retrait, tout appel `read(` (y compris `io.read(`) est refusé, et `runArmadai` restant tombe sous le refus de `/armadai/i` ;
+  - `nameViolations` admet en plus les lignes `import { … } from "./armadai-detect.js"` et `"./armadai-flows.js"` (et `"./armadai-chart.js"` en M4), dont les noms importés ne contiennent pas `armadai`.
+
+  | Mutation dans `main.js` | Refus attendu |
+  |---|---|
+  | une seconde copie de la forme `EXEC_ARMADAI` | forme présente deux fois |
+  | `exec("armadai", ["rm"], { cwd })` | `forbidden exec` |
+  | `{ cwd: "/" }` à la place de `{ cwd }` | `forbidden exec` et mention d'`armadai` |
+  | `this.io.read("/etc/hosts")` | appel `read(` dans `main.js` |
+  | `io.runArmadai(["x"], r)` | mention d'`armadai` hors des formes admises |
+  | `readTextFile(path + "x")` dans la forme | `forbidden readTextFile` |
+  | la forme `layerIo` sans `if (checking()) return null;` | `exec call not behind checking()` |
 - README, « ArmadAI layer » :
   - elle appelle le binaire `armadai`, sous sa propre licence, que le mod ne redistribue pas ;
   - la provenance du contrat.
-- CHANGELOG, puis version `0.1.0` à la fusion de M3 : le tag `v0.1.0` est posé par lead.
+- CHANGELOG : l'entrée de la couche ArmadAI sous `Unreleased`. **Pas de version ni de tag à la fusion de M3** : `v0.1.0` se pose après la fusion de M4 (spec §4.6, Dimitri, « Après, avant la 0.1.0 »).
 
-**Commit** : `feat: flows view and ArmadAI badges`. Essai M3 : spec, « Essais réels », critères 7 et 8.
+**Commit** : `feat: flows view and ArmadAI badges`. Essai M3 : spec, « Essais réels », critères 7 et 8, plus le `.armadai` lien d'un worktree (le test unitaire ne simule que le chemin logique).
+
+### M4 : thème pirate (spec §4.8, critères 11 à 20)
+
+Une PR, branche `feature/m4-pirate`, tirée de `master` **après la fusion de M3** (M4.2a touche le même test de contenu que M3.2, et M4.3 habille la vue Flows). Seule M4.1 se joue avant, car elle ne commite rien.
+
+Règles propres à M4, en plus de la section 1 :
+- **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
+- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie.
+- **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier.
+- **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14).
+- **Mesures de processus** : `/bin/ps`, jamais `ps`.
+
+#### Tâche M4.1 : mesures dans Herdr (`adapter-specialist`)
+
+**But.** Mesurer avant tout dessin ce que Herdr rend et ce que coûte chaque mécanisme, et évaluer `svglint`. Rien n'est commité : les sondes vivent seulement dans la copie d'essai `~/.config/herdr-app/mods/trial-armadai/` (règle d'essai), écrite et retirée par `trial.sh`.
+
+**Qui joue quoi.** Le spécialiste écrit `trial.sh` et `TRIAL.md` (anglais) dans un dossier jetable (`scratch.sh new herdrmod-m4-probe`). Lead les remet à Dimitri, qui lance le script dans un terminal de sa Herdr.app et colle le résumé. Le spécialiste consigne les résultats en §8.4, datés, avec la sortie vue. L'évaluation de `svglint` se joue par le spécialiste lui-même, hors de Herdr (voir le point 7).
+
+**La sonde.** Un mod `trial-armadai` (`place: "none"`, ouvert par `herdr-app do mod.open --name trial-armadai`) que le script écrit dans la copie d'essai, avec des images de sonde dessinées par le script (formes géométriques simples, jetables, jamais commitées). Elle **n'écrit aucun fichier** : elle affiche ce qu'elle lit, et le script pose ses questions à Dimitri (`y/n` ou texte), qu'il relève en `OBSERVED:`. Elle n'a besoin d'aucun agent réel : elle dessine N lignes factices.
+
+**Éléments créés** (imprimés avant le premier) : le dossier `~/.config/herdr-app/mods/trial-armadai/` (avec `light/` et `dark/`), une overlay de ce mod, un dossier jetable sous `$TMPDIR`. Le script compare la liste de `mods/` avant et après, retire le dossier par `trash` sur son chemin exact.
+
+**Ce qu'il faut relever** (§8.4), avec la décision que chaque mesure commande :
+
+| # | Mesure | Ce qu'elle décide |
+|---|---|---|
+| 1 | `image("mods/trial-armadai/light/a.svg")` d'un SVG multicolore : affiché, couleurs gardées, taille rendue pour un `viewBox` donné et un `.w()`/`.h()` | `image()` pour les navires ; sinon retour à Dimitri avant tout dessin (spec §4.8) |
+| 2 | Le même fichier par `svg()` : teinté d'une seule couleur ? Que fait `text_color` à un SVG multicolore ? | consigné seulement (la décision `light/`/`dark/` est prise) |
+| 3 | **Sous-dossiers** `light/` et `dark/` : l'image s'y lit ; `herdr-app check` rend 0 avec ces deux dossiers | la règle d'entrées de M4.2a ; s'ils ne sont pas lus, retour à Dimitri |
+| 4 | **Fondu natif** : deux `image()` superposées, la seconde en `.loop("opacity", {from: 0, to: 1, period: 1600})` : le fondu se voit-il, y a-t-il un scintillement au premier affichage ? | le fondu à deux images ; un scintillement revient à Dimitri |
+| 5 | **Tangage** : `.loop("top", {from: 0, to: 2, period: 2400})` et `.loop("left", …)` sur une image dans une ligne : bouge-t-elle sans décaler ses voisines ? Faut-il un positionnement absolu ? | la mise en page d'une ligne de la flotte |
+| 6 | **Mode** : valeur de `settings()?.dark` (affichée), puis Dimitri change le mode de Herdr : la valeur et l'image affichée changent-elles sans recharger ? `themes()` donne-t-il `light` du thème courant ? | la lecture du mode dans `render` ; si `settings()` n'a pas `dark`, repli par `themes()`, consigné |
+| 7 | **`svglint` 4.2.1** (hors Herdr, dans le dossier jetable, `npm install --no-save svglint@4.2.1`) : peut-il exprimer chaque point de la liste fermée de M4.2a (éléments, attributs par élément, valeurs, `url(#id)` seul, refus des commentaires, `<!DOCTYPE>`, instructions de traitement, entités) et refuser un XML mal formé (balise non fermée, balises croisées) ? Combien de paquets ajoute-t-il au lock (`npm ls --all --parseable` compté) ? | Q15 : `svglint` en devDependency, ou le petit vérificateur strict ; aucun paquet n'entre au lock avant la réponse de Dimitri |
+| 8 | **CPU** : `/bin/ps -o %cpu= -p <pid de Herdr>` chaque seconde pendant 60 s, panneau visible, pour 1, 5 et 10 lignes, dans trois cas : images fixes, animation native (fondu + tangage par ligne), et minuterie de référence (`cx.timer.every(500)` qui échange les images, **sonde seulement**, jamais adoptée) ; 5 passes par cas ; moyenne et maximum | la borne du critère 18, que Dimitri fixe sur cette mesure (Q16, après M4.1) |
+| 9 | Fenêtre de Herdr réduite pendant 20 s : le CPU des cas « natif » retombe-t-il au niveau des images fixes ? | la phrase « stop when not shown » vérifiée |
+
+Le spécialiste trouve le pid de Herdr par `/bin/ps -axo pid=,comm=` et le nomme dans `TRIAL.md` ; il ne devine pas le nom du processus.
+
+**Tests et mutation.** Aucun test : c'est une mesure. Le guardian relit `trial.sh` : chemin exact de la copie, aucun `rm -r`, aucune écriture hors de la copie et du dossier jetable, aucune lecture de contenu de conversation.
+
+#### Tâche M4.2a : test de contenu, images et règles de M4 (`adapter-specialist`)
+
+Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, et un module de test nouveau `test/svg.test.js` (le vérificateur des SVG, ou sa configuration `svglint` selon Q15).
+
+**1. Entrées du dossier du mod** (`entryViolations`, change). Aujourd'hui elle n'admet que des fichiers simples `.js`, `.json` ou `.svg` à la racine du mod. Elle admet désormais exactement :
+- à la racine : des fichiers simples `.js`, `.json`, `.svg`, non cachés (inchangé) ;
+- deux dossiers réels, `light` et `dark` (pas un lien : `Dirent.isDirectory()` est faux pour un lien), qui ne contiennent que des fichiers simples `.svg`, non cachés, sans sous-dossier ;
+- `light/` et `dark/` portent **les mêmes noms de fichiers** (chaque image a ses deux versions).
+
+`readEntries` descend dans ces deux dossiers seulement ; `readMod` lit leurs fichiers sous le nom `light/<f>` et `dark/<f>`, pour que toutes les règles (dont `svgViolations`) les voient.
+
+| Mutation | Refus attendu (message qui nomme l'entrée) |
+|---|---|
+| un troisième dossier `extra/` | `extra: not a plain .js, .json or .svg file` (message inchangé) |
+| `light/` qui est un lien vers un dossier | refusé |
+| un `.js` ou un `.png` dans `dark/` | refusé |
+| un sous-dossier `light/x/` | refusé |
+| un `.hidden.svg` dans `light/` | refusé |
+| `ship-sail-1.svg` dans `light/` seulement | nom sans sa paire, nommé |
+| `readEntries` qui ne descend plus dans `light/` | le test « les dossiers sont lus » rougit (il exige au moins un fichier dans chacun après M4.2b) |
+
+**2. Contenu d'un SVG** (`svgViolations(name, text)`, nouveau, appliqué à chaque `.svg` du dossier, racine comprise). Liste fermée (décision de Dimitri, 2026-12-07) :
+- **Forme** : le fichier commence par `<svg ` et n'est fait que de balises et d'espaces : aucun texte entre les balises, aucun commentaire `<!--`, aucune `<!DOCTYPE`, aucune instruction `<?`, aucune section `<![CDATA[`, aucune entité `&`. Chaque balise ouverte est fermée dans l'ordre (pile), ou auto-fermée. 8192 octets au plus.
+- **Éléments admis** : `svg`, `g`, `defs`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `linearGradient`, `radialGradient`, `stop`. Tout autre est refusé, en particulier `text`, `style`, `use`, `image`, `script`, `foreignObject`, `a`, `metadata`, et tout nom à préfixe (`sodipodi:namedview`).
+- **Attributs admis, avec la forme de leur valeur** :
+  - `xmlns`, sur `svg` seulement, valeur exacte `http://www.w3.org/2000/svg` (la seule occurrence de `http` admise) ;
+  - `viewBox` (quatre nombres), `width`, `height`, `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `fx`, `fy`, `offset`, `stroke-width` : un nombre, éventuellement suivi de `%` ;
+  - `d` : lettres de commande de chemin, chiffres, espaces, `,`, `.`, `-`, `e` ; `points` : chiffres, espaces, `,`, `.`, `-` ;
+  - `fill`, `stroke`, `stop-color` : `#` suivi de 3, 4, 6 ou 8 chiffres hexadécimaux, `none`, `currentColor`, ou `url(#<id>)` (pour `fill` et `stroke` seulement) ;
+  - `opacity`, `fill-opacity`, `stroke-opacity`, `stop-opacity` : un nombre entre 0 et 1 ;
+  - `fill-rule` : `nonzero` ou `evenodd` ; `stroke-linecap` : `butt`, `round`, `square` ; `stroke-linejoin` : `miter`, `round`, `bevel` ; `gradientUnits` : `userSpaceOnUse` ou `objectBoundingBox` ;
+  - `id`, sur `linearGradient` et `radialGradient` seulement : `^[a-z][a-z0-9-]*$`, et chaque `url(#id)` désigne un `id` du même fichier.
+- Tout autre attribut est refusé, en particulier `style`, `class`, `href`, `xlink:href`, `transform`, `on*`, et tout attribut à préfixe (`inkscape:label`). Les attributs géométriques et `stroke-width`, `stop-color`, `offset` sont la part « formes » et « dégradés » de la liste de Dimitri ; `transform` en est exclu (non demandé ; un dessin s'écrit en coordonnées absolues).
+
+Comme aucun texte n'est admis et que chaque valeur a sa forme, `data:`, `@import`, une adresse `http(s)`, un chemin de machine (`/Users/…`) ou une métadonnée d'éditeur ne peuvent pas passer : chacun a quand même son cas de test.
+
+| Mutation (un fichier par cas, chaque refus nomme le fichier) | Critère |
+|---|---|
+| `<script>`, `<image href="x.png"/>`, `<foreignObject>` | 12 |
+| `<a href="https://x">`, `fill="url(http://x)"` | 12 |
+| `<text>x</text>` | Dimitri |
+| `<style>@import url(x.css);</style>` | Dimitri |
+| `<use href="other.svg#a"/>` | Dimitri |
+| `fill="url(data:image/png;base64,AA)"` | Dimitri |
+| `<rect onload="x()"/>` | Dimitri |
+| `<!DOCTYPE svg>` en tête ; `<!-- /Users/x/drawing.svg -->` | Dimitri |
+| `<sodipodi:namedview/>`, `inkscape:label="x"`, `<metadata/>` | Dimitri |
+| `id="Users-x"` sur un `rect` ; `transform="rotate(3)"` | liste fermée |
+| fichier de 8193 octets | 8 KiO |
+| `<g><rect/>` (balise non fermée) ; `<g><path></g></path>` (croisées) | 12, XML bien formé |
+| `fill="url(#nope)"` sans dégradé `nope` | liste fermée |
+
+Le vérificateur se teste aussi en positif : un SVG qui utilise chaque élément et chaque attribut admis passe. Mutation du vérificateur lui-même : retirer la pile (les balises croisées passent) ou ajouter `text` à la liste doit faire rougir un cas.
+
+**3. Minuteries** (critère 15). Dans tout le dossier du mod, `cx.timer.every(` n'est admis que dans `main.js` et seulement sous deux formes, `cx.timer.every(REFRESH_MS,` et `cx.timer.every(CLAUDE_MS,` ; `setInterval`, `setTimeout` et toute autre méthode de `cx.timer` sont refusés. `frames.js` et `armadai-chart.js` n'importent rien d'autre que des modules du mod et ne lisent pas l'horloge (`Date`, `performance` refusés dans ces deux fichiers). Mutations : `cx.timer.every(90, (cx) => cx.notify())` dans `main.js` ; le même dans `frames.js` ; `Date.now()` dans `frames.js`. Chacune rougit.
+
+**4. Textes thématisés** (critère 20, partie « seulement dans `labels.js` »). Les 13 textes, écrits comme littéral (`"at anchor"`, `'at anchor'` ou dans un gabarit), sont refusés dans tout fichier autre que `labels.js`. Mutation : `.child("Fleet")` dans `main.js` rougit. Si un fichier porte déjà l'un de ces mots comme littéral pour un autre usage (une clé JSON, par exemple `"context"`), le spécialiste le signale avec la ligne au lieu d'élargir une exception.
+
+**5. Noms interdits** (critère 19). Un test parcourt chaque fichier du dossier du mod (SVG compris), `README.md` et `CHANGELOG.md`, sans tenir compte de la casse, et refuse chaque nom de la liste ci-dessous. Il ne parcourt pas `test/` (le test porte la liste). Liste proposée, **à valider par Dimitri à la relecture du plan** (Q14) :
+- le mod de référence et son auteur : `herdr-middle-earth`, `middle-earth`, `middle earth`, `joaovitorwoliveira` ;
+- le monde de ce mod : `tolkien`, `hobbit`, `mordor`, `gandalf`, `frodo`, `sauron`, `lotr` ;
+- franchises pirates connues : `pirates of the caribbean`, `jack sparrow`, `black pearl`, `davy jones`, `barbossa`, `one piece`, `luffy`, `straw hat`, `monkey island`, `guybrush`, `lechuck`, `sea of thieves`, `captain hook`, `peter pan`, `assassin's creed`, `black sails`.
+
+Les mots génériques du thème (`pirate`, `ship`, `anchor`, `flag`, `treasure`, `jolly roger`) ne sont pas interdits : ce sont des mots communs, pas des noms d'œuvres. Le test ne prouve pas l'originalité, il attrape un nom copié. Mutation : ajouter `Gandalf` à un SVG (dans un `id`, ce que `svgViolations` refuse aussi) ou `Black Pearl` au README ; chacune rougit avec le nom et le fichier.
+
+**Commits** : `test: closed list for the SVG files and the light and dark folders`, puis `test: timers, themed labels and forbidden names`.
+
+#### Tâche M4.2b : les images (`cli-specialist`, le dessinateur)
+
+Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la liste fermée de M4.2a. Il lance `node --test` à chaque fichier. Il ne touche à aucun fichier JS.
+
+**Brief du dessinateur** (à lui remettre tel quel) :
+- Tu dessines de zéro. Tu ne regardes, ne décalques et ne t'inspires d'aucune image existante : ni le mod de référence de Herdr que la spec cite, ni l'œuvre d'un artiste, ni un film, un jeu, un livre illustré ou une marque. Tu ne cherches pas d'images en ligne. Tu n'ouvres pas le dépôt du mod de référence. Tu n'emploies aucun nom de la liste de M4.2a.
+- Style : silhouettes simples, géométriques, lisibles à 32 px de haut, `viewBox="0 0 48 32"` pour les navires, `0 0 32 32` pour le reste. Ta propre palette : quelques couleurs franches, choisies par toi.
+- **Chaque état a une silhouette qui le distingue sans couleur ni mouvement** : `idle` ancre visible sous la coque, voiles ferlées ; `working` voiles gonflées ; `blocked` pavillon haut, grand, avec un `!` dessiné (formes, pas de texte) ; `done` quai ou jetée et coffre. La première image de chaque état, seule et en gris, doit suffire.
+- Deux images par état : la seconde ne diffère que par un détail que le fondu fera vivre (voile plus gonflée, pavillon déplacé, `!` plus grand, reflet).
+- `dark/` reprend les mêmes dessins pour un fond sombre (traits et contours plus clairs) ; `light/` pour un fond clair. Les deux sont lisibles sur `theme().surface` de chaque mode.
+- Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier.
+
+**Fichiers** (mêmes noms dans `light/` et `dark/`, soit 2 × 16 = 32 fichiers) :
+
+| Fichier | Sert à |
+|---|---|
+| `ship-anchor-1.svg`, `ship-anchor-2.svg` | `idle`, à l'ancre |
+| `ship-sail-1.svg`, `ship-sail-2.svg` | `working`, sous voiles |
+| `ship-flag-1.svg`, `ship-flag-2.svg` | `blocked`, pavillon haut |
+| `ship-port-1.svg`, `ship-port-2.svg` | `done`, au port |
+| `waves.svg` | vagues sous un navire `working` (`.loop("left")`) |
+| `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche (`.loop("opacity")`) tant qu'elle tourne |
+| `gauge.svg` | jauge du contexte (forme en Q13) |
+| `loot.svg` | butin (coût) |
+| `chart.svg`, `chart-mark.svg` | carte au trésor et sa ✕ (couche ArmadAI) |
+| `port.svg` | le port, point de départ de la dérive d'un navire `working` |
+
+**Tests.** Ceux de M4.2a, verts sur les 32 fichiers ; plus, dans `test/frames.test.js` (écrit en M4.3, voir ce test) les empreintes distinctes.
+
+**Validation.** Dimitri valide chaque image à l'essai de M4, une à une. Une image refusée retourne à cette tâche.
+
+**Commit** : `feat: pirate images, light and dark`.
+
+#### Tâche M4.3 : les vues habillées et le README (`cli-specialist`)
+
+**Fichiers et interfaces.**
+
+```js
+// frames.js (core, pure: no clock, no host import)
+export const SHIPS = { idle: "anchor", working: "sail", blocked: "flag", done: "port" };
+/** The two images of a ship, `light/ship-sail-1.svg`-style, or null for a status with no ship (`unknown`). */
+export function shipFrames(status, dark);      // -> [first, second] | null
+/** The cannon and its spark while the command runs; the spark is absent once it is finished. */
+export function fuseFrames(running, dark);     // -> { cannon, spark: string|null }
+export function asset(name, dark);             // `${dark ? "dark" : "light"}/${name}` (gauge, loot, waves, port)
+/** How far from port a working ship has drifted: 0 at 0 ms, DRIFT_MAX_PX from DRIFT_FULL_MS on, null -> 0. */
+export function drift(inStateMs);
+export const ANIM = { fade: 1600, bob: 2400, waves: 3000, spark: 800 }; // loop periods, ms
+
+// armadai-chart.js (layer, pure)
+export function chartFrames(dark);             // -> { chart, mark }
+
+// labels.js (core): the 13 themed texts, the rest unchanged
+export const STATE_WORDS = { idle: "at anchor", working: "under sail", blocked: "flag up", done: "in port" };
+export const NEEDS_YOU = "needs you";
+export const SECTIONS = { agents: "Fleet", commands: "Cannons", metrics: "Hold", flows: "Chart" };
+export const FUSE_LIT = "fuse lit";
+export const FUSE_OUT = "fuse out";
+export const CONTEXT = "context";
+export const LOOT = "loot";
+```
+
+- `commandState` rend `fuse lit`, `fuse out (exit <n>)` ou `fuse out` (Q12, forme composée).
+- `claudeLines` rend `<model> · context <n> · loot $<n.nn>` puis la ligne des quatre compteurs, inchangée.
+- `windowTitle` prend le mot d'état thématisé.
+- `stateTimes` : selon Q17.
+- `main.js` :
+  - le mode se lit une fois par `render` : `const dark = settings()?.dark === true` (repli de M4.1 s'il le faut) ; `host.js` ré-exporte `settings` ;
+  - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)` ; le fondu est la seconde image superposée en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})`, le tangage `.loop("top", …)`, les vagues `.loop("left", …)` ; mise en page selon M4.1 (point 5) ;
+  - **Fleet** : par agent, le navire, le mot d'état, la dérive (`drift(inStateMs)`, en pixels depuis `port.svg`), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
+  - **Cannons** : le canon, l'étincelle tant que la commande tourne, `fuse lit` ou `fuse out`, durée, code de sortie, dernières lignes (inchangées) ;
+  - **Hold** : jauge et `context <n>`, butin et `loot $<n.nn>`, temps par état, ligne de limite ;
+  - **Chart** (couche) : la carte, puis les runs et étapes de M3.2, la ✕ devant l'étape courante ;
+  - aucune donnée de M1 à M3 ne disparaît (critère 14) ; aucun texte en dur.
+- `README.md` : la section « Look » (texte en Q12, à valider) : dessiné de zéro, sous MIT ; la limite du mouvement réduit ; aucun nom de la liste de M4.2a.
+- `CHANGELOG.md` : l'entrée de M4 (Q12, à valider).
+
+**Tests.**
+
+| Test | Mutation |
+|---|---|
+| `frames.test.js` : pour chacun des 4 états et des 2 modes, `shipFrames` rend 2 fichiers qui existent dans le dossier du mod et diffèrent l'un de l'autre (critère 13) | renommer un fichier ; rendre deux fois la même image |
+| les 8 fichiers de navire d'un mode ont des empreintes sha256 distinctes deux à deux (critère 13, corrigé en §0) | copier `ship-anchor-1.svg` sur `ship-port-1.svg` |
+| pour chaque état, le jeu `light` et le jeu `dark` sont différents, en nom et en empreinte (critère 16) | faire ignorer `dark` à `shipFrames` |
+| `shipFrames("unknown", false)` rend `null` | rendre le navire `idle` par défaut |
+| `fuseFrames(false, …)` n'a pas d'étincelle ; `fuseFrames(true, …)` en a une ; chaque fichier cité par `fuseFrames`, `asset`, `chartFrames` existe | inverser `running` |
+| `drift` : `0` à 0 ms et pour `null` ; la moitié de `DRIFT_MAX_PX` à la moitié de `DRIFT_FULL_MS` ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double | retirer la borne `Math.min` |
+| chaque période d'`ANIM` vaut au moins 100 ms (minimum de Herdr, extrait 2.8) | `fade: 50` |
+| `labels.test.js` : les 13 textes comparés en entier (`STATE_WORDS`, `SECTIONS`, `NEEDS_YOU`, `FUSE_LIT`, `FUSE_OUT`, `CONTEXT`, `LOOT`), et distincts deux à deux (un `Set` de 13) (critère 20) | changer `under sail` en `sailing` ; donner à `Hold` la valeur `Cannons` |
+| `commandState` : `fuse lit`, `fuse out (exit 3)`, `fuse out` sur trois lignes distinctes | rendre `running` |
+| `claudeLines` : la première ligne porte `loot $1.25` pour un coût de 1.25 | garder `cost` |
+| les autres textes de `labels.js` sont inchangés (`—`, `no session found in ~/.claude`, ligne de limite, `Close`) | changer `Close` |
+
+La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (minuteries, textes, `checking()`) et par l'essai.
+
+**Commits** : `feat: ship frames and themed labels`, puis `feat: pirate theme for the panel`, puis `docs: the look of the mod in the README and the changelog`.
+
+**Essai de M4** (`trial.sh` + `TRIAL.md`, copie `mods/trial-armadai/`, éléments `trial-*`) :
+1. `herdr-app check` rend 0 sur la copie habillée ; liste de `mods/` changée seulement par `trial-armadai/` (critère 11).
+2. Quatre agents d'essai, un par état (`idle`, `working`, `blocked`, `done`) : Dimitri voit le navire de chaque état et son mot (critère 14), puis **valide chaque image une à une** (`OBSERVED:` par fichier, oui ou non).
+3. Toutes les données de M1 à M3 restent visibles (critère 14) : temps dans l'état, modèle, contexte, coût, commande, durée, flow.
+4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15).
+5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
+6. Dimitri change le mode de Herdr : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
+7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
+8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne fixée après M4.1 (critère 18, `OBSERVED:`).
+
+Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
+
+**Fin de M4.** Revue de branche (`reviewer`), validation (`validator`), essai. Après la fusion, lead pose le tag `v0.1.0` (Q11).
 
 ---
 
@@ -1240,8 +1637,13 @@ Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le pl
 | M2.2 | herdr-armadai / M2 | cli-specialist | M2.1 | `feat: token and context view` |
 | M3.1 | herdr-armadai / M3 | adapter-specialist | M2, A1 fusionnée | `feat: ArmadAI layer data…` |
 | M3.2 | herdr-armadai / M3 | cli-specialist | M3.1 | `feat: flows view and ArmadAI badges` |
+| M4.1 | herdr-armadai / M4 (rien de commité) | adapter-specialist | aucune (jouable avant la fusion de M3) | (lead) `docs: herdr-mod M4 measurements in the lot plan`, dans armadai |
+| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names` |
+| M4.2b | herdr-armadai / M4 | cli-specialist (dessinateur) | M4.2a, Q13 | `feat: pirate images, light and dark` |
+| M4.3 | herdr-armadai / M4 | cli-specialist | M4.2b, Q12, Q17 | `feat: ship frames and themed labels`, `feat: pirate theme for the panel`, `docs: the look of the mod in the README and the changelog` |
+| tag | herdr-armadai | lead | M4 fusionnée | `v0.1.0` |
 
-Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, M3). On suggère à lead de les marquer comme des lots distincts (`herdr-mod-a1`, `herdr-mod-m1`, …), pour que `flow status` les sépare.
+Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, M3, M4). On suggère à lead de les marquer comme des lots distincts (`herdr-mod-a1`, `herdr-mod-m1`, …), pour que `flow status` les sépare.
 
 ---
 
@@ -1324,6 +1726,10 @@ Verdicts du script : `exit_code` de `hc get` égal à 3 OK ; `hc wait --timeout 
 - **Consigne Q1.** Décidée par Dimitri (« Nouvelle phrase (Recommandé) ») : `hc wait --json <id>`, répété tant que `ended` est `false`, `exit_code` pris dans cette sortie ; `hc read` pour les dernières lignes. Elle remplace la première retouche (§8.2). Mesuré : à l'échéance, `hc wait` rend 0 avec `ended:false`. Le délai de trois minutes de la consigne vient de l'aide (`hc wait --help`, 180 s par défaut), pas d'une mesure à 180 s : seule l'échéance de 5 s est vue. Texte dans la section 9, Q1.
 - **Q5, essai en overlay.** Elle reste dans l'exception du 2026-12-07 : aucune écriture mesurée hors de `mods/essai-armadai/`, sauf la date de `mods/`. Les deux fichiers que l'app y ajoute (`gpui-kit.d.ts`, `jsconfig.json`) partent avec le dossier, retiré par `trash` sur son chemin exact. Le dock réel d'un mod `place:"right"` n'a pas été mesuré (la copie d'essai est en `place:"none"`) : il se voit à l'installation de Dimitri, comme Q5 l'a décidé.
 - **Mod installé** (déduit) : l'app écrira aussi `jsconfig.json` et `gpui-kit.d.ts` dans `~/.config/herdr-app/mods/armadai/`. Ces deux fichiers ne sont pas dans le dépôt ; le README du mod le dit, et le test de contenu porte sur le dossier `mods/armadai` du dépôt.
+
+### 8.4 Résultats de M4.1 (à remplir)
+
+Rempli par `adapter-specialist` après la mesure : une ligne par point du tableau de M4.1, valeur vue, date, version de Herdr. Les décisions qui en dépendent (Q15, Q16, repli du mode, mise en page du tangage) reviennent ensuite à Dimitri par lead.
 
 ---
 
@@ -1444,7 +1850,7 @@ Au premier passage, Herdr « docks one copy per `mod.json` into the shown layout
 
 **Q11. CHANGELOG et version de herdr-armadai.** Décision : « Added, tag à la fin (Recommandé) ».
 - Section `Added`.
-- Un seul tag, `v0.1.0`, posé par lead à la fusion de M3.
+- Un seul tag, `v0.1.0`, posé par lead **après la fusion de M4** (corrigé le 2026-12-07 : Dimitri, « Après, avant la 0.1.0 » ; c'était « à la fusion de M3 »).
 
 Entrées retenues sous `Unreleased`. La ligne Metrics a été complétée en M2.2, décision de Dimitri du 2026-12-07 « Compléter (Recommandé) », **[texte validé]** :
 
@@ -1459,3 +1865,74 @@ Entrées retenues sous `Unreleased`. La ligne Metrics a été complétée en M2.
 - Côté armadai, aucun push de `feat/herdr-mod` avant la tâche A1.4 et sa relecture par Dimitri.
 
 Le test `gitignore.test.js` de M1.1 empêche ensuite qu'un ajout au `.gitignore` masque un fichier du mod ou du contrat.
+
+**Q12. M4 : décisions de Dimitri (2026-12-07), et textes à valider.** Décisions, reprises du brief de lead (le journal n'a pas été relu par l'architecte) :
+- Dessins : un constructeur dessine, Dimitri valide chaque image à l'essai.
+- Originalité : « 100% original (je suis très à cheval sur la propriété intellectuelle) ». Le dessinateur part de zéro et ne s'appuie jamais sur des images existantes, l'œuvre d'un artiste, le mod de référence ni une franchise.
+- Animation : native d'abord (`.loop` d'opacité pour un fondu à deux images, `.loop` `left`/`top` pour le tangage, `.spin`). Une minuterie ne vient qu'après la mesure de son coût en M4.1 et une nouvelle décision.
+- Textes, tous thématisés, **[texte validé]** : `Fleet`, `at anchor`, `under sail`, `flag up`, `needs you`, `in port`, `Chart`, `Cannons`, `fuse lit`, `fuse out`, `Hold`, `context`, `loot`.
+- Contenu d'un SVG : liste fermée (formes, `path`, `g`, `defs`, dégradés, `viewBox`, `fill`, `stroke`, `opacity`) ; tout le reste refusé (`<text>`, `<style>` avec `url(`, `@import`, `<use>` vers un autre fichier, `data:`, `on*`, `<!DOCTYPE>`, métadonnées d'éditeur, chemins de machine) ; 8 KiO au plus. Détail en M4.2a.
+- XML bien formé : `svglint` (npm 4.2.1, MIT) évalué en M4.1 contre la liste fermée, en devDependency ; repli, un petit vérificateur strict dans le test, avec mutations. Voir Q15.
+- Liste des noms interdits : proposée en M4.2a, validée par Dimitri à la relecture du plan (Q14).
+- SVG rangés dans `light/` et `dark/` ; la règle d'entrées du régime (b) admet exactement ces deux sous-dossiers de `.svg` (M4.2a).
+- Niveaux de gris : à l'œil, à l'essai, sans capture.
+- Mouvement réduit : pas de réglage en 0.1.0, le README dit la limite ; un réglage après 0.1.0.
+- Borne de CPU du critère 18 : fixée après la mesure de M4.1 (Q16).
+- Tag `v0.1.0` après la fusion de M4 (Q11 corrigée).
+
+Textes nouveaux, **à valider** avant M4.3 (règle du 2026-10-27) :
+- a. `commandState` d'une commande finie avec code : `fuse out (exit <n>)`. C'est `fuse out` validé, suivi de la forme `(exit <n>)` déjà validée en Q4.
+- b. README, section « Look » :
+  > The images are drawn from scratch for this mod and are under its MIT license; none is copied from, traced from or based on another mod, an artist's work or a franchise.
+  >
+  > The ships move with Herdr's native animations, which stop when the panel is not shown. They cannot be turned off in this version: no reduced-motion setting that a mod can read was found in Herdr's documentation, and the mod has no settings. Each ship keeps its state word and a still first image that tells its state apart.
+- c. CHANGELOG, une ligne ajoutée à `Added` :
+  > - Pirate look: each agent is a ship drawn after its state (`at anchor`, `under sail`, `flag up`, `in port`), a long command is a cannon whose fuse is lit or out, the context and the cost show as a gauge and loot, and the flows as a chart; light and dark images follow Herdr's appearance and move with its native animations.
+- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `… live flows (Chart), and …`. Le reste de chaque ligne est inchangé.
+
+Recommandation : les quatre tels quels.
+
+**Q13. La jauge du contexte.** La spec dessine une « jauge ronde », et dit aussi « pas de pourcentage de remplissage du contexte » (la taille de fenêtre de chaque modèle n'est pas dans les transcripts).
+
+| Option | Ce qu'on voit | Coût |
+|---|---|---|
+| a. **anneau décoratif**, le nombre au centre ou à côté (`context 182340`) | une jauge qui ne se remplit pas | aucun ; aucun chiffre inventé |
+| b. remplissage sur une échelle fixe (par exemple 200 000 tokens) | une jauge qui monte | invente une fraction fausse pour tout modèle d'une autre taille ; contredit le non-objectif |
+| c. remplissage selon une table de tailles par modèle | une jauge juste pour les modèles connus | une table à tenir à jour dans le mod ; contredit le non-objectif ; hors périmètre |
+
+Recommandation : **a**. Le dessin reste celui de la maquette, mais il ne prétend pas mesurer ce que le mod ne connaît pas.
+
+**Q14. Liste des noms interdits** (critère 19). La liste est en M4.2a, point 5 : le mod de référence et son auteur, son monde, et seize noms de franchises pirates connues ; les mots communs du thème (`pirate`, `ship`, `treasure`, `jolly roger`) restent permis. Options : a. telle quelle ; b. ajouter ou retirer des noms. Recommandation : **a**, complétée par Dimitri s'il pense à une œuvre de plus.
+
+**Q15. Vérifier les SVG : `svglint` ou un vérificateur strict.** Dimitri a proposé `svglint` ; le plan garde les deux et M4.1 (point 7) mesure. Les deux formes :
+
+```mermaid
+flowchart LR
+  subgraph A["a. svglint (devDependency)"]
+    S1["light/*.svg, dark/*.svg"] --> L1["svglint 4.2.1 : règles elm, attr, custom"]
+    L1 --> P1["cheerio, htmlparser2, fast-xml-parser et leurs dépendances"]
+    L1 -->|"refus"| T1["node --test : la CI échoue"]
+  end
+  subgraph B["b. vérificateur strict (test/svg.test.js)"]
+    S2["light/*.svg, dark/*.svg"] --> L2["~80 lignes : balises et espaces seulement, pile d'ouverture, liste fermée"]
+    L2 -->|"refus"| T2["node --test : la CI échoue"]
+  end
+```
+
+| Option | Paquets nouveaux au lock | Coût |
+|---|---|---|
+| a. `svglint` | plusieurs dizaines (nombre exact mesuré en M4.1) | outil maintenu, mais pensé pour des SVG riches : la liste fermée se traduit en règles de sélecteurs ; un analyseur HTML tolérant peut accepter un XML que Herdr refuserait ; chaque montée de version touche la CI |
+| b. vérificateur strict | 0 | environ 80 lignes, testées par les mutations de M4.2a ; possible parce que la liste fermée n'admet aucun texte : un fichier n'est qu'une suite de balises, que l'on vérifie entièrement |
+
+Recommandation : **b**, sauf si M4.1 montre que `svglint` exprime toute la liste fermée et refuse les balises croisées, pour un nombre de paquets que Dimitri accepte. Dans les deux cas, les mutations de M4.2a sont les mêmes.
+
+**Q16. Borne de CPU du critère 18.** Posée après M4.1, sur sa mesure (point 8), par Dimitri. Pas de proposition avant la mesure.
+
+**Q17. Le temps par état dans Hold.** Aujourd'hui `stateTimes` écrit `working 3m 05s · idle 40s` (texte validé en Q4).
+
+| Option | Exemple | Coût |
+|---|---|---|
+| a. mots thématisés | `under sail 3m 05s · at anchor 40s` | un seul mot par état dans tout le panneau ; ligne plus longue |
+| b. mots de Herdr | `working 3m 05s · idle 40s` | inchangé ; deux vocabulaires dans le même panneau |
+
+Recommandation : **a**, pour qu'un état ait un seul nom à l'écran ; les mots sont déjà validés.
