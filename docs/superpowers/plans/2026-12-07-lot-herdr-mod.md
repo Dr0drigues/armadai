@@ -1054,7 +1054,7 @@ Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, 
 
 ### 8.1 Résultats de A1.1 (2026-12-07, herdr-app 0.1.20, hc 0.1.23)
 
-Source : le résumé que Dimitri a collé, `/Users/bl209054/.claude/jobs/a97c66fb/tmp/mesure-herdr-mod/resultat-dimitri.txt` (hors dépôt). Le dossier brut a été supprimé (pas de `--keep-dir`) : ce qui n'est pas dans le résumé n'est pas connu. **Mesuré** = vu dans ce résumé. **Déduit** = dit comme tel.
+Source : le résumé que Dimitri a collé, gardé hors dépôt. Le dossier brut a été supprimé (pas de `--keep-dir`) : ce qui n'est pas dans le résumé n'est pas connu. **Mesuré** = vu dans ce résumé. **Déduit** = dit comme tel.
 
 **Mesuré**
 
@@ -1101,7 +1101,7 @@ Source : le résumé que Dimitri a collé, `/Users/bl209054/.claude/jobs/a97c66f
 
 ### 8.3 Résultats de la seconde mesure (2026-12-07, herdr-app 0.1.20, hc 0.1.23)
 
-Source : `/Users/bl209054/.claude/jobs/a97c66fb/tmp/mesure-herdr-mod/essai2-resultat/` (`essai2-sortie.txt`, `listes/`, sorties brutes de C), relue fichier par fichier le 2026-12-07. Tout ce qui suit est **mesuré**, sauf mention « déduit ».
+Source : la copie de sortie de la seconde mesure, gardée hors dépôt (`essai2-sortie.txt`, `listes/`, sorties brutes de C), relue fichier par fichier le 2026-12-07. Tout ce qui suit est **mesuré**, sauf mention « déduit ».
 
 **A, témoin (30 s, rien créé).** `A0.txt` et `A1.txt` (408 lignes chacun, `~/.config/herdr-app`, profondeur 3) sont identiques (`diff` vide) : aucun nom ni date n'a bougé.
 
