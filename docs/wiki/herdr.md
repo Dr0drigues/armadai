@@ -64,6 +64,12 @@ unreadable project) is ignored; the hook prints nothing and always exits 0. Outs
 the app, nothing is called. Read the labels with `hc get <terminal> --json` (field `labels`); `hc ls --json` does not
 carry them.
 
+## The Herdr mod
+
+The Herdr.app mod `herdr-armadai` (separate repository, MIT) shows each agent's live screen, the long commands started with `hc run`, Herdr metrics and Claude Code token counts; for an agent whose project uses ArmadAI, it also shows the live flows and the flow and step of the agent. It reads `armadai flow status --json` and the labels listed in `contracts/herdr-armadai/contract.json`, which ArmadAI keeps stable. ArmadAI never installs it: copy `mods/armadai` of that repository into `~/.config/herdr-app/mods/`.
+
+The contract is versioned (`armadai.herdr-contract/1`): keys are added, never renamed, retyped or removed. A test (`crates/armadai/tests/herdr_contract.rs`) checks every key and its type against the output of `armadai flow status --json` on an invented project, and the example document `contracts/herdr-armadai/flow-status.example.json` is that output. The interface of Herdr it relies on was measured with herdr-app 0.1.20 and hc 0.1.23.
+
 ## Limits and not measured
 
 - The label is set and ArmadAI does not display it.
