@@ -1052,11 +1052,83 @@ Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, 
 
 ## 8. Mesures relevées (rempli par A1.1)
 
-### 8.1 Résultats
-_(à remplir : date, versions, résumé collé, une ligne par mesure du tableau d'A1.1)_
+### 8.1 Résultats de A1.1 (2026-12-07, herdr-app 0.1.20, hc 0.1.23)
+
+Source : le résumé que Dimitri a collé, `/Users/bl209054/.claude/jobs/a97c66fb/tmp/mesure-herdr-mod/resultat-dimitri.txt` (hors dépôt). Le dossier brut a été supprimé (pas de `--keep-dir`) : ce qui n'est pas dans le résumé n'est pas connu. **Mesuré** = vu dans ce résumé. **Déduit** = dit comme tel.
+
+**Mesuré**
+
+| # | Mesure | Valeur vue |
+|---|---|---|
+| 1a | `hc run --json --bg` | code 0 ; sortie `{"address":"t4q","agent":"sh","cwd":…,"name":"essai-run-a","parent":"t4p","state":"live","turn":0}` : le champ d'id est `address` |
+| 1a | entrée de `hc ls --json` | clés `address, agent, cwd, name, parent, state, turn, where` ; `labels` absent (le script lit `null`) ; `parent` = le terminal lanceur |
+| 1a | `hc get --json` | clés `address, argv, cols, created_ms, cwd, die_with_parent, exit_code, finished_ms, foreground, identity, keep, labels, name, notify, parent, pid, reason, reported, rm, rows, screen, signal, state, status, status_ms, template, title, turn` ; `labels` présent (verdict OK) ; `foreground` = `41564` (pid ; `ps` : `sh`) |
+| 1a | `hc wait` | code **0**, 6 s (la commande dure 8 s et avait démarré environ 2 s avant) : attend la fin, mais ne rend **pas** le code 3 de la commande |
+| 1a | après la fin, sans `--keep` | `state: "finished"` ; `hc read` rend encore `essai-start|essai-end|` |
+| 1b | `--bg --keep` | code 0 ; `state: "finished"` ; `hc wait` code 0 |
+| 1c | `hc run` sans `--bg` | bloque jusqu'à la fin (3 s, code 0) ; sortie `{…,"output":"essai-c","state":"live",…,"wait":{"ended":true,"exit_code":5,"reason":"exit","signal":null,"terminal":"t4s",…}}` : le code de sortie 5 est dans `wait.exit_code` |
+| 4 | sonde `essai-armadai` (`place:"none"`) ; `herdr-app check` 0, `mod.open` 0 | pour `essai-run-d` : `in_agents:false`, `parent:"t4p"`, `program:{key:"program",agent:false,shell:false}`, `labels:{"armadai.flow":"essai-f2","armadai.job":"essai-d","armadai.step":"essai-s2","where":"armadai / 1"}` |
+| 4 | `readTextFile` | `inside_link`, `outside_link` et `outside_direct` : tous `read:9`. `outside_direct` est un fichier sous `$TMPDIR`, hors du home et hors du mod |
+| 5 | lien `essai-armadai-lien` dans `mods/` | `herdr-app check` 0, `mod.open` 0, la sonde a écrit `.probe.json` à travers le lien, mêmes lectures |
+| 3 | `foreground` et `~/.claude/sessions/<pid>.json` | 2 terminaux sur 4 ont un fichier (`t3q` pid 15104, `t4n` pid 14489) |
+| 6 | `~/.config/herdr-app`, profondeur 2, hors `essai-*` | **10 lignes changées** (verdict DIFFÉRENT). Les noms et les dates ne sont pas dans le résumé |
+| fin | contrôle final | aucun terminal `essai-run-*`, liste de `mods/` identique, les deux chemins disparus |
+
+**Non mesuré** (absent du résumé) : la valeur de `exit_code` dans `hc get` de `essai-run-a` (la clé existe ; seule la valeur 5 de 1c est vue, dans `wait.exit_code`) ; ce que rend `hc wait --json` ; si l'entrée finie disparaît de `hc ls` sans `--all` ; l'effet d'un `hc wait` plus long que son `--timeout` de 180 s (l'aide dit « Seconds before it checks in, leaving it running ») ; les noms des 10 fichiers écrits ; la concordance de `sessionId` et `cwd` du fichier de session avec le terminal (le résumé ne montre que le pid).
 
 ### 8.2 Conséquences
-_(à remplir : décisions 6.1 à 6.4 prises, texte de Q1 confirmé ou renvoyé à Dimitri, phrase du wiki sur `hc ls --json`)_
+
+**Section 6, ligne par ligne**
+
+| Ligne | Décision qui tombe | Reste ouvert |
+|---|---|---|
+| 6.1 agent ou commande | Tombée : `in_agents:false` et `parent` présent pour une commande `hc run` ; `program.agent` est faux aussi, les deux signaux concordent. Règle de `agents.js` : « `parent` présent et absent de `agents()` ». | Un agent lancé par `hc run claude` (parent présent, mais dans `agents()`) n'a pas été sondé : la règle l'exclut par `agents()`, à confirmer à l'essai de M1. |
+| 6.2 terminal et session | Tombée : option **a** (pid de `foreground` → `sessions/<pid>.json`) ; 2 terminaux sur 2 de ceux qui ont un fichier. Pas de `fs/promises.readdir`. | Concordance `sessionId`/`cwd` non vue. Déduit : pour une commande lancée par un agent, `foreground` est le `sh` de la commande (vu pour `essai-run-a`), pas `claude` : l'appariement ne vaut que pour les terminaux agents. Que les deux terminaux appariés soient bien des sessions `claude` est déduit (le résumé ne le dit pas). |
+| 6.3 étiquettes | Tombée : **`labels` est présent dans `terminals()`**, donc le badge et `jobName` se lisent sans appel `hc get` ; le repli « `get` toutes les 3 s » n'est pas nécessaire. | Les labels portent aussi `where` (posé par l'app) : le mod ne lit que les clés `armadai.*`. |
+| 6.4 consigne | `--bg` reste : sans lui `hc run` bloque (1c). `--keep` n'entre pas : le terminal fini reste lisible sans lui (1a), et `--keep` veut dire autre chose (récupérer un terminal perdu, `hc run --help`). « follow it with `hc wait` » : **à corriger**, voir ci-dessous. | Texte de Q1 : renvoyé à Dimitri. |
+
+**Consigne Q1 (texte validé touché ; Dimitri a retenu cette phrase le 2026-12-07, « Phrase corrigée (Recommandé) »).** `hc wait` rend 0 pour toute commande finie ; le code de sortie n'est que dans `hc get --json` (`exit_code`). Texte corrigé, le plus court, qui ne change que la deuxième phrase :
+
+> Then wait for it with `hc wait <id>` (it returns 0 whatever the command's exit code), read its last lines with `hc read <id> --lines 50` and its exit code with `hc get <id> --json` (field `exit_code`), where `<id>` is the terminal id that `hc run --json` printed (field `address`).
+
+*(Résolue par la seconde mesure et la décision « Nouvelle phrase (Recommandé) » : voir 8.3 et Q1. Le texte proposé ici est remplacé.)* Question ouverte pour Dimitri : `hc wait` rend la main au bout de 180 s par défaut (d'après `hc wait --help`), alors qu'une suite de tests peut durer plus. Options : (1) le texte ci-dessus, sans rien de plus ; (2) y ajouter « and repeat it while `hc get <id> --json` shows `state` `live` » ; (3) mesurer d'abord ce que rend `hc wait --timeout 5` sur un `sleep 20`, dans la seconde passe ci-dessous. Recommandation : (1) maintenant, car la consigne dit « more than a minute » et l'échéance n'est pas mesurée ; (3) pendant la seconde passe, puis (2) si `hc wait` rend la main avant la fin.
+
+**Étiquettes et wiki (`docs/wiki/herdr.md`).** Mesuré : `hc ls --json` ne porte pas `labels` ; `hc get --json` et `terminals()` oui. Effet sur le cœur du mod : il lit les labels dans `terminals()`, sans `hc get`. Effet sur le wiki : la phrase « `hc ls --json` does not carry them » (section Flow label) est **confirmée** et ne porte aucune version ; les autres mesures de la page portent 0.1.16 et 0.1.18. Proposition, non faite : y ajouter « (measured with herdr-app 0.1.20 and hc 0.1.23) ». Sans changement de sens, donc sans question.
+
+**`readTextFile` hors du dossier du mod.** Mesuré : il lit un fichier de `$TMPDIR`, hors home ; la limite « read in home » d'AGENTS.md vise `fs/promises`. Déduit : aucune borne de l'app ne l'empêche de lire un fichier lisible de moins de 1 MiB (limite du `herdr.d.ts`, non mesurée). Effet sur la règle (b) : elle reste tenable (lecture seule, aucune écriture), mais la sûreté tient au **test de contenu**, pas à l'app : il doit refuser tout appel à `readTextFile` dont le chemin ne vient pas des sources prévues. Effet sur le README : sa section « ce que le mod lit hors de son dossier » liste exactement `<ancêtre du cwd d'un agent>/.armadai/project.yaml` (couche ArmadAI seulement), `~/.claude/sessions/<pid>.json` (pid, sessionId, cwd) et le transcript d'une session (M2). Déduit, à vérifier en M2 : la limite de 1 MiB de `readTextFile` est inférieure aux « 4 MiB du transcript » de Q4 ; M2.1 lit la fin du transcript par `exec("tail", …)` (déjà permis) ou ramène la limite.
+
+**Ce que l'app écrit d'elle-même.** Mesuré seulement : 10 lignes changées hors `essai-*`. Déduit : rien sur la cause (la liste contient aussi tout fichier que l'app réécrit toujours, comme l'état de la fenêtre, sans lien avec l'essai). Une seconde mesure courte est utile : sans elle, Q5 ne sait pas si l'ouverture d'un mod `place:"none"` fait écrire l'app (un layout, des réglages) à un endroit que `trash` de `mods/essai-<nom>/` ne nettoie pas, ce qui sortirait l'essai de l'exception du 2026-12-07. Forme proposée : le bloc 6 seul, sans terminaux, avec `--keep-dir`, en deux temps. (A) témoin : liste nom + date de `~/.config/herdr-app` (profondeur 2), attente de 30 s, nouvelle liste. (B) création du seul dossier `essai-armadai`, `herdr-app check`, `mod.open`, attente de 30 s, nouvelle liste, retrait. On rapporte les noms qui bougent en B et pas en A. Aucun contenu lu. En passant, la même passe peut mesurer `hc wait --timeout 5` sur un `sleep 20` (option 3 ci-dessus).
+
+### 8.3 Résultats de la seconde mesure (2026-12-07, herdr-app 0.1.20, hc 0.1.23)
+
+Source : `/Users/bl209054/.claude/jobs/a97c66fb/tmp/mesure-herdr-mod/essai2-resultat/` (`essai2-sortie.txt`, `listes/`, sorties brutes de C), relue fichier par fichier le 2026-12-07. Tout ce qui suit est **mesuré**, sauf mention « déduit ».
+
+**A, témoin (30 s, rien créé).** `A0.txt` et `A1.txt` (408 lignes chacun, `~/.config/herdr-app`, profondeur 3) sont identiques (`diff` vide) : aucun nom ni date n'a bougé.
+
+**B, `essai-armadai` seul (`place:"none"`).** `herdr-app check` code 0, `mod.open` code 0 (`{"ok": true}`). Entre `B0.txt` et `B1.txt` (prise avant la mise à la corbeille), le `diff` donne :
+- la date de `mods/` passe de `10:09:09` à `10:19:03` (le dossier du mod est créé à `10:19:03`) ;
+- cinq entrées nouvelles, toutes sous `mods/essai-armadai/` : le dossier, `main.js`, `mod.json`, et **`gpui-kit.d.ts` et `jsconfig.json`**, que l'app a écrits elle-même dans le dossier du mod (`jsconfig.json` et `.d.ts` : les fichiers que AGENTS.md dit écrits par l'app, extrait 2.2) ;
+- rien d'autre dans `~/.config/herdr-app`.
+Le `DIFFÉRENT` du script en B est une fausse alerte : le seul nom hors du dossier du mod est `mods/` lui-même, dont la date change quand on y crée une entrée. La lecture du coordinateur parle de « création puis mise à la corbeille » : la liste B1 précède le retrait, la date vient donc de la création seule (la corbeille n'est pas dans la liste).
+
+**Ce que cela ne dit pas** (déduit) : la première mesure avait vu 10 lignes changées hors `essai-*`, avec des terminaux, deux mods, un lien et des overlays. Le témoin A et le mod B seul n'en reproduisent aucune : la cause de ces 10 lignes reste **inconnue** (ni le mod seul, ni l'attente seule). Hypothèses non testées : l'activité des terminaux, le lien symbolique, ou une écriture rare que 30 s ne voit pas.
+
+**C, `hc wait` sur `sleep 20; exit 3` (terminal `t4v`).**
+
+| Appel | Code | Durée | Sortie |
+|---|---|---|---|
+| `hc wait --timeout 5 <id>` (la commande tourne) | 0 | 5 s | `{"children":[],"ended":false,"exit_code":null,"reason":"timeout","signal":null,"status":null,"terminal":"t4v","turn":0}` |
+| `hc get --json` juste après | | | `state:"live"`, `exit_code:null` |
+| `hc wait --json --timeout 40 <id>` jusqu'à la fin | 0 | 15 s | `ended:true`, `exit_code:3`, `reason:"exit"` |
+| `hc get --json` après la fin | | | `state:"finished"`, `exit_code:3`, `reason:"exited"` |
+| `hc wait --json <id>` sur le terminal fini | 0 | 0 s | `ended:true`, `exit_code:3` |
+
+Verdicts du script : `exit_code` de `hc get` égal à 3 OK ; `hc wait --timeout 5` rend 0 avant la fin OK ; plus de `essai-wait` OK ; `mods/essai-armadai` disparu OK.
+
+**Conséquences**
+- **Consigne Q1.** Décidée par Dimitri (« Nouvelle phrase (Recommandé) ») : `hc wait --json <id>`, répété tant que `ended` est `false`, `exit_code` pris dans cette sortie ; `hc read` pour les dernières lignes. Elle remplace la première retouche (§8.2). Mesuré : à l'échéance, `hc wait` rend 0 avec `ended:false`. Le délai de trois minutes de la consigne vient de l'aide (`hc wait --help`, 180 s par défaut), pas d'une mesure à 180 s : seule l'échéance de 5 s est vue. Texte dans la section 9, Q1.
+- **Q5, essai en overlay.** Elle reste dans l'exception du 2026-12-07 : aucune écriture mesurée hors de `mods/essai-armadai/`, sauf la date de `mods/`. Les deux fichiers que l'app y ajoute (`gpui-kit.d.ts`, `jsconfig.json`) partent avec le dossier, retiré par `trash` sur son chemin exact. Le dock réel d'un mod `place:"right"` n'a pas été mesuré (la copie d'essai est en `place:"none"`) : il se voit à l'installation de Dimitri, comme Q5 l'a décidé.
+- **Mod installé** (déduit) : l'app écrira aussi `jsconfig.json` et `gpui-kit.d.ts` dans `~/.config/herdr-app/mods/armadai/`. Ces deux fichiers ne sont pas dans le dépôt ; le README du mod le dit, et le test de contenu porte sur le dossier `mods/armadai` du dépôt.
 
 ---
 
@@ -1064,13 +1136,17 @@ _(à remplir : décisions 6.1 à 6.4 prises, texte de Q1 confirmé ou renvoyé �
 
 Les onze questions du plan ont reçu leur réponse ; les mots de Dimitri sont consignés au journal du lot. Chaque décision ci-dessous reprend ses mots, puis ce qui est retenu. S'y ajoute une règle propre au lot, la dernière de la liste.
 
-**Q1. Texte de la consigne compilée par `link`** (bloc ArmadAI de `CLAUDE.md`, sous `herdr` actif). Décision : « Tel quel (Recommandé) ».
+**Q1. Texte de la consigne compilée par `link`** (bloc ArmadAI de `CLAUDE.md`, sous `herdr` actif). Décision : « Tel quel (Recommandé) », **retouchée deux fois le 2026-12-07 après les mesures de A1.1** :
+- après la première mesure, « Phrase corrigée (Recommandé) » : `hc wait` rend 0 quel que soit le code de sortie ;
+- après la seconde mesure (§8.3), « Nouvelle phrase (Recommandé) » : la deuxième phrase de la consigne devient celle ci-dessous (`hc wait --json`, répété tant que `ended` est `false`, `exit_code` pris dans sa sortie). Elle remplace la première retouche.
 
-Texte retenu, placé après le paragraphe `### Sessions`, en fin de bloc. Il ne revient à Dimitri que si A1.1 l'impose (§6.4) :
+Le texte ci-dessous est celui qui entre dans le golden (A1.3).
+
+Texte retenu, placé après le paragraphe `### Sessions`, en fin de bloc :
 
 > `### Long commands (Herdr)`
 >
-> If `HC_TERMINAL_ID` is set in your environment (a Herdr terminal), run a command you expect to take more than a minute (a test suite, a build, a benchmark) with `hc run --json --bg --label armadai.job=<short name> -- <command>` instead of the Bash tool, so that its output shows live in a terminal of its own. Then wait for it with `hc wait <id>` and read its last lines with `hc read <id> --lines 50`, where `<id>` is the terminal id that `hc run --json` printed. Otherwise, run it with the Bash tool.
+> If `HC_TERMINAL_ID` is set in your environment (a Herdr terminal), run a command you expect to take more than a minute (a test suite, a build, a benchmark) with `hc run --json --bg --label armadai.job=<short name> -- <command>` instead of the Bash tool, so that its output shows live in a terminal of its own. Then wait for it with `hc wait --json <id>`, again while its `ended` is `false` (it gives up after three minutes and still returns 0), take the command's exit code from its `exit_code`, and read its last lines with `hc read <id> --lines 50`, where `<id>` is the terminal id that `hc run --json` printed (field `address`). Otherwise, run it with the Bash tool.
 
 **Q2. Lignes de rapport de `link`.** Décision : « Claude + autres cibles (Recommandé) ». Lignes retenues, sur le modèle du session link :
 - `claude: herdr long commands: approximated (instructions in CLAUDE.md: hc run in a Herdr terminal, else Bash; Claude Code decides whether to follow)` ;
