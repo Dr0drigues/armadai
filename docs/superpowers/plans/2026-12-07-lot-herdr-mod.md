@@ -10,18 +10,23 @@ Ordre : A1, puis M1, M2, M3. M3 a besoin du contrat d'A1. M1 répond au besoin d
 
 Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a validés le 2026-12-07 ; ses réponses sont en section 9, « Décisions ». Si une mesure d'A1.1 impose de changer un texte, il revient à Dimitri avant d'entrer dans un golden.
 
-**État (2026-12-07, tête `adfc2fe`).**
-- Plan validé : onze décisions de Dimitri, section 9.
-- A1.1 à A1.4 sont faites et approuvées par guardian. A1.4 : Dimitri a répondu « Ne rien ajouter (Recommandé) » pour le `.gitignore` d'armadai.
-- reviewer a rejeté la branche A1 pour le plan et la spec seulement : le code est conforme. Les corrections de ce rejet ne relancent aucune tâche :
-  - les essais à venir passent en `trial.sh`, `TRIAL.md`, `trial-*` et `mods/trial-armadai/`, avec les sorties `OK`, `DIFFERENT` et `OBSERVED:` (§1.6, essai de M1, Q5, §5.0 ; spec §3, critère 1, risques, « Essais réels ») ;
-  - les deux textes du wiki déjà validés sont versés en §9, Q4 ;
-  - §8.2 cite maintenant le texte écrit dans « Flow label » ;
-  - le plan et la spec n'ont plus de tiret cadratin, sauf la valeur affichée `—` de Q4.
-- Prochaine étape : nouvelle revue d'A1 par reviewer, puis validator.
-- Règle du lot, posée par Dimitri : « avant de commit/push, on fera une passe sur .gitignore ».
-  - Aucun push de `feat/herdr-mod` avant la tâche A1.4.
-  - Aucun commit dans herdr-armadai avant que Dimitri ait relu le `.gitignore` proposé en §5.0.
+**État (2026-12-07, 13:15).**
+- **A1** : fusionnée (PR #611, validée sur `abaade8`, essai de Dimitri 6/6).
+- **herdr-armadai** :
+  - amorce faite : `master` réécrit avec l'identité d'auteur d'armadai, à `18697dc` ;
+  - `.gitignore` validé avec `/trial*/`.
+- **M1** (`feature/m1-core`) :
+  - M1.1 à M1.3 sont approuvées par guardian, avec leurs suites (tête `58edcd5`) ;
+  - la revue de branche par reviewer est **rejetée** :
+    - (1) le test de contenu accepte encore `exec` alors que le README dit « only `hc` » : `exec` doit être fermé en M1 ;
+    - (2) `main.js` écrit `ArmadaiView` et `armadai-root` hors d'`armadai-name.js` : `/armadai/i` doit être refusé dans `main.js`, sauf dans l'import de `MOD_NAME` ;
+    - (3) le plan ne décrit plus le code : corrigé ici (§3.1, §5.1, M1.1 à M1.3, §9 Q4, et la question « `"-c"` » avant M2) ;
+    - (4) les libellés de durée sont validés (§9 Q4).
+  - Correctifs (1) et (2) : en cours, par adapter-specialist, en un commit.
+- **Prochaine étape** :
+  - nouvelle revue de M1 par reviewer, puis validator ;
+  - puis l'essai de M1 (liste de ce qu'il doit observer à la fin de M1.3).
+- **Règle du lot**, posée par Dimitri : « avant de commit/push, on fera une passe sur .gitignore ». Les deux `.gitignore` ont été relus par Dimitri.
 
 ---
 
@@ -307,7 +312,8 @@ flowchart LR
   MAIN["main.js (View, vues)"] -->|import| HOST["host.js (seul import de 'herdr')"]
   HOST --> LIVE
   HOST --> EXEC
-  MAIN -->|instantanés + now| CORE["agents.js, metrics.js (cœur, purs)"]
+  MAIN -->|instantanés + now| CORE["agents.js, metrics.js, labels.js (cœur, purs)"]
+  MAIN -->|MOD_NAME| NAME["armadai-name.js (cœur : nom du dossier du mod)"]
   MAIN -->|exec, readTextFile injectés| TR["sessions.js, transcript.js (M2, purs)"]
   MAIN -->|exec, readTextFile injectés| LAYER["armadai-detect.js, armadai-flows.js (M3)"]
   LAYER -->|noms de clés| CONTRACT["armadai-contract.js (copie de contract.json)"]
@@ -316,7 +322,11 @@ flowchart LR
   CORE -.->|"aucune chaîne 'armadai'"| CORE
 ```
 
-Seuls `main.js` et `host.js` importent `herdr` ou `gpui-kit`. Tout le reste est pur et se teste sous `node --test` avec des fonctions injectées. Les fichiers de la couche ArmadAI commencent par `armadai-`. Le test de contenu interdit la chaîne `armadai` dans tout autre fichier, sauf `main.js`, qui compose le cœur et la couche. Le cœur ne dépend donc d'aucun nom d'ArmadAI (anti-objectif 3).
+Seuls `main.js` et `host.js` importent `herdr`, `gpui-kit`, `gpui-base` ou `gpui-shell`. Tout le reste est pur et se teste sous `node --test` avec des fonctions injectées.
+
+Le préfixe `armadai-` marque la couche ArmadAI, à une exception près : **`armadai-name.js` fait partie du cœur**. Il ne contient qu'une ligne, `export const MOD_NAME = "armadai";`, qui donne le nom du dossier du mod (le mod s'appelle `armadai`). Ce nom ne dépend pas d'ArmadAI. `trial.sh` réécrit cette ligne dans la copie d'essai.
+
+Le test de contenu interdit la chaîne `armadai` (sans tenir compte de la casse) partout ailleurs que dans les fichiers `armadai-*`, `mod.json` et `main.js`. Dans `main.js`, elle n'est permise que dans l'import de `MOD_NAME` ; c'est le correctif en cours de la revue de M1. Le cœur ne dépend donc d'aucun nom d'ArmadAI (anti-objectif 3).
 
 ### 3.2 Séquence d'un rafraîchissement du mod
 
@@ -761,18 +771,26 @@ La protection de `master` (PR obligatoire, squash seul, vérifications `lint`, `
 herdr-armadai/
   .githooks/commit-msg          Conventional Commits (written from scratch, Q8)
   .github/workflows/ci.yml      jobs lint, test, commits (PR)
+  .github/scripts/check-commits.sh  PR title + each commit through the hook (M1.1)
   .github/workflows/contract.yml  workflow_dispatch + weekly schedule (M3)
-  .mise.toml                    node = "<24.x.y exact>"
+  .mise.toml                    node = "24.23.0"
   package.json  package-lock.json  biome.json  .gitignore
   LICENSE  README.md  CHANGELOG.md
   contract/contract.json  contract/flow-status.example.json   (M3, copies)
   mods/armadai/
     mod.json  main.js  host.js
-    agents.js  metrics.js                       (M1, core)
+    agents.js  metrics.js  labels.js  armadai-name.js   (M1, core)
     sessions.js  transcript.js                  (M2, core)
     armadai-contract.js  armadai-detect.js  armadai-flows.js   (M3, layer)
   test/*.test.js  test/fixtures/…
 ```
+
+Dans M1, `test/` contient :
+- `agents.test.js`, `metrics.test.js`, `labels.test.js` ;
+- `content.test.js` ;
+- `hook.test.js`, `gitignore.test.js`, `ci-commits.test.js`.
+
+`armadai-name.js` est un fichier du cœur malgré son préfixe (§3.1).
 
 Le mod est un dossier plat : AGENTS.md documente `"./ui.js"` à côté de `main.js`, pas de sous-dossier. Le contrat est copié en module JS (`armadai-contract.js`), car l'import d'un `.json` par QuickJS n'est pas documenté. Un test vérifie que ce module égale `contract/contract.json`.
 
@@ -790,40 +808,58 @@ Le mod est un dossier plat : AGENTS.md documente `"./ui.js"` à côté de `main.
 ### Tâche M1.1 : outillage du dépôt (`cli-specialist`, branche `feature/m1-core`)
 
 **Fichiers.**
-- `.mise.toml` : `node` à la version 24 exacte, relevée par `mise latest node@24` au moment de la tâche.
+- `.mise.toml` : `node = "24.23.0"`, la version 24 exacte relevée par `mise latest node@24` au moment de la tâche.
 - `package.json` : `"type": "module"`, `"private": true`, `"engines": {"node": ">=24 <25"}`. Les scripts :
   - `"test": "node --test"`
   - `"lint": "biome ci ."`
   - `"format": "biome format --write ."`
-- `biome.json` : `recommended`, indentation 2 espaces, `files.ignore` sur `node_modules`.
+- `devDependencies` : `"@biomejs/biome": "2.6.10"`, épinglé exact.
+- `biome.json` : `linter.rules.preset: "recommended"`, indentation 2 espaces, `files.includes: ["**", "!**/node_modules"]`.
 - `.gitignore` : déjà posé par l'amorce §5.0, tel que Dimitri l'a validé. Il n'est pas modifié ici ; tout ajout repasse par Dimitri.
 - `.githooks/commit-msg` : écrit de zéro (Q8). Il reprend la même règle, `^(feat|fix|refactor|docs|test|chore|ci|perf|style|build|revert)(\(.+\))?!?: .+`, laisse passer `Merge `, et son message est en anglais.
-- `.github/workflows/ci.yml`, trois jobs :
-  - `lint` : `npm ci` puis `npx biome ci .` ;
-  - `test` : `node --test`, sous Node lu dans `.mise.toml` (`jdx/mise-action`) ;
-  - `commits` : sur PR, le titre et chaque commit de `origin/master..HEAD` passent par `.githooks/commit-msg`.
+- `.github/workflows/ci.yml` :
+  - déclenché par `push` sur `master` et par `pull_request`, avec `permissions: contents: read` ;
+  - trois jobs, tous sur `actions/checkout@v7` :
+    - `lint` : `jdx/mise-action@v5`, `npm ci`, puis `npx biome ci .` ;
+    - `test` : `jdx/mise-action@v5` (Node lu dans `.mise.toml`), puis `node --test` ;
+    - `commits` : sur PR seulement, avec `fetch-depth: 0`. Il lance `bash .github/scripts/check-commits.sh` avec `PR_TITLE` et `BASE_REF` passés par l'environnement, jamais interpolés dans le script (protection contre l'injection).
+- `.github/scripts/check-commits.sh` (`set -eu`) :
+  - il passe le titre de la PR, puis le sujet de chaque commit de `git rev-list --no-merges "origin/$BASE_REF..HEAD"`, au hook `.githooks/commit-msg`, par un fichier `mktemp` ;
+  - la liste est calculée avant la boucle, pour qu'un échec de `rev-list` arrête le script (`set -e` ne voit pas un échec dans la liste d'un `for`) ;
+  - il n'a pas d'expression régulière à lui : c'est celle du hook.
 - `CHANGELOG.md` : Keep a Changelog, section `Unreleased` (texte en Q11).
 - `README.md` : un squelette avec les sections Install, What it reads and runs, ArmadAI layer, License. M1.3, M2.2 et M3.2 les remplissent.
 
-**Tests.** `test/hook.test.js` lance le hook comme un vrai script, avec `spawnSync('bash', ['.githooks/commit-msg', file])`. C'est le seul processus lancé par les tests ; il ne lance aucun outil tiers.
+**Tests.** Ces trois tests lancent `bash` ou `git` sur le dépôt ou sur un dépôt jetable, et aucun outil tiers.
 
-| Message essayé | Résultat attendu |
+`test/hook.test.js` lance le hook comme un vrai script : code 0 attendu pour un message accepté, 1 pour un message refusé.
+
+| Messages essayés | Résultat attendu |
 |---|---|
-| `feat: x` | accepté |
-| `Merge branch` | accepté |
-| `feature: x` | refusé |
-| `feat x` | refusé |
+| `feat: x`, `fix: y`, `feat(core)!: x`, `Merge branch` | accepté (code 0) |
+| `feature: x`, `feat x`, `feat:x`, message vide | refusé (code 1) |
 
-Mutation : retirer `fix` de la liste fait rougir le cas `fix: y`, qu'on ajoute au jeu.
+Mutation : retirer `fix` de la liste du hook fait rougir le cas `fix: y`.
 
-`test/gitignore.test.js` lance `git check-ignore` (`spawnSync('git', ['check-ignore', '--no-index', …])`), qui ne lit que le dépôt.
+`test/gitignore.test.js` lance `git check-ignore --no-index -q` et compare le code exact : 1 (non ignoré) ou 0 (ignoré).
 
 | Chemins essayés | Résultat attendu |
 |---|---|
-| `mods/armadai/main.js`, `contract/contract.json`, `test/fixtures/transcript/basic.jsonl`, `package-lock.json` | non ignorés |
-| `node_modules/x` | ignoré |
+| `mods/armadai/main.js`, `contract/contract.json`, `test/fixtures/transcript/basic.jsonl`, `package-lock.json` | non ignorés (code 1) |
+| `node_modules/x` | ignoré (code 0) |
 
 Mutation : ajouter `contract/` ou `*.json` au `.gitignore` d'une copie de travail fait rougir le test. On restaure ensuite par `git checkout -- .gitignore`.
+
+`test/ci-commits.test.js` lance `check-commits.sh` dans un dépôt jetable dont `origin/main` est le premier commit.
+
+| Cas | Résultat attendu |
+|---|---|
+| sujet `feat: x`, `BASE_REF=main` | code 0 |
+| sujet `feature: x` | code non nul |
+| titre de PR `nope` | code non nul |
+| `BASE_REF=nope` (`rev-list` échoue) | code non nul |
+
+Mutation : remettre `rev-list` dans la liste du `for` fait rougir le dernier cas.
 
 Avant le premier push de la branche, le spécialiste rapporte `git status --ignored --porcelain` : aucun fichier de mesure ni d'essai, aucun `node_modules` suivi.
 
@@ -834,21 +870,29 @@ Avant le premier push de la branche, le spécialiste rapporte `git status --igno
 **Fichiers et interfaces** (signatures JS ; tout est pur, sauf `host.js`) :
 
 ```js
-// host.js: the only module that imports "herdr". Thin pass-through, no logic.
-export { agents, terminals, panes, exec, hc, readTextFile, watchFolder, checking, window, props, run, openOverlay, closeOverlay } from "herdr";
+// host.js: the only module besides main.js that imports "herdr". Thin pass-through, no logic.
+export { agents, checking, closeOverlay, exec, hc, openOverlay, panes, props, readTextFile, run, terminals, theme, watchFolder, window } from "herdr";
 
 // agents.js
-/** @returns {{agents: AgentRow[], commands: CommandRow[]}} */
+/** @returns {{agents: object[], commands: object[]}} */
 export function snapshot({ agents, terminals, panes, now });
-// AgentRow   = { address, name, status, since, inStateMs, programName, cwd }
-// CommandRow = { address, parent, argv, state, startedMs, endedMs, running, labels }
+// agent row   = { address, name, status, since, inStateMs, programName, cwd }
+//   name = pane_name || title || address
+// command row = { address, parent, argv, state, startedMs, endedMs, exitCode, running, labels }
+//   startedMs = created_ms, endedMs = finished_ms, exitCode = exit_code (null when absent), running = state === "live"
 // a command = a terminal with a parent that is absent from agents() (rule fixed by A1.1, 8.2)
 
 // metrics.js
-export function createStateClock();                      // cumulative time per state, since the mod started
-export function tick(clock, agents, now);               // returns a new clock, pure
-export function commandDuration(row, now);               // ms, from created_ms (A1.1) else first seen
+export function createStateClock();                      // { last, states, totals }: time per state since the mod started
+export function tick(clock, agents, now);               // returns a new clock, pure (no shared totals object)
+export function commandDuration(row, now, firstSeenMs = null, firstFinishedMs = null);
+// start = created_ms, else firstSeenMs (first time the mod saw the command);
+// end = now while running, else finished_ms, else firstFinishedMs (first time the mod saw it finished); null when either is unknown
 ```
+
+`labels.js` (cœur, pur) porte tous les textes affichés : les libellés validés en Q4, `formatDuration` et `stateTimes` (§9, Q4). `armadai-name.js` (cœur) exporte `MOD_NAME` (§3.1).
+
+`host.js` ré-exporte aussi `exec`, `readTextFile`, `run` et `watchFolder`, que `main.js` n'importe pas en M1. Le test de contenu ferme `exec` et `readTextFile` en M1, quel que soit `host.js`.
 
 **Tests** (`test/agents.test.js`, `test/metrics.test.js`, `test/content.test.js`) :
 
@@ -858,9 +902,35 @@ export function commandDuration(row, now);               // ms, from created_ms 
 | `inStateMs === now - since`, et `since: null` donne `null`, pas 0 | remplacer `now - since` par `now - (since ?? 0)` |
 | cumul par état : deux `tick` working puis un idle donnent les bonnes sommes, avec des valeurs distinctes deux à deux | ne pas ajouter le dernier intervalle |
 | durée d'une commande finie, figée à `endedMs` | utiliser `now` à la place de `endedMs` |
-| **test de contenu** sur `mods/armadai/*` : pas de `fetch`, `writeTextFile`, `localStorage.setItem`, `sh -c`, `"-c"` ni `fs/promises` (sauf `readdir` si 6.2 l'impose) ; `hc(` seulement avec `"ls"`, `"get"` ou `"read"` en premier argument ; `exec(` seulement avec `"tail"` ou `"armadai"` ; `run(` seulement avec `terminal.peek` ou `agent.focus` ; `herdr` et `gpui-kit` importés seulement par `main.js` et `host.js` ; la chaîne `armadai` absente de tout fichier qui ne commence pas par `armadai-` (sauf `main.js` et `mod.json`, qui ne la portent que dans les imports et le nom lu de `props`) ; dans `main.js`, chaque `exec`, `hc` et `openOverlay` derrière `checking()` | écrire `fetch("x")` dans `agents.js` ; ajouter `hc(["send", …])` ; mettre `"armadai"` dans `metrics.js`. Chaque cas doit rougir, avec un message qui nomme le fichier |
+| **test de contenu** (`test/content.test.js`) sur `mods/armadai/*`, détaillé ci-dessous | un cas refusé par règle (liste ci-dessous) ; chaque cas doit rougir, avec un message qui nomme le fichier |
 
-Le test de contenu lit les fichiers et compare des **appels entiers** (expressions régulières sur l'appel et son premier argument), pas des fragments. Une liste de fichiers vide le fait échouer, pour qu'une boucle ne puisse pas oublier de site.
+**Test de contenu, tel que le code l'applique** (`58edcd5`, plus le correctif en cours de la revue de M1) :
+- **Mots interdits partout** (expressions régulières `\b…\b`) : `fetch`, `writeTextFile`, `localStorage`, `eval`, `Function`, `globalThis`, `constructor`, `self`, `sh -c`, `"-c"`, `fs/promises`, `import(` (import dynamique).
+- **Imports et exports** :
+  - aucun `as` dans une liste d'import ou d'export, ni `* as` ;
+  - aucun ré-export (`export {…} from`, `export * from`) hors de `host.js` ;
+  - `herdr`, `gpui-kit`, `gpui-base` et `gpui-shell` importés seulement par `main.js` et `host.js`.
+- **`hc`, `exec` et `run`** :
+  - jamais utilisés autrement qu'en appel direct (`const h = hc`, `hc.call(…)` refusés) ;
+  - `hc(` seulement avec `"ls"`, `"get"` ou `"read"` en premier élément ;
+  - `run(` seulement avec `"terminal.peek"` ou `"agent.focus"`.
+- **Fermés en M1** :
+  - `readTextFile`, sous toute forme ;
+  - `exec`, sous toute forme : correctif en cours de la revue de M1, qui remplace l'ancienne liste `tail|armadai`.
+
+  M2 et M3 les rouvrent chacun avec une liste explicite d'appels permis.
+- **`main.js`** :
+  - chaque `exec`, `hc` et `openOverlay` est précédé, dans la même méthode, de `if (checking()) return;`. Les commentaires sont blanchis avant ce contrôle, pour qu'une garde citée en commentaire ne compte pas ;
+  - `/armadai/i` n'apparaît que dans l'import `import { MOD_NAME } from "./armadai-name.js"` : correctif en cours (`ArmadaiView` et `armadai-root` sont à renommer).
+- **Nom du mod** (`nameViolations`) :
+  - `armadai-name.js` est exactement `export const MOD_NAME = "armadai";` ;
+  - `main.js` l'importe et n'écrit pas `"armadai"` en littéral.
+- **Ailleurs** : la chaîne `armadai` (sans tenir compte de la casse) est interdite hors des fichiers `armadai-*`, de `main.js` et de `mod.json`.
+- **Entrées du dossier** (`entryViolations`) : tout ce qui n'est pas un fichier simple `.js`, `.json` ou `.svg` (sous-dossier, lien, fichier caché, `.mjs`, `.txt`) est refusé, et nommé dans le message.
+
+Le test compare des **appels entiers** (l'appel et son premier argument), pas des fragments. Le dossier du mod doit contenir `host.js`, `agents.js`, `metrics.js`, `labels.js` et `main.js`, pour qu'une liste vide ne passe pas en silence.
+
+Limite, dite dans le README (texte validé en §9, Q4) : ce test lit le texte source. Il protège d'une dérive accidentelle, pas d'un changement hostile.
 
 **Commit** : `feat: core data of the armadai mod (agents, long commands, Herdr metrics)`.
 
@@ -871,15 +941,19 @@ Le test de contenu lit les fichiers et compare des **appels entiers** (expressio
 - `mods/armadai/main.js` :
   - la classe `View` ;
   - trois sections : **Agents**, **Long commands**, **Metrics** ;
-  - le clic sur un agent ou une commande ouvre `openOverlay({ kind: "window", key: <nom du mod lu de props, sinon "armadai"> + "-" + address, width: 0.6, height: 0.55, layout: { type: "column", children: [ { type: "block", size: { px: 28 }, content: { mod: <nom>, props: { role: "titlebar", terminal: address } } }, { type: "block", content: { terminal: address } } ] } })` ;
-  - la barre de titre montre le nom, l'état et un bouton de fermeture ;
-  - les 40 dernières lignes de `hc read` s'affichent dans la ligne d'une commande en cours ;
-  - le nom du mod se lit de `props()`, jamais en dur (spec §6, essai) ;
-  - le minuteur de 3 s (`hc read`) ne tourne que si `!checking()` et `window()?.visible !== false`.
-- `README.md` :
-  - l'installation par copie manuelle de `mods/armadai` dans `~/.config/herdr-app/mods/` ;
-  - « What it reads and runs » : `hc ls|get|read`, aucune écriture, aucun réseau ;
-  - la version de Herdr essayée.
+  - le clic sur un agent ou une commande ouvre `openOverlay({ kind: "window", key: `${MOD_NAME}-${address}`, width: 0.6, height: 0.55, layout: { type: "column", children: [ { type: "block", size: { px: 28 }, content: { mod: MOD_NAME, props: { role: "titlebar", terminal: address } } }, { type: "block", content: { terminal: address } } ] } })` ;
+  - **nom du mod** : `MOD_NAME`, importé d'`armadai-name.js`, seul endroit où il est écrit. `props()` ne donne pas le nom du mod : la sonde du 2026-12-07 a lu `{"overlay":"mod-trial-x"}` pour une copie ouverte par `mod.open`. Décision de Dimitri : « Sonde puis réécriture (Recommandé) ». `trial.sh` réécrit donc la ligne de `MOD_NAME` dans la copie d'essai ;
+  - **barre de titre** : le même mod, quand `props()?.role === "titlebar"`. `init` ne lance alors aucun minuteur. Elle montre `<nom>, <état>` (`windowTitle`) et le bouton `Close`, qui appelle `closeOverlay(props().overlay)` ;
+  - les 40 dernières lignes de `hc read` s'affichent dans la ligne d'une commande en cours, pour 8 commandes au plus par cycle (`MAX_READS`, marqué `shortcut:`) ;
+  - le minuteur de 3 s (`hc read`) ne tourne que si `!checking()` et `window()?.visible !== false` ;
+  - l'horloge des états (`tick`) avance dans `render()`, qui tourne à chaque changement des données vives de Herdr, et pas sur un minuteur ;
+  - aucun texte visible écrit en dur : tout vient de `labels.js`.
+- `mods/armadai/labels.js` :
+  - `ABSENT` (`—`), `SECTIONS`, `CLOSE`, `STATES` ;
+  - `commandState`, `windowTitle`, `formatDuration`, `commandName`, `stateTimes` ;
+  - testé par `test/labels.test.js`.
+- `mods/armadai/armadai-name.js` : `export const MOD_NAME = "armadai";`.
+- `README.md` : les sections Install et « What it reads and runs », validées par Dimitri (« Tel quel (Recommandé) »), avec ses deux retouches validées (§9, Q4) ; la version de Herdr essayée.
 
 **Libellés** : **[texte validé]**, Q4, en anglais, tels quels.
 
@@ -892,6 +966,12 @@ Le test de contenu lit les fichiers et compare des **appels entiers** (expressio
 - `hc run -- sh -c 'sleep 30; echo fini'` (critères 3, 4, 5) ;
 - un vrai agent Claude dans un projet `herdr: true` pour voir si la consigne d'A1 est suivie (observation, pas un critère) ;
 - les critères 1 et 2 (faux `armadai` journalisé : aucun appel).
+
+Ce que l'essai de M1 doit observer (`OBSERVED:` ou `OK`), d'après la revue de branche. Ces points ne se testent pas sous `node` :
+- **`terminals()`** : `argv`, `created_ms`, `finished_ms` et `exit_code` sont-ils présents dans l'entrée d'une commande `hc run` ? A1.1 ne les a vus que dans `hc get --json`. S'ils manquent, la durée retombe sur `firstSeenMs` et `firstFinishedMs`, et l'état sur `finished` sans code ;
+- **barre de titre de la copie d'essai** : dans `mods/trial-armadai/` (avec `MOD_NAME` réécrit en `trial-armadai` et `mod.json` en `place: "none"`), le clic ouvre une fenêtre dont la barre de titre est rendue par la copie d'essai, et non par un mod `armadai` installé ; `props()?.role` y vaut `titlebar` ; `Close` ferme la fenêtre ;
+- **minuteur fenêtre réduite** : fenêtre de Herdr réduite, aucun appel `hc read` pendant au moins deux cycles (3 s), puis reprise au retour ;
+- **rendu gpui-kit** : `herdr-app check` rend 0 sur la copie, et les trois sections s'affichent avec les libellés validés (Q4), les durées comprises (`42s`, `3m 05s`, `working 3m 05s · idle 40s`).
 
 PR `feat: core views of the armadai mod`.
 
@@ -909,6 +989,23 @@ export function readTail(text); // -> { model, input, output, cacheRead, cacheCr
 ```
 
 - Lecture : `exec("tail", ["-c", "4194304", path])`, première ligne partielle écartée, toute ligne illisible ignorée.
+
+**À trancher avant M2 : `"-c"`.** Le test de contenu de M1 refuse `"-c"` partout, pour écarter `sh -c`. Or cet appel en a besoin. M2 rouvre `exec`, fermé en M1, et la question doit être réglée à ce moment-là.
+
+| Option | Ce que fait le test | Coût |
+|---|---|---|
+| a. **appel entier autorisé** | M2 rouvre `exec` avec une seule forme permise : `exec("tail", ["-c", "4194304", <variable>])`, littéraux exacts et troisième élément un identifiant. Le test retire d'abord du texte chaque appel qui correspond exactement à cette forme, puis applique les règles de M1, `"-c"` compris, au reste. | une expression régulière de plus ; `"-c"` reste refusé partout ailleurs ; une mutation par écart (un autre nombre, `"-n"`, une autre commande) |
+| b. `"-c"` permis dans tout `exec("tail", …)` | exception par commande | `exec("tail", ["-c", …, "-f", …])` passerait ; plus large que le besoin |
+| c. `tail -c4194304` (option et valeur collées) | aucune exception | contourne la règle au lieu de l'ouvrir ; le test ne dit plus ce qui est permis |
+| d. retirer `"-c"` des mots interdits | aucune exception | `sh -c` reste refusé, mais `exec("bash", ["-c", …])` ne serait plus refusé que par la liste des commandes |
+
+**Recommandation : a.** La spec permet déjà `tail -c` (§4.2 et §4.7, « `exec` limité à `hc`, `armadai flow status --json`, `armadai --version`, `tail -c` ») : ce n'est pas un nouveau choix de conception, et il n'y a pas de question pour Dimitri. M2.1 écrit la forme permise et ses mutations :
+- `"4194303"` au lieu de `"4194304"` ;
+- `"-n"` au lieu de `"-c"` ;
+- `exec("cat", …)` ;
+- `"-c"` ailleurs dans le fichier.
+
+Chacune doit rougir. M3 ajoute de la même façon ses deux formes d'`armadai` (`--version`, `flow status --json`).
 - `context` = `input + cacheRead + cacheCreate`.
 - `costUSD` vient de la dernière ligne `cost-state` dans la fenêtre, sinon `null`.
 - `recognised: false` si la fenêtre ne contient aucune ligne `assistant` avec `usage`.
@@ -1177,6 +1274,21 @@ Le lot n'a pas d'issue : l'entrée se termine par le numéro de PR, `(#NNN)`, qu
   - Badge : `<flow>/<step>`.
   - Flows : `<flow> #<lot>: <status>`, puis une ligne par étape, `<sign> <step> (<agent>) <state>`.
   - Schéma : `armadai flow status: unknown schema <schema>`.
+
+Durées et temps par état (M1.3, `labels.js`) : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « Telle quelle (Recommandé) ».
+- Une durée s'écrit `42s`, `3m 05s` ou `1h 02m` (`formatDuration`), et `—` quand elle est inconnue.
+- Le temps par état s'écrit `working 3m 05s · idle 40s` (`stateTimes`), dans l'ordre `working`, `blocked`, `done`, `idle`, avec seulement les états qui ont du temps, et `—` quand aucun n'en a.
+
+README du mod (M1.3), sections Install et « What it reads and runs » : **[texte validé]**, « Tel quel (Recommandé) ». Le texte validé est consigné hors dépôt (journal, 12:51), avec deux retouches validées depuis.
+- Phrase de limite. Décision : « Ajouter (Recommandé) ».
+
+  > This test reads the source text: it guards against an accidental drift, not against a hostile change, and it cannot see values computed while the mod runs. Read the code before installing a version you did not review.
+
+- Phrase corrigée. Décision : « Corriger (Recommandé) ». Elle remplace « Nothing is polled for these. » :
+
+  > It rereads them every 3 seconds, in memory, without starting any program.
+
+La phrase du README « starts no program other than `hc`, with the verbs `ls`, `get` and `read` only » devient exacte avec le correctif en cours, qui ferme `exec` en M1. C'était l'écart (1) de la revue de M1.
 
 Section du wiki d'armadai, « The Herdr mod », retenue telle quelle :
 
