@@ -13,6 +13,8 @@ Décisions de Dimitri, 2026-12-07 (journal du lot) :
 
 Le lot livre donc **un seul mod Herdr**, utile à quiconque a des agents dans Herdr, avec une **couche ArmadAI** visible seulement pour un agent dont le projet utilise ArmadAI. Le mod vit dans le dépôt `herdr-armadai` ; le dépôt armadai porte ce qu'ArmadAI doit exposer (consigne, étiquettes, contrat). Références : brutal-metrics (métriques et transcripts), herdr-corgi (écran d'un agent bloqué), herdr-office-layout (fiche d'agent) ; reconnaissance du 2026-12-07, hors dépôt.
 
+**Changement de périmètre, 2026-12-07 (après M2) : étape M4, « pirate theme ».** Vu le panneau de M1 et M2, Dimitri dit : « j'aurais préféré qu'on pousse vers un truc plus joli, voire animé ». Sa référence est le mod public `herdr-middle-earth` (https://github.com/joaovitorwoliveira/herdr-middle-earth, licence MIT) : chaque agent est un sprite en pixels animé, avec un état par état d'agent, fait de 2 ou 3 images SVG échangées sur une minuterie ; cartes avec modèle et barre de contexte, mode clair et sombre, toasts, barre d'état. On reprend la **technique**, jamais ses personnages, son art, ses noms ni son monde. Parmi trois pistes maquettées, Dimitri a choisi « cockpit », habillée « en lien avec les pirates » : « Ça me va oui ! » (maquette, planche « Piste pirate : la flotte » : https://claude.ai/artifact/Y2T8kZZUkCQRHe2HHWP9UV). Il veut « une déclinaison light/dark à prévoir ». Ordre décidé : « Après, avant la 0.1.0 » : M3 (couche ArmadAI) se construit d'abord avec l'apparence actuelle ; M4 habille ensuite tout le panneau ; **le tag `v0.1.0` se pose après M4, et non plus après M3**. Étapes déjà faites touchées : aucune (M1 et M2 fusionnées, M3 en cours). Le plan (M3.2 et Q11, qui disent « tag à la fusion de M3 ») est à corriger par `architect`.
+
 ## 2. Objectifs, non-objectifs, anti-objectifs
 
 Objectifs
@@ -20,6 +22,9 @@ Objectifs
 2. **Couche ArmadAI**, dans le même mod : flows en direct (`armadai flow status --json`), flow et étape de chaque agent (étiquettes `armadai.flow` / `armadai.step`), visible seulement pour un agent dont le projet utilise ArmadAI.
 3. Sous `herdr` actif, `link` compile une consigne : les commandes longues se lancent par `hc run` dans un terminal visible.
 4. ArmadAI garde stable, et teste, ce que la couche lit (4.5) ; le test traverse les deux dépôts.
+5. **M4, thème pirate** : le panneau entier prend l'apparence « cockpit pirate » validée sur maquette (4.8) : chaque agent est un navire dont l'image suit son état, le flow est une carte au trésor, le contexte une jauge ronde, le coût le butin, une commande longue un canon à mèche qui brûle ; versions claire et sombre ; images SVG animées.
+6. L'habillage ne retire aucune information du panneau de M1 à M3 (même contenu, mêmes données) et ne change ni ce que le mod lit, ni ce qu'il lance.
+7. L'état d'un agent reste lisible sans la couleur seule ni le mouvement seul (mot d'état toujours écrit, forme de navire distincte par état).
 
 Non-objectifs
 - Le mod ne pilote pas les agents : ni `hc send`, `keys`, `kill`, `rm`, ni `hc run`.
@@ -27,12 +32,15 @@ Non-objectifs
 - Tokens et contexte des agents Codex et OpenCode : seul Claude Code est lu en v1.
 - Pas de pourcentage de remplissage du contexte (la taille de fenêtre par modèle n'est pas dans les transcripts).
 - ArmadAI n'exécute toujours rien.
+- M4 : pas de toasts ni de barre d'état dans cette étape (présents dans le mod de référence, absents de la maquette validée) ; pas de son ; pas de réglage utilisateur ni de fichier de réglages (le mod n'écrit rien) ; pas d'autre thème que le pirate et son clair/sombre ; un navire par état quel que soit le programme de l'agent (pas de sprite propre à Codex ou OpenCode).
 
 Anti-objectifs
 - `link` n'écrit jamais dans `~/.config/herdr-app` et n'appelle jamais `hc` ni `herdr-app`.
 - Aucun élément ArmadAI visible, aucun appel à `armadai`, pour un agent hors d'un projet ArmadAI.
 - Le cœur ne dépend d'aucun nom, fichier ou format d'ArmadAI.
 - Le mod ne garde ni n'affiche aucun texte de conversation : des nombres et un nom de modèle seulement.
+- M4 : aucun élément repris d'un autre mod (dessin, image, nom, texte, palette recopiée) ni d'une franchise pirate connue (personnages, navires, noms, logos, citations). Les images sont dessinées de zéro pour ce mod ; le README le dit.
+- M4 : l'habillage ne doit pas alourdir le panneau au point de coûter plus qu'une liste (une seule source d'animation pour tous les agents, arrêtée fenêtre cachée) ni cacher une donnée de M1 à M3 derrière un dessin.
 
 ## 3. Contraintes
 
@@ -41,6 +49,21 @@ Anti-objectifs
 - Rien de privé ni de chemin de machine dans les dépôts publics ; sortie machine versionnée (champs ajoutés, rien renommé) ; CHANGELOG `Unreleased` et `docs/wiki/herdr.md` dans armadai pour tout changement visible.
 - Licences : `herdr-armadai` est sous MIT, armadai sous PolyForm Noncommercial (décision du 2026-12-07). Conséquences : (1) le mod ne copie aucun code d'armadai ; (2) ce qui passe d'armadai au mod est le contrat (`contract.json`) et un document d'exemple, traités en 4.5 ; (3) le README du mod dit que sa couche ArmadAI appelle le binaire `armadai`, soumis à sa propre licence, que le mod ne redistribue pas.
 - Essais réels : dans la Herdr.app de Dimitri, éléments `trial-*`, `trial.sh` + `TRIAL.md` en anglais, sorties `OK` / `DIFFERENT` / `OBSERVED:`, fermeture par id exact ; résumé à Dimitri en français.
+
+Contraintes de M4 (thème pirate) :
+- **Régime (b) d'`armadai-rules` inchangé** : le test de contenu du dossier du mod s'applique tel quel (entrées simples `.js`, `.json`, `.svg` seulement, aucun `fetch`, aucune écriture, aucun `sh -c`, `hc` et `exec` aux listes fermées) ; aucun réseau, aucune écriture, aucun nouvel appel de programme.
+- **Images SVG en fichiers dans le dossier du mod**, jamais construites ni écrites à l'exécution ; un SVG ne contient ni script, ni référence externe, ni image incorporée (vérifié par test).
+- **Animation native, sans minuterie** (décision de Dimitri, 2026-12-07, « Natif d'abord (Recommandé) ») : `.loop`, `.spin`, `.transition` de Herdr, qui tournent sans script et « stop when not shown » (AGENTS.md l. 1293-1301), donc arrêtées fenêtre cachée par Herdr lui-même. Pas de `cx.timer.every` pour l'animation (Herdr : « Animate natively, never with a timer », relevé par `lead` dans AGENTS.md). Les minuteries de données de M1 à M3 restent, avec leurs gardes.
+- **Clair et sombre** : suivent le mode de Herdr, sans réglage du mod ni rechargement, par `theme()` (couleurs nommées identiques en clair et en sombre) et, pour les images en couleurs d'origine, par un jeu de fichiers par mode (mécanisme exact à mesurer en M4.1).
+- **Cœur et couche** : la règle « la chaîne `armadai` n'apparaît pas dans le cœur » reste : le navire d'agent, la jauge, le butin et le canon vivent dans le cœur ; la carte au trésor (flows) et le badge vivent dans les fichiers `armadai-*`.
+- **Images** : dessinées pour ce mod, sous la licence MIT du dépôt `herdr-armadai` ; aucun fichier copié d'ailleurs.
+- **Textes visibles** : en anglais, dans `labels.js` seulement, validés par Dimitri (liste proposée en 4.8).
+
+Faits mesurés de M4 (lecture du 2026-12-07 de `~/.config/herdr-app/AGENTS.md`, `herdr.d.ts` et `gpui-kit.d.ts` par un agent d'exploration, recherche par mots-clés : un passage sans ces mots a pu échapper ; lignes citées de ces trois fichiers) :
+- Une image d'un mod se référence depuis `~/.config/herdr-app` : `image("mods/<nom>/logo.svg")` (couleurs d'origine, ne se teinte pas) ou `svg("mods/<nom>/icon.svg")` (**teintée par la couleur du texte**, donc un glyphe d'une couleur ; `text_color(...)` la colore) (AGENTS.md l. 1152-1156 ; gpui-kit l. 20322-20338). Le chemin ne dépend pas du fichier JS. L'extension `.svg` dans le dossier du mod est documentée (AGENTS.md l. 1120).
+- Animation : AGENTS.md l. 1293-1301 dit « **Animate natively, never with a timer.** Every redraw of a mod redraws the whole window, so `cx.timer.every(90, () => cx.notify())` for a spinner costs real battery », et propose `.frames([...strings], ms)` (texte seulement), `svg(arc).spin(ms)` (rotation continue, `ms` au moins 100), `.loop("opacity"|"width"|"height"|"left"|"top", {from, to, period})` (minimum 100 ms, environ 30 images par seconde, seulement quand l'élément est dessiné) et `.transition(...)`. Aucune méthode `rotate`, `scale` ni `transform` n'a été trouvée.
+- `theme()` rend `Record<string, string>` : couleurs nommées (`background`, `surface`, `accent`, `working`, `blocked`, `done`, `idle`, …), « Light and dark themes name the same colors, so a mod that uses them follows both » (herdr.d.ts l. 370-375). Il ne dit pas si le mode est clair ou sombre ; `settings()` avec un champ `dark` est cité (AGENTS.md l. 1405-1411) : à mesurer.
+- Aucune limite de taille, de poids ni de nombre de fichiers SVG trouvée. Ce que `text_color` fait à un SVG multicolore : non trouvé. Si un SVG « manquant ou invalide au premier chargement » est rechargé à la sauvegarde : AGENTS.md l. 1155.
 
 Faits mesurés (lecture du 2026-12-07 de `~/.config/herdr-app/AGENTS.md` et `herdr.d.ts`, herdr-app 0.1.20, hc 0.1.23 ; lignes 940-1059 de AGENTS.md non lues) :
 - Un mod est `~/.config/herdr-app/mods/<nom>/` avec `mod.json` (`place`: `right|left|top|bottom|none`, `size`, `title`, `focusable`, `palette`, `overlay`) et `main.js` : classe qui étend `View`, `init(props, cx)`, `render(cx)`, minuteries `cx.timer.every(ms, …)`.
@@ -107,7 +130,47 @@ Dépôt **herdr-armadai** (PR de son propre flux) :
 - **M2, transcripts** : `transcript.js`, vue des tokens/cache/contexte, fixtures, README (ce qui est lu hors du dossier).
 - **M3, couche ArmadAI** : détection, Flows, badges, copie de `contract.json` et fixture, tests de contrat.
 
-Ordre : A1, M1, M2, M3 (M3 a besoin du contrat de A1 ; M1 répond au besoin de départ).
+- **M4, thème pirate** (décidé le 2026-12-07, après M3) : voir 4.8.
+
+Ordre : A1, M1, M2, M3, M4 (M3 a besoin du contrat de A1 ; M1 répond au besoin de départ ; M4 habille ce que M1 à M3 affichent). **Le tag `v0.1.0` de `herdr-armadai` se pose à la fusion de M4**, pas de M3 (Dimitri : « Après, avant la 0.1.0 »).
+
+### 4.8 M4 : thème pirate
+
+Maquette validée : planche « Piste pirate : la flotte ». Ce que le panneau montre, et ce qu'il dessine :
+
+| Donnée du panneau | Dessin |
+|---|---|
+| agent `idle` | navire **à l'ancre**, qui tangue doucement |
+| agent `working` | navire **sous voiles**, vagues qui défilent ; plus il travaille longtemps, plus il est loin du port (selon le temps dans l'état, borné) |
+| agent `blocked` | navire **pavillon haut** : pavillon rouge et `!` qui pulse |
+| agent `done` | navire **au port**, trésor |
+| flow et étape courante (couche ArmadAI) | **carte au trésor** en haut, une ✕ sur l'étape courante |
+| contexte du dernier tour | **jauge ronde** |
+| coût | **butin** |
+| commande longue | **canon à mèche** qui brûle tant qu'elle tourne, mèche éteinte quand elle est finie |
+
+- **Qui dessine** : décidé par Dimitri, « Un agent, je valide (Recommandé) » : un constructeur dessine les SVG, Dimitri valide chaque image à l'essai.
+- **Images** : 2 fichiers SVG par état d'agent (fondu natif), dessinés de zéro, en versions claire et sombre si elles sont en couleurs d'origine (`image()`), un seul jeu si ce sont des glyphes teintés (`svg()`). Emplacement (le dossier du mod est plat depuis M1) : sous-dossier ou préfixe de nom, tranché en M4.1 d'après ce que le test d'entrées et Herdr admettent.
+- **Module pur `frames.js`** (cœur) : choisit, pour un état et un mode, les 2 fichiers à superposer ; testé sous `node --test`. Les noms de fichiers viennent d'une table du module, et un test vérifie que chaque nom cité existe dans le dossier. Il ne lit aucune horloge : le temps passe dans l'animation native, pas dans le module.
+- **Mécanisme d'animation** : décidé par Dimitri le 2026-12-07, « Natif d'abord (Recommandé) » : animations natives de Herdr par défaut, sans minuterie : fondu entre 2 images superposées (`.loop` sur l'opacité), tangage par `.loop` sur `left`/`top`, rotation par `.spin` ; 2 images par état. Une minuterie qui échange les images (technique de la référence) n'entre que si l'essai montre le natif trop pauvre, et seulement après mesure de son coût (M4.1 le mesure d'avance, sans l'adopter) ; ce serait alors une nouvelle décision de Dimitri.
+- **Mode** : voir les contraintes ; `render` est relancé quand le thème change (« theme » figure dans les données vives, AGENTS.md l. 1264-1267).
+- **Lisibilité sans couleur ni mouvement** : chaque navire garde son mot d'état (`labels.js`) ; la silhouette de chaque état diffère des autres (ancre, voiles, pavillon, port) ; la première image de chaque état, fixe, suffit à les distinguer.
+- **Découpage de M4** (M4.3 ne s'ouvre qu'après la fusion de M3) :
+  - **M4.1, mesure** (`adapter-specialist`) : ce que gpui-kit rend d'un `.svg` et d'un `image()` du dossier du mod (référence, taille, scintillement), le mode clair ou sombre, le coût en CPU de chaque mécanisme d'animation avec 1, 5 et 10 agents ; consigné au plan. Si l'image ne s'affiche pas, ou scintille, la suite revient à Dimitri avant tout dessin.
+  - **M4.2, images** : dessin des SVG (qui les dessine : question ouverte) et leur test.
+  - **M4.3, vues** (`cli-specialist`) : `frames.js`, habillage des sections, carte au trésor, clair et sombre, README (dit « dessiné de zéro »).
+- **Textes visibles** (anglais) : **[texte validé]**, Dimitri, 2026-12-07, « Tout thématiser (Recommandé) », liste telle quelle :
+
+| Où | Proposition |
+|---|---|
+| état `idle` | `at anchor` |
+| état `working` | `under sail` |
+| état `blocked` | `flag up` ; ligne d'alerte `needs you` |
+| état `done` | `in port` |
+| commande en cours / finie | `fuse lit` / `fuse out` (durée et code de sortie inchangés) |
+| sections | `Fleet` (Agents), `Chart` (Flows), `Cannons` (Long commands), `Hold` (Metrics) |
+| contexte, coût | `context`, `loot` (montant `$<n.nn>`) |
+| valeur absente | `—` (inchangé) |
 
 ### 4.7 Tests
 - armadai : golden de `link`, test de contrat (4.5), mutations nommées dans les critères.
@@ -127,6 +190,19 @@ Ordre : A1, M1, M2, M3 (M3 a besoin du contrat de A1 ; M1 répond au besoin de d
 9. `armadai link`, `herdr` actif : `CLAUDE.md` contient la consigne des commandes longues (golden) ; `herdr` absent : `CLAUDE.md` et rapport inchangés ; dans les deux cas `link` n'appelle ni `hc` ni `herdr-app` (faux exécutables, aucun appel).
 10. Contrat : le test d'armadai rougit quand on renomme une clé du contrat dans `json.rs` (ou une étiquette dans `herdr.rs`) ; le test de herdr-armadai rougit quand le mod lit une clé hors de sa copie du contrat ; les deux passent sinon.
 
+Critères de M4 (thème pirate ; la liste 1 à 10 reste celle de A1 à M3, qui doit rester verte après M4). **[essai]** = ne se vérifie qu'à l'essai réel de Dimitri.
+
+11. `herdr-app check` rend 0 sur la copie d'essai habillée, et la liste de `mods/` ne diffère que par `trial-armadai/` (comme le critère 1).
+12. Le test de contenu du dossier du mod passe, et rougit pour : un `.svg` contenant `<script`, une référence `http`, `<image` ou `<foreignObject` ; un fichier d'un autre type (`.png`) ; un `fetch` ajouté. Chaque `.svg` est du XML bien formé.
+13. Test unitaire de `frames.js` : pour chacun des quatre états et chacun des deux modes, les 2 fichiers choisis existent dans le dossier et sont différents l'un de l'autre ; les quatre états donnent quatre jeux de silhouettes différents. Mutation : renommer un fichier, ou rendre deux fois la même image.
+14. Le panneau montre, pour chaque agent, un navire dont la forme correspond à son état (ancre, voiles, pavillon, port) et le mot d'état de `labels.js` à côté, et toute information de M1 à M3 reste présente (temps dans l'état, modèle, contexte, coût, commande, durée, flow). **[essai]**
+15. Animation native : à l'essai, les navires bougent (fondu entre leurs 2 images, tangage d'un agent `idle`, vagues d'un agent `working`) sans que le panneau ralentisse ; fenêtre de Herdr réduite, les lectures de données déjà gardées (3 s, 10 s) s'arrêtent comme avant, et l'animation reprend au retour. Côté test : le dossier du mod ne contient aucun `cx.timer.every` hors des deux minuteries de données déjà permises (mutation : en ajouter un dans `frames.js` ou une vue d'animation fait rougir le test de contenu) ; `frames.js` n'importe ni horloge ni `herdr`. **[essai]** pour le mouvement.
+16. Clair et sombre : changer le mode de Herdr change les images et les couleurs du panneau sans le recharger, et aucun état n'est illisible dans l'un des deux modes. **[essai]**. Côté test : le choix de jeu d'images de `frames.js` rend deux jeux différents pour les deux modes.
+17. Sans la couleur ni le mouvement : image fixe (première image de chaque état) et niveaux de gris, un agent `blocked` se distingue encore d'un agent `idle` par la forme et par le mot. **[essai]** (Dimitri regarde une capture en niveaux de gris que le script produit : ou à l'œil si la capture n'est pas faisable ; question ouverte à l'essai).
+18. Coût : avec 10 agents, le processus Herdr ne consomme pas notablement plus que sans animation ; borne proposée à fixer avec Dimitri à la mesure M4.1 (par rapport au seuil de gêne, pas au temps nominal), relevée par `OBSERVED:` à l'essai, puis comparée sur 5 passes. **[essai]**
+19. Originalité : un test refuse dans le dossier du mod et le README une liste de noms interdits (le mod de référence, son monde, et des franchises pirates connues : liste fixée au plan) ; le README dit « dessiné de zéro » ; Dimitri valide les dessins un à un à l'essai. **[essai]** pour le jugement ; le test ne prouve pas l'originalité, il attrape un nom copié.
+20. Les textes visibles sont exactement ceux de la liste **[texte validé]** de 4.8 (`at anchor`, `under sail`, `flag up`, `needs you`, `in port`, `fuse lit`, `fuse out`, `Fleet`, `Chart`, `Cannons`, `Hold`, `context`, `loot`), comparés en entier par un test de `labels.js` (valeurs distinctes deux à deux), et ne se trouvent que dans `labels.js` (le test de contenu refuse un libellé en dur dans `main.js`, comme pour M1).
+
 ## 6. Risques
 
 - **API de mod non versionnée** : pas de numéro d'API, `.d.ts` réécrits à chaque démarrage ; le mod peut casser à une mise à jour. Parade : `herdr-app check` à chaque essai, version de l'app notée dans le README et `TRIAL.md`, `schema` lu avant d'afficher.
@@ -142,15 +218,27 @@ Ordre : A1, M1, M2, M3 (M3 a besoin du contrat de A1 ; M1 répond au besoin de d
 - **Consigne non suivie** : le modèle peut lancer la commande longue par Bash direct (la prose n'est pas toujours suivie, mesure antérieure) ; visible à l'essai avec un vrai agent, sans garde.
 - **Métriques sans historique** : cumuls Herdr perdus au rechargement du mod ; cumuls de session absents des transcripts (fenêtre de 4 MiO).
 
+Risques de M4 :
+- **Ce que gpui-kit sait vraiment afficher** : la documentation dit que `svg()` est un masque d'une couleur (teinté par le texte) et que `image()` garde les couleurs mais ne se teinte pas ; ce que `text_color` fait à un SVG multicolore n'est pas documenté ; aucune limite de taille trouvée ; rotation, échelle, transformation absentes (seul `.spin`). Un sprite en couleurs oblige à `image()` et donc à deux jeux de fichiers (clair, sombre). Parade : M4.1 mesure avant tout dessin ; si l'image ne s'affiche pas ou scintille, retour à Dimitri.
+- **Coût de l'animation** : Herdr écrit que chaque redessin d'un mod redessine toute la fenêtre et que `cx.timer.every(90, …)` « costs real battery » ; échanger des images par minuterie est exactement ce cas. Parade : animation native (`.loop`, `.spin`) si elle suffit, sinon une seule minuterie lente, arrêtée fenêtre cachée ; mesure à 1, 5 et 10 agents.
+- **Scintillement** : l'échange d'image par minuterie peut clignoter au chargement d'un fichier ; à voir à l'essai, et à mesurer en M4.1 (images déjà chargées ou non).
+- **Charge avec beaucoup d'agents** : une animation par agent multiplie le coût ; parade : une seule source d'animation, critère 15.
+- **Accessibilité** : l'état ne doit pas reposer sur la couleur seule (pavillon rouge) ni sur le mouvement seul (pulsation du `!`) ; parade : mot d'état écrit, silhouettes distinctes, image fixe lisible ; Herdr ne documente pas de préférence « mouvement réduit » (non trouvée) : question ouverte.
+- **Lisibilité clair et sombre** : un dessin lisible dans un mode peut ne plus l'être dans l'autre ; vérifié par Dimitri à l'essai.
+- **Dessin et originalité** : celui qui dessine (constructeur ou autre) peut reproduire sans le savoir un style existant ; parade : critère 19 et validation de Dimitri ; le dessin de zéro est dit dans le README.
+- **Poids du dépôt et du dossier** : jusqu'à 4 états × 2 ou 3 images × 2 modes, soit 16 à 24 fichiers, plus jauge, canon et carte ; chaque fichier reste petit ; le test d'entrées refuse tout autre type.
+- **Calendrier** : M4 retarde le tag `v0.1.0` après M3 ; M3.2 (vues Flows) sera ensuite redessinée par M4.3, donc le travail visuel de M3 est en partie jeté : assumé par Dimitri (« M3 d'abord avec le look actuel »).
+
 ## Essais réels
 
-Un `trial.sh` + `TRIAL.md` par PR, en anglais (sorties `OK` / `DIFFERENT` / `OBSERVED:`), dans la Herdr.app de Dimitri, éléments `trial-*`, espace jetable fermé par id, liste des éléments créés donnée avant. Seul `~/.config/herdr-app/mods/trial-armadai/` est écrit, par chemin exact, copié depuis le clone `herdr-armadai` et retiré par `trash` à la fin ; listes de `mods/` avant et après comparées. A1 : `hc run` et étiquettes mesurés. M1 : agent d'essai dans un dossier sans ArmadAI, commande de 30 s. M2 : Dimitri regarde un de ses agents Claude Code réels dans le panneau ; le script ne lit ni ne copie aucun transcript ni fichier de session, et la comparaison se fait à l'œil avec Claude Code (décision « Tes agents réels (Recommandé) », 2026-12-07). Le cas sans session se joue avec une session `claude` lancée avec un `CLAUDE_CONFIG_DIR` jetable dans sa commande (vrai `HOME`), qui doit afficher `no session found in ~/.claude`. Liste des observations : plan, fin de M2.2. M3 : projet d'essai avec `herdr: true` et session enregistrée, faux `armadai` journalisé, deux agents.
+Un `trial.sh` + `TRIAL.md` par PR, en anglais (sorties `OK` / `DIFFERENT` / `OBSERVED:`), dans la Herdr.app de Dimitri, éléments `trial-*`, espace jetable fermé par id, liste des éléments créés donnée avant. Seul `~/.config/herdr-app/mods/trial-armadai/` est écrit, par chemin exact, copié depuis le clone `herdr-armadai` et retiré par `trash` à la fin ; listes de `mods/` avant et après comparées. A1 : `hc run` et étiquettes mesurés. M1 : agent d'essai dans un dossier sans ArmadAI, commande de 30 s. M2 : Dimitri regarde un de ses agents Claude Code réels dans le panneau ; le script ne lit ni ne copie aucun transcript ni fichier de session, et la comparaison se fait à l'œil avec Claude Code (décision « Tes agents réels (Recommandé) », 2026-12-07). Le cas sans session se joue avec une session `claude` lancée avec un `CLAUDE_CONFIG_DIR` jetable dans sa commande (vrai `HOME`), qui doit afficher `no session found in ~/.claude`. Liste des observations : plan, fin de M2.2. M3 : projet d'essai avec `herdr: true` et session enregistrée, faux `armadai` journalisé, deux agents. M4 : même copie d'essai ; Dimitri regarde 4 agents (un par état) dans les deux modes de Herdr, juge les dessins un à un, relève le CPU (`OBSERVED:`) avec et sans animation, réduit la fenêtre de Herdr pour voir l'animation s'arrêter ; le script ne lit aucun contenu de conversation.
 
 ## Questions ouvertes
 
 - Mesures de A1 : sémantique de `hc run` ; distinction agent / commande par `agents()` ; `labels` dans `terminals()` ; `foreground` dans `hc get --json`.
 - `readTextFile` sur un `.armadai` lien (worktree) ; `_` dans le nom de dossier des transcripts ; sessions reprises ; le mod suit-il un symlink dans `mods/` ; mise en page des vues (maquette au plan).
 - Texte de la consigne et de la ligne de rapport : validés par Dimitri au plan.
+- M4, décidé le 2026-12-07 : qui dessine (« Un agent, je valide (Recommandé) ») ; animation (« Natif d'abord (Recommandé) », 2 images par état) ; textes visibles (« Tout thématiser (Recommandé) », liste de 4.8). Reste ouvert : ce que le natif rend vraiment d'un fondu et d'un tangage (`.loop` sur `left`/`top` et sur l'opacité, mesuré en M4.1) et si l'essai le juge trop pauvre (alors minuterie, coût mesuré, nouvelle décision) ; borne de CPU du critère 18 ; image fixe en niveaux de gris du critère 17 (comment la produire) ; emplacement des SVG (dossier ou préfixe) ; mesure de ce que gpui-kit rend d'un `image()` et d'un `svg()` (M4.1) ; comment lire le mode clair ou sombre ; réglage de mouvement réduit (aucun trouvé).
 
 ## Décisions de Dimitri (2026-12-07)
 
