@@ -32,7 +32,7 @@ See [Link](link.md#the-lot-journal-and-the-session-link).
 
 ### Long commands
 
-With `herdr` on, the `CLAUDE.md` block of `link --target claude` also gets a `### Long commands (Herdr)` paragraph: in a Herdr terminal (`HC_TERMINAL_ID` set), the model starts a command it expects to take more than a minute with `hc run --json --bg --label armadai.job=<short name> -- <command>`, so that its output shows live in a terminal of its own, waits with `hc wait --json <id>` again while `ended` is `false` (`hc wait` gives up after three minutes and still returns 0), takes the exit code from `exit_code` and reads the last lines with `hc read <id> --lines 50`; otherwise it uses the Bash tool. Measured with herdr-app 0.1.20 and hc 0.1.23: `hc run` without `--bg` blocks until the command ends, `hc wait` returns 0 whatever the exit code, and `hc wait --timeout 5` on a longer command returns 0 with `ended: false`. The report line is `instructions in CLAUDE.md: hc run in a Herdr terminal, else Bash; Claude Code decides whether to follow`; the other targets report `herdr long commands: not-compiled (Claude Code only)`, and a project without coordinator `no coordinator: no CLAUDE.md to write the instructions into`. Without `herdr`, nothing changes. `link` never calls `hc`.
+With `herdr` on, the `CLAUDE.md` block of `link --target claude` also asks the model to start a command it expects to take more than a minute with `hc run`, so that its output shows live in a Herdr terminal, then to wait for it with `hc wait --json` until `ended` is `true` (`hc wait` gives up after three minutes and still returns 0; measured with herdr-app 0.1.20 and hc 0.1.23). Without `herdr`, nothing changes, and `link` never calls `hc`.
 
 ## Commands
 

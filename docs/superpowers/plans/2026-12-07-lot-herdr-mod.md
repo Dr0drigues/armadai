@@ -661,6 +661,7 @@ Le contrat se lit à l'exécution par `env!("CARGO_MANIFEST_DIR")` + `../../cont
 | les golden **sans** herdr existants, inchangés (critère 9 : diff nul) | retirer la condition `herdr_enabled()`, ce qui fait rougir tous les golden sans herdr |
 | `herdr_long_commands_report_lines` | changer le statut `Approximated` en `Compiled` ; retirer la ligne des autres cibles |
 | `link_never_calls_herdr_tools` (existant, garde le critère 9) | sans changement de code ; sa mutation est déjà au plan du lot herdr, à rejouer une fois (ajouter un `Command::new("hc")` dans `long_commands_section`) |
+| `herdr_long_commands_without_a_coordinator_is_reported_not_compiled` (`claude.rs`) | changer sa raison ; retirer le `push` |
 | `the_labels_are_those_of_the_contract` | changer `LABEL_STEP` en `"armadai.stage"` |
 | `a_mark_under_herdr_labels_the_terminal` (existant, `flow_record.rs` l. 401, littéraux inchangés) | il doit rester vert après le passage aux constantes, et rougir si `LABEL_FLOW` change |
 
