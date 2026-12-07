@@ -22,7 +22,7 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
     - (2) `main.js` écrit `ArmadaiView` et `armadai-root` hors d'`armadai-name.js` : `/armadai/i` doit être refusé dans `main.js`, sauf dans l'import de `MOD_NAME` ;
     - (3) le plan ne décrit plus le code : corrigé ici (§3.1, §5.1, M1.1 à M1.3, §9 Q4, et la question « `"-c"` » avant M2) ;
     - (4) les libellés de durée sont validés (§9 Q4).
-  - Correctifs (1) et (2) : en cours, par adapter-specialist, en un commit.
+  - Correctifs (1) et (2) : faits en un commit (`ae3df32`), revue de branche approuvée.
 - **Prochaine étape** :
   - nouvelle revue de M1 par reviewer, puis validator ;
   - puis l'essai de M1 (liste de ce qu'il doit observer à la fin de M1.3).
@@ -904,7 +904,7 @@ export function commandDuration(row, now, firstSeenMs = null, firstFinishedMs = 
 | durée d'une commande finie, figée à `endedMs` | utiliser `now` à la place de `endedMs` |
 | **test de contenu** (`test/content.test.js`) sur `mods/armadai/*`, détaillé ci-dessous | un cas refusé par règle (liste ci-dessous) ; chaque cas doit rougir, avec un message qui nomme le fichier |
 
-**Test de contenu, tel que le code l'applique** (`58edcd5`, plus le correctif en cours de la revue de M1) :
+**Test de contenu, tel que le code l'applique** (`58edcd5`, plus le correctif de la revue de M1, `ae3df32`) :
 - **Mots interdits partout** (expressions régulières `\b…\b`) : `fetch`, `writeTextFile`, `localStorage`, `eval`, `Function`, `globalThis`, `constructor`, `self`, `sh -c`, `"-c"`, `fs/promises`, `import(` (import dynamique).
 - **Imports et exports** :
   - aucun `as` dans une liste d'import ou d'export, ni `* as` ;
@@ -916,12 +916,12 @@ export function commandDuration(row, now, firstSeenMs = null, firstFinishedMs = 
   - `run(` seulement avec `"terminal.peek"` ou `"agent.focus"`.
 - **Fermés en M1** :
   - `readTextFile`, sous toute forme ;
-  - `exec`, sous toute forme : correctif en cours de la revue de M1, qui remplace l'ancienne liste `tail|armadai`.
+  - `exec`, sous toute forme : correctif de la revue de M1 (`ae3df32`), qui remplace l'ancienne liste `tail|armadai`.
 
   M2 et M3 les rouvrent chacun avec une liste explicite d'appels permis.
 - **`main.js`** :
   - chaque `exec`, `hc` et `openOverlay` est précédé, dans la même méthode, de `if (checking()) return;`. Les commentaires sont blanchis avant ce contrôle, pour qu'une garde citée en commentaire ne compte pas ;
-  - `/armadai/i` n'apparaît que dans l'import `import { MOD_NAME } from "./armadai-name.js"` : correctif en cours (`ArmadaiView` et `armadai-root` sont à renommer).
+  - `/armadai/i` n'apparaît que dans l'import `import { MOD_NAME } from "./armadai-name.js"` : correctif fait (`ae3df32`) (`ArmadaiView` et `armadai-root` sont à renommer).
 - **Nom du mod** (`nameViolations`) :
   - `armadai-name.js` est exactement `export const MOD_NAME = "armadai";` ;
   - `main.js` l'importe et n'écrit pas `"armadai"` en littéral.
@@ -976,6 +976,8 @@ Ce que l'essai de M1 doit observer (`OBSERVED:` ou `OK`), d'après la revue de b
 PR `feat: core views of the armadai mod`.
 
 ### Tâche M2.1 : lecture des transcripts (`adapter-specialist`, branche `feature/m2-transcripts`)
+
+**Rappel de la revue de M1 (reviewer, à faire dans cette tâche)** : `ae3df32` a retiré `exec` du contrôle de garde `checking()` (`guardViolations`), puisque tout `exec` est refusé en M1. En rouvrant la forme exacte `exec("tail", ["-c", "4194304", <variable>])`, remettre `exec` dans ce contrôle de garde, avec sa mutation (un `exec("tail", …)` hors garde doit rougir).
 
 ```js
 // sessions.js
@@ -1288,7 +1290,7 @@ README du mod (M1.3), sections Install et « What it reads and runs » : **[text
 
   > It rereads them every 3 seconds, in memory, without starting any program.
 
-La phrase du README « starts no program other than `hc`, with the verbs `ls`, `get` and `read` only » devient exacte avec le correctif en cours, qui ferme `exec` en M1. C'était l'écart (1) de la revue de M1.
+La phrase du README « starts no program other than `hc`, with the verbs `ls`, `get` and `read` only » devient exacte avec le correctif `ae3df32`, qui ferme `exec` en M1. C'était l'écart (1) de la revue de M1.
 
 Section du wiki d'armadai, « The Herdr mod », retenue telle quelle :
 
