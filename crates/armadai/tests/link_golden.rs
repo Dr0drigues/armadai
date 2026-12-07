@@ -263,6 +263,16 @@ mod tests {
         );
     }
 
+    /// `herdr: true`: the `### Long commands (Herdr)` paragraph and its report line.
+    #[test]
+    fn the_herdr_long_commands_section_matches_its_golden() {
+        ui_golden(
+            "herdr: true\n",
+            "claude-herdr-long-commands",
+            &["### Long commands (Herdr)", "armadai.job=<short name>"],
+        );
+    }
+
     /// The same with `sessions.journal: true`: the sentence that records the answer.
     #[test]
     fn the_herdr_session_link_with_journal_matches_its_golden() {
@@ -431,6 +441,32 @@ mod tests {
             ],
             "{stdout}"
         );
+    }
+
+    /// Exact report lines of the long commands instruction: Claude approximated, the three
+    /// other targets `not-compiled`; and no line at all without `herdr`.
+    #[test]
+    fn herdr_long_commands_report_lines() {
+        let lines = |herdr: &str| {
+            let dir = herdr_project(herdr);
+            let out = link_all(dir.path(), None, None);
+            let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+            stdout
+                .lines()
+                .filter(|l| l.contains("herdr long commands"))
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            lines("herdr: true\n"),
+            [
+                "claude: herdr long commands: approximated (instructions in CLAUDE.md: hc run in a Herdr terminal, else Bash; Claude Code decides whether to follow)",
+                "codex: herdr long commands: not-compiled (Claude Code only)",
+                "copilot: herdr long commands: not-compiled (Claude Code only)",
+                "opencode: herdr long commands: not-compiled (Claude Code only)",
+            ]
+        );
+        assert_eq!(lines(""), Vec::<String>::new());
     }
 
     /// `link` never runs `hc` nor `herdr-app`, even with both on `PATH` and a terminal id set.

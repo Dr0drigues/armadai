@@ -10,6 +10,7 @@
 
 ### Changed
 
+- With `herdr` on, the block that `link --target claude` writes in `CLAUDE.md` asks the model to start a command it expects to last more than a minute with `hc run`, labelled `armadai.job=<name>`, so that its output shows in a terminal of its own instead of a silent Bash call. `armadai flow status --json` and the labels `armadai.flow`, `armadai.step` and `armadai.job` are now a contract (`contracts/herdr-armadai/contract.json`) kept stable for the Herdr mod `herdr-armadai`. Run `armadai link` to update `CLAUDE.md`. (#PR)
 - Project registries are not carried into the new format, on purpose: `armadai validate` refuses a `registries:` key in `.armadai/project.yaml` (`invalid-yaml`, unknown field), `armadai migrate` reports each source it drops and, for skills and starters, the entries to paste, and registries are declared in your user `registries.yaml` (documented in `docs/wiki/project-format.md`) (#479).
 - The panes opened by `armadai herdr watch` and `armadai herdr open-team` run the `armadai` binary you typed, by its absolute path, instead of the one found in your login `PATH`; if that path cannot be read, they run `armadai` from `PATH` as before.
 - With `herdr` on, the `### Sessions` paragraph that `link --target claude` writes says that the answer of `hc send` arrives as `<hc from="…">…</hc>` or as plain text with no tag (a shell terminal receives plain text). Run `armadai link` to update `CLAUDE.md`.

@@ -42,6 +42,11 @@ fn is_executable(p: &Path) -> bool {
     }
 }
 
+/// The labels of the `contracts/herdr-armadai/contract.json` contract: the Herdr mod reads them.
+pub(crate) const LABEL_FLOW: &str = "armadai.flow";
+pub(crate) const LABEL_STEP: &str = "armadai.step";
+pub(crate) const LABEL_JOB: &str = "armadai.job";
+
 /// `hc label <terminal> armadai.flow=<flow> armadai.step=<step>`, 2 s at most; every failure
 /// (spawn, exit code, delay) is ignored, and nothing of the child reaches our streams.
 pub(crate) fn label_step(hc: &Path, terminal: &str, flow: &str, step: &str) {
@@ -49,8 +54,8 @@ pub(crate) fn label_step(hc: &Path, terminal: &str, flow: &str, step: &str) {
     cmd.args([
         "label",
         terminal,
-        &format!("armadai.flow={flow}"),
-        &format!("armadai.step={step}"),
+        &format!("{LABEL_FLOW}={flow}"),
+        &format!("{LABEL_STEP}={step}"),
     ])
     .stdin(Stdio::null())
     .stdout(Stdio::null())
@@ -72,6 +77,18 @@ mod tests {
         std::fs::write(&p, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
         p
+    }
+
+    #[test]
+    fn the_labels_are_those_of_the_contract() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../contracts/herdr-armadai/contract.json");
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let l = &v["labels"];
+        assert_eq!(l["flow"], LABEL_FLOW);
+        assert_eq!(l["step"], LABEL_STEP);
+        assert_eq!(l["job"], LABEL_JOB);
     }
 
     fn join(dirs: &[&Path]) -> std::ffi::OsString {
