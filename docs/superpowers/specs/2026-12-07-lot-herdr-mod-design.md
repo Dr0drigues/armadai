@@ -36,11 +36,11 @@ Anti-objectifs
 
 ## 3. Contraintes
 
-- Règle durable (2026-12-03) : `~/.config/herdr-app` et `~/.local/share/herdr-core` ne sont jamais touchés ; exception décidée le 2026-12-07 : seul `~/.config/herdr-app/mods/essai-armadai/` peut être écrit, par chemin exact, par `essai.sh`.
+- Règle durable (2026-12-03) : `~/.config/herdr-app` et `~/.local/share/herdr-core` ne sont jamais touchés ; exception décidée le 2026-12-07 : seul `~/.config/herdr-app/mods/trial-armadai/` peut être écrit, par chemin exact, par `trial.sh` (noms en anglais, Dimitri, 2026-12-07, « Passer en anglais (Recommandé) » ; les mesures d'A1.1, jouées avant, ont utilisé `essai-armadai`).
 - Règle du 2026-11-19 sur « un plugin ou une extension d'un outil tiers livré par ArmadAI » : à reformuler par `framer` (décidé). Elle visait un plugin sans logique, inerte hors d'un projet ; un mod général visible partout ne l'y tient pas.
 - Rien de privé ni de chemin de machine dans les dépôts publics ; sortie machine versionnée (champs ajoutés, rien renommé) ; CHANGELOG `Unreleased` et `docs/wiki/herdr.md` dans armadai pour tout changement visible.
 - Licences : `herdr-armadai` est sous MIT, armadai sous PolyForm Noncommercial (décision du 2026-12-07). Conséquences : (1) le mod ne copie aucun code d'armadai ; (2) ce qui passe d'armadai au mod est le contrat (`contract.json`) et un document d'exemple, traités en 4.5 ; (3) le README du mod dit que sa couche ArmadAI appelle le binaire `armadai`, soumis à sa propre licence, que le mod ne redistribue pas.
-- Essais réels : dans la Herdr.app de Dimitri, éléments `essai-*`, `essai.sh` + `ESSAI.md`, fermeture par id exact.
+- Essais réels : dans la Herdr.app de Dimitri, éléments `trial-*`, `trial.sh` + `TRIAL.md` en anglais, sorties `OK` / `DIFFERENT` / `OBSERVED:`, fermeture par id exact ; résumé à Dimitri en français.
 
 Faits mesurés (lecture du 2026-12-07 de `~/.config/herdr-app/AGENTS.md` et `herdr.d.ts`, herdr-app 0.1.20, hc 0.1.23 ; lignes 940-1059 de AGENTS.md non lues) :
 - Un mod est `~/.config/herdr-app/mods/<nom>/` avec `mod.json` (`place`: `right|left|top|bottom|none`, `size`, `title`, `focusable`, `palette`, `overlay`) et `main.js` : classe qui étend `View`, `init(props, cx)`, `render(cx)`, minuteries `cx.timer.every(ms, …)`.
@@ -112,7 +112,7 @@ Ordre : A1, M1, M2, M3 (M3 a besoin du contrat de A1 ; M1 répond au besoin de d
 
 ## 5. Critères d'acceptation
 
-1. `herdr-app check` sur le mod installé sous `~/.config/herdr-app/mods/essai-armadai/` rend 0 (version de l'app notée) ; la liste de `~/.config/herdr-app/mods/` ne diffère de celle d'avant que par ce dossier, retiré par chemin exact après l'essai ; `~/.local/share/herdr-core` inchangé.
+1. `herdr-app check` sur le mod installé sous `~/.config/herdr-app/mods/trial-armadai/` rend 0 (version de l'app notée) ; la liste de `~/.config/herdr-app/mods/` ne diffère de celle d'avant que par ce dossier, retiré par chemin exact après l'essai ; `~/.local/share/herdr-core` inchangé.
 2. Sans `armadai` dans le `PATH`, ou pour des agents hors de tout projet ArmadAI, le mod affiche son cœur et aucun élément ArmadAI (ni badge, ni Flows) ; un faux `armadai` dans le `PATH` n'enregistre aucun appel pour ces agents.
 3. Un clic sur un agent d'un projet sans ArmadAI ouvre une fenêtre qui contient son terminal vivant et ses dernières lignes de `hc read`.
 4. Un terminal lancé par `hc run -- sh -c 'sleep 30; echo fini'` apparaît dans Commandes longues « en cours » avec sa sortie visible pendant l'exécution, puis « terminé » 10 s au plus après la fin, avec une durée entre 30 s et 40 s.
@@ -125,7 +125,7 @@ Ordre : A1, M1, M2, M3 (M3 a besoin du contrat de A1 ; M1 répond au besoin de d
 
 ## 6. Risques
 
-- **API de mod non versionnée** : pas de numéro d'API, `.d.ts` réécrits à chaque démarrage ; le mod peut casser à une mise à jour. Parade : `herdr-app check` à chaque essai, version de l'app notée dans le README et `ESSAI.md`, `schema` lu avant d'afficher.
+- **API de mod non versionnée** : pas de numéro d'API, `.d.ts` réécrits à chaque démarrage ; le mod peut casser à une mise à jour. Parade : `herdr-app check` à chaque essai, version de l'app notée dans le README et `TRIAL.md`, `schema` lu avant d'afficher.
 - **Version de Herdr** : le wiki cite 0.1.16 / 0.1.18, la lecture du jour 0.1.20 (hc 0.1.23) ; lignes 940-1059 non lues.
 - **Format des transcripts** : non documenté, déjà large (21 types de lignes), propre à Claude Code ; parade 4.2 (clés optionnelles, « format non reconnu », fixtures). Un renommage de `usage` dans une version de Claude Code vide la vue, il ne la casse pas.
 - **Appariement terminal / session** : `foreground` de `hc get` et pid de `sessions/*.json` non mesurés ; sessions reprises ou compactées ; sans appariement sûr, pas de chiffre.
@@ -133,14 +133,14 @@ Ordre : A1, M1, M2, M3 (M3 a besoin du contrat de A1 ; M1 répond au besoin de d
 - **Mod général non isolé** : « trusted code », visible dans tous les projets, d'où la lecture seule et les tests de contenu.
 - **Licences mêlées** : un `contract.json` ou une fixture copiés d'armadai (PolyForm Noncommercial) dans un dépôt MIT sans mention claire laisseraient un doute aux utilisateurs du mod ; parade 4.5 (faits d'interface, mention de provenance et de licence, exemple inventé) ; aucun code copié.
 - **Dérive de contrat entre deux dépôts** : une sortie d'armadai change et le mod reste sur l'ancienne copie ; parade : test d'armadai + job de comparaison à chaque tag + schéma lu à l'exécution.
-- **Essai et nom du mod** : le mod s'appelle `armadai`, la copie d'essai `essai-armadai` ; un nom écrit en dur dans `mod.json` (`palette` → `mod.open {name:"armadai"}`) ou dans un layout ouvrirait le vrai mod : pas de `palette` en v1, et le nom lu depuis `props` dans le code.
+- **Essai et nom du mod** : le mod s'appelle `armadai`, la copie d'essai `trial-armadai` ; un nom écrit en dur dans `mod.json` (`palette` → `mod.open {name:"armadai"}`) ou dans un layout ouvrirait le vrai mod : pas de `palette` en v1, et le nom lu depuis `props` dans le code.
 - **Minuteries** : elles tournent fenêtre cachée ; un `exec` par projet et un `tail` par agent toutes les 3 s coûtent ; `window()?.visible`, `watchFolder`, lecture des transcripts espacée (10 s proposé).
 - **Consigne non suivie** : le modèle peut lancer la commande longue par Bash direct (la prose n'est pas toujours suivie, mesure antérieure) ; visible à l'essai avec un vrai agent, sans garde.
 - **Métriques sans historique** : cumuls Herdr perdus au rechargement du mod ; cumuls de session absents des transcripts (fenêtre de 4 MiO).
 
 ## Essais réels
 
-Un `essai.sh` + `ESSAI.md` par PR, dans la Herdr.app de Dimitri, éléments `essai-*`, espace jetable fermé par id, liste des éléments créés donnée avant. Seul `~/.config/herdr-app/mods/essai-armadai/` est écrit, par chemin exact, copié depuis le clone `herdr-armadai` et retiré par `trash` à la fin ; listes de `mods/` avant et après comparées. A1 : `hc run` et étiquettes mesurés. M1 : agent d'essai dans un dossier sans ArmadAI, commande de 30 s. M2 : une session `claude` d'essai (vrai `HOME`, `CLAUDE_CONFIG_DIR` jetable dans sa commande : le mod ne la trouve alors pas, cas de « — » ; puis une session au dossier par défaut), comparaison des nombres au transcript. M3 : projet d'essai avec `herdr: true` et session enregistrée, faux `armadai` journalisé, deux agents.
+Un `trial.sh` + `TRIAL.md` par PR, en anglais (sorties `OK` / `DIFFERENT` / `OBSERVED:`), dans la Herdr.app de Dimitri, éléments `trial-*`, espace jetable fermé par id, liste des éléments créés donnée avant. Seul `~/.config/herdr-app/mods/trial-armadai/` est écrit, par chemin exact, copié depuis le clone `herdr-armadai` et retiré par `trash` à la fin ; listes de `mods/` avant et après comparées. A1 : `hc run` et étiquettes mesurés. M1 : agent d'essai dans un dossier sans ArmadAI, commande de 30 s. M2 : une session `claude` d'essai (vrai `HOME`, `CLAUDE_CONFIG_DIR` jetable dans sa commande : le mod ne la trouve alors pas, cas de « — » ; puis une session au dossier par défaut), comparaison des nombres au transcript. M3 : projet d'essai avec `herdr: true` et session enregistrée, faux `armadai` journalisé, deux agents.
 
 ## Questions ouvertes
 
