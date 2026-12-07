@@ -210,6 +210,7 @@ impl Compiler for LegacyCompiler {
         }
         super::journal_not_compiled(r, t, project);
         super::session_link_not_compiled(r, t, project);
+        super::herdr_long_commands_not_compiled(r, t, project);
         if project.manifest.ui.status_line {
             r.push(
                 t,

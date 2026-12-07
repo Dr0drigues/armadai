@@ -1,0 +1,6 @@
+steps:
+  write: { agent: writer }
+  check: { agent: checker, states: [approved, rejected] }
+links:
+  - { from: write, to: check }
+  - { from: check, to: write, when: rejected }

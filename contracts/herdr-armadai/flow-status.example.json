@@ -1,0 +1,62 @@
+{
+  "schema": "armadai.flow-status/1",
+  "session": {
+    "id": "s1",
+    "started_at": "2026-10-22T09:15:00Z",
+    "last_event_at": "2026-10-22T09:16:01Z"
+  },
+  "runs": [
+    {
+      "flow": "review",
+      "lot": "7",
+      "status": "in-progress",
+      "steps": [
+        {
+          "step": "write",
+          "agent": "writer",
+          "mark": "done",
+          "sign": "✓",
+          "state": "done",
+          "note": null,
+          "ref": null
+        },
+        {
+          "step": "check",
+          "agent": "checker",
+          "mark": "running",
+          "sign": "●",
+          "state": null,
+          "note": null,
+          "ref": null
+        }
+      ],
+      "loops": [
+        {
+          "from": "write",
+          "to": "check",
+          "times": 2
+        }
+      ],
+      "transitions": [
+        {
+          "at": "2026-10-22T09:15:21Z",
+          "from": "write",
+          "to": "check",
+          "state": "done"
+        },
+        {
+          "at": "2026-10-22T09:15:41Z",
+          "from": "check",
+          "to": "write",
+          "state": "rejected"
+        },
+        {
+          "at": "2026-10-22T09:16:01Z",
+          "from": "write",
+          "to": "check",
+          "state": "done"
+        }
+      ]
+    }
+  ]
+}

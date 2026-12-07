@@ -1,0 +1,160 @@
+=== CLAUDE.md ===
+<!-- armadai:begin -->
+LEAD_SYSTEM_MARKER — you coordinate the team.
+
+## Instructions
+
+LEAD_INSTRUCTIONS_MARKER — delegate, then synthesize.
+
+## Delegation
+
+Delegate with the Agent tool, naming the subagent by its id.
+
+### Agents
+
+- `dev`: Writes code: "small" functions
+
+### Flow `ship`
+
+Steps:
+
+- `build` (agent `dev`, states: blocked)
+- `plan` (agent `lead`)
+
+Transitions:
+
+- `plan` -> `build`
+- `build` -> `plan` when `blocked`
+
+### Long commands (Herdr)
+
+If `HC_TERMINAL_ID` is set in your environment (a Herdr terminal), run a command you expect to take more than a minute (a test suite, a build, a benchmark) with `hc run --json --bg --label armadai.job=<short name> -- <command>` instead of the Bash tool, so that its output shows live in a terminal of its own. Then wait for it with `hc wait --json <id>`, again while its `ended` is `false` (it gives up after three minutes and still returns 0), take the command's exit code from its `exit_code`, and read its last lines with `hc read <id> --lines 50`, where `<id>` is the terminal id that `hc run --json` printed (field `address`). Otherwise, run it with the Bash tool.
+
+### Marking delegations
+
+Start the `description` of every Agent call to an agent that holds a step with `[<flow>/<step>#<lot>]`, for example `[lot/plan#12] write the plan`. `#<lot>` is optional: it names one batch of work (up to 40 letters, digits, `.` or `-`; `Y2` and `y2` are two lots), so that two batches of one flow stay apart in `armadai flow status`. A free agent needs no marker. Ask the agent to end its reply with `REF: <ref>` after its `STATE:` line when it produced something to point at (a branch, a merge request): up to 64 letters, digits or `._/#-`. Under policy.delegation: strict the gate refuses a delegation without it.
+<!-- armadai:end -->
+
+=== .claude/agents/dev.md ===
+---
+name: dev
+description: "Writes code: \"small\" functions"
+model: sonnet
+disallowedTools: WebFetch, WebSearch
+skills:
+- review
+---
+DEV_SYSTEM_MARKER — you write the code.
+
+### Style
+
+DEV_SUBSECTION_MARKER — small functions.
+
+## Verdict
+
+End your reply with exactly one line `STATE: <state>`, where <state> is one of: blocked.
+
+=== .claude/settings.json ===
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cargo fmt"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "armadai __claude-policy-gate"
+          }
+        ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "armadai __record-flow-event",
+            "async": true
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "armadai __record-flow-event",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "armadai __record-flow-event",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "armadai __record-flow-event",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "armadai __record-flow-event",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}
+
+=== .claude/skills/review/SKILL.md ===
+---
+name: review
+description: Review checklist
+---
+REVIEW_MARKER
+
+=== report ===
+claude: agent dev: compiled
+claude: agent dev capability shell=ask: approximated (Claude Code asks per project/session permission, not per agent)
+claude: agent dev capability web=deny: compiled (disallowedTools)
+claude: agent dev skills: compiled (preloaded through the subagent `skills` field)
+claude: agent lead: compiled (coordinator, rendered into CLAUDE.md)
+claude: agent lead tier: not-compiled (the coordinator runs as the main session (CLAUDE.md), not as a subagent)
+claude: agents tags: not-compiled (informational, no Claude Code field; 1 agent: dev)
+claude: agents temperature: not-compiled (no equivalent in Claude Code subagents; 1 agent: dev)
+claude: automation fmt: compiled (hook PostToolUse in .claude/settings.json)
+claude: flow recording: compiled (hooks SubagentStart, SubagentStop, PreToolUse (SubagentHandback, Agent|Task), UserPromptExpansion in .claude/settings.json)
+claude: flow ship: approximated (rendered as guidance in CLAUDE.md; delegation topology enforced by the gate)
+claude: flow ship step build: approximated (states and on_failure rendered as guidance)
+claude: herdr long commands: approximated (instructions in CLAUDE.md: hc run in a Herdr terminal, else Bash; Claude Code decides whether to follow)
+claude: policy delegation=strict: compiled (enforced: delegation topology, by the PreToolUse gate)
+claude: skill review: compiled

@@ -1,0 +1,1235 @@
+# Plan du lot herdr-mod (2026-12-07)
+
+Spec : `docs/superpowers/specs/2026-12-07-lot-herdr-mod-design.md` (commit c1395f2). Cadre : établi par `framer` le 2026-12-07 (hors dépôt). Ses réponses de Dimitri (section 6) et sa correction de la spec (section 7) sont reprises ici. Journal : `armadai journal show --lot herdr-mod`.
+
+Deux dépôts :
+- **armadai**, branche `feat/herdr-mod`, une PR : **A1** ;
+- **herdr-armadai** (`Dr0drigues/herdr-armadai`, public, MIT, vide), trois PR : **M1** (le cœur), **M2** (les transcripts), **M3** (la couche ArmadAI).
+
+Ordre : A1, puis M1, M2, M3. M3 a besoin du contrat d'A1. M1 répond au besoin de départ.
+
+Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a validés le 2026-12-07 ; ses réponses sont en section 9, « Décisions ». Si une mesure d'A1.1 impose de changer un texte, il revient à Dimitri avant d'entrer dans un golden.
+
+**État (2026-12-07, tête `adfc2fe`).**
+- Plan validé : onze décisions de Dimitri, section 9.
+- A1.1 à A1.4 sont faites et approuvées par guardian. A1.4 : Dimitri a répondu « Ne rien ajouter (Recommandé) » pour le `.gitignore` d'armadai.
+- reviewer a rejeté la branche A1 pour le plan et la spec seulement : le code est conforme. Les corrections de ce rejet ne relancent aucune tâche :
+  - les essais à venir passent en `trial.sh`, `TRIAL.md`, `trial-*` et `mods/trial-armadai/`, avec les sorties `OK`, `DIFFERENT` et `OBSERVED:` (§1.6, essai de M1, Q5, §5.0 ; spec §3, critère 1, risques, « Essais réels ») ;
+  - les deux textes du wiki déjà validés sont versés en §9, Q4 ;
+  - §8.2 cite maintenant le texte écrit dans « Flow label » ;
+  - le plan et la spec n'ont plus de tiret cadratin, sauf la valeur affichée `—` de Q4.
+- Prochaine étape : nouvelle revue d'A1 par reviewer, puis validator.
+- Règle du lot, posée par Dimitri : « avant de commit/push, on fera une passe sur .gitignore ».
+  - Aucun push de `feat/herdr-mod` avant la tâche A1.4.
+  - Aucun commit dans herdr-armadai avant que Dimitri ait relu le `.gitignore` proposé en §5.0.
+
+---
+
+## 0. Corrections de la spec
+
+| Spec | Correction | Source |
+|---|---|---|
+| §4.3 « `exec("armadai", ["--version"])` une fois, résultat gardé » | `armadai --version` n'est appelé qu'après la détection d'un premier projet (un `.armadai/project.yaml` lisible), avec `cwd` = la racine de ce projet, une fois par démarrage du mod. Avant cette détection, aucun appel. | Dimitri, 2026-12-07 (cadre §6.1 et §7) ; règle (b) d'`armadai-rules` |
+| Critère 7 « le faux `armadai` n'est appelé qu'avec `flow status --json` » | Il est appelé avec `--version` (une fois, après la première détection, `cwd` = la racine) puis avec `flow status --json` (`cwd` = la racine, une fois par cycle). Aucun autre appel. | idem |
+| §3, champs de `mod.json` : « `title` » | AGENTS.md n'a pas de clé `title` au premier niveau de `mod.json`. `title` n'existe que dans une entrée `palette` (l. 1130). Le mod n'en met pas. | extrait 2.2 |
+| §4.1 « `hc get --json` `created_ms` », §4.2 « champ `foreground` » | Ni AGENTS.md ni `herdr.d.ts` ne documentent `hc get`, `created_ms` ni `foreground`. On les mesure en A1.1. S'ils sont absents, on prend le repli de la section 6. | extraits 2.4 et 2.6 |
+| §4.7 test de contenu | Ajout : aucun `exec`, `hc` ni écriture tant que `checking()` est vrai. `init()` tourne pour de vrai pendant `herdr-app check` (extrait 2.3). | extrait 2.3 |
+| §4.5 « fixture copiée avec la version d'armadai en en-tête » | Un document JSON n'a pas d'en-tête. La provenance et la licence de la fixture sont portées par `contract.json` (clé `files`). La fixture reste un document réel de `flow status --json`, inchangé. | Dimitri, 2026-12-07, Q10 « contracts/herdr-armadai/ (Recommandé) » |
+| Branche du clone `herdr-armadai` | Le clone local est sur une branche `main` sans commit. Le tronc sera `master` (cadre §6.6). | mesure Explore du 2026-12-07 |
+
+---
+
+## 1. Contraintes globales (toutes les tâches)
+
+Chaque spécialiste charge `armadai-rules` avant de commencer. Ce qui suit ne la recopie pas : cela précise ce qu'elle exige pour ce lot.
+
+1. **Mesure, pas raisonnement.** Chaque test ajouté ou changé a sa mutation nommée dans sa tâche. On la joue, on constate le rouge, on restaure, puis on reporte la sortie vue.
+   - Côté Rust : on restaure avec une mtime neuve (`touch`), et on lance `cargo build` avant tout essai au binaire.
+   - Côté JS : `node --test` n'a pas de cache, donc la règle de mtime ne s'applique pas. Une mutation se restaure par `git checkout -- <fichier>`, jamais par `git stash`.
+2. **Barrière armadai** (A1) : `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --no-fail-fast`, `cargo build -p armadai-core`, `cargo build -p armadai-model`. On utilise un `CARGO_TARGET_DIR` privé au worktree. On lit le code retour de chaque commande, sans aucun tube.
+3. **Barrière herdr-armadai** (M1 à M3), à lancer à la racine du clone : `mise exec -- npm ci`, `mise exec -- npx biome ci .`, `mise exec -- node --test`. Même règle de code retour. `herdr-app check` ne se lance qu'en local, par le validator (sauf A1.1). La CI n'a pas Herdr.
+4. **Outils tiers dans les tests.**
+   - armadai : faux `hc` et faux `herdr-app` en tête de `PATH`, qui journalisent leurs appels. Les tests existants `link_never_calls_herdr_tools` et `herdr_cli.rs` servent de modèle.
+   - herdr-armadai : aucun test ne lance un processus. `host.js` est le seul module qui importe `herdr`. Tous les autres modules reçoivent leurs effets en paramètre (`exec`, `hc`, `readTextFile`, `now`). Les tests leur passent de **faux `hc`** et de **faux `armadai`** : des fonctions qui journalisent `{cmd, args, cwd}` et rendent une sortie fixée. « Hors projet : aucun appel » se vérifie sur ce journal.
+   - L'essai réel (validator) utilise un vrai faux exécutable `armadai` journalisé dans le `PATH`.
+5. **Temps.**
+   - Aucun test JS ne lit l'horloge : `now` est injecté.
+   - Une borne réelle (essai) se fixe par rapport au seuil du défaut (critères 4, 5, 8 : 10 s, 2 s), et sa stabilité se vérifie sur 5 passes.
+6. **Lecture seule de Herdr.**
+   - Rien n'est écrit dans `~/.config/herdr-app` ni dans `~/.local/share/herdr-core`.
+   - Seule exception : `~/.config/herdr-app/mods/trial-armadai/`, par chemin exact, par `trial.sh`, retiré par `trash` à la fin. Le script compare la liste de `mods/` avant et après.
+   - Les éléments de Herdr créés s'appellent tous `trial-*`. Leur liste est imprimée avant le premier.
+   - Chaque essai réel est un `trial.sh` accompagné d'un `TRIAL.md`, en anglais (code, messages, sorties). Le script imprime `OK` ou `DIFFERENT` par bloc, `OBSERVED:` pour un bloc qui ne fait que relever, puis un résumé à coller. Lead résume à Dimitri en français.
+   - Source : règle d'`armadai-rules`, Dimitri, 2026-12-07 (« Passer en anglais (Recommandé) »). Elle vaut pour les essais à venir. Les mesures d'A1.1 (§4, §8.1 à §8.3) ont été jouées avant elle et gardent leurs noms `essai-*`.
+7. **Rien de privé** dans les deux dépôts publics : aucun chemin de machine, aucun nom de projet réel, aucun texte de conversation dans les fixtures. Les fixtures de transcripts portent les clés réelles, des valeurs inventées et aucun texte.
+8. **Licences.** Le mod ne copie aucun code d'armadai. Seuls `contract.json` et `flow-status.example.json` traversent d'un dépôt à l'autre (spec §4.5).
+9. **Commits.** Conventional Commits, un seul type par sujet, en anglais. Aucun `Co-Authored-By`.
+   - **Passe `.gitignore` avant commit et push** (Dimitri, 2026-12-07 : « avant de commit/push, on fera une passe sur .gitignore ») :
+     - armadai : aucun push de `feat/herdr-mod` avant la tâche A1.4 ;
+     - herdr-armadai : aucun commit avant que Dimitri ait relu le `.gitignore` de §5.0.
+   - armadai : lead commite, pas pendant qu'un agent construit dans le même worktree.
+   - herdr-armadai : même règle, une branche `feature/*` par PR, squash sur `master`.
+10. **Domaines de herdr-armadai.** Répartition décidée par Dimitri (Q6, « adapter + cli (Recommandé) ») :
+    - `adapter-specialist` prend tout ce qui lit un format tiers : API Herdr, transcripts de Claude Code, contrat d'armadai. Cela couvre `host.js`, les modules de données, le test de contenu et les tests de contrat.
+    - `cli-specialist` prend ce que l'utilisateur voit et manipule : la vue (`main.js`, `mod.json`), les libellés, le README, le CHANGELOG et l'outillage du dépôt.
+    - Raison : `adapter-specialist` a pour consigne de vérifier chaque format natif dans la documentation officielle. Ici, cette documentation est `herdr.d.ts`.
+
+---
+
+## 2. Extraits de la documentation officielle (Herdr.app)
+
+Ils ont été lus le **2026-12-07**, en lecture seule, par un agent Explore. Il s'agit des copies locales écrites par l'app à chaque démarrage. La version de l'app, `0.1.20`, vient de `update-notes.json` (`"last_run": "0.1.20"`) : AGENTS.md ne porte aucune ligne de version.
+
+Les fichiers lus :
+
+| Fichier | Modifié le | Taille | Lignes |
+|---|---|---|---|
+| `~/.config/herdr-app/AGENTS.md` | 2026-12-04 09:07:54 | 94 383 octets | 1511 |
+| `~/.config/herdr-app/herdr.d.ts` | 2026-12-04 08:35:54 | 31 003 octets | 560 |
+| `~/.config/herdr-app/gpui-kit.d.ts` | 2026-11-25 | 797 752 octets | non compté |
+
+Les extraits sont recopiés mot pour mot. Les agents suivants les vérifient ici et ne relisent pas les pages. Un passage manquant se consigne à la suite, avec sa date.
+
+### 2.1 Confiance, mods tiers, interdits
+AGENTS.md l. 1488-1490 :
+> Mods are trusted code: commands and network access (including `fetch`) are unrestricted.
+> Other built-ins: `localStorage` (shared by mod and props), `console.log`, `fetch`,
+> `import * as fs from "fs/promises"` (read in home, write under `~/.config/herdr-app`).
+
+AGENTS.md l. 668-670 :
+> 1. Read the recipe and every file before writing anything. Before adding,
+>    tell the person if a mod reaches the network, runs programs (`exec`,
+>    `hc`) or reads files outside its own folder.
+
+AGENTS.md l. 39-41 :
+> You can't: use HTML, CSS, a web view, Node APIs or `setTimeout`; draw
+> outside your block except through overlays; change how a terminal itself
+> draws text; read or change other mods' code at run time.
+
+### 2.2 Structure d'un mod, dock, rechargement
+AGENTS.md l. 1116-1120 :
+> ```
+> ~/.config/herdr-app/mods/<name>/
+>   main.js       the mod's view, if it has one
+>   link.js       the terminal link handler, if it has one
+>   mod.json      where it first appears: { "place": "right" | "left" | "top" | "bottom" | "none", "size": 320 }
+>   *.js, *.svg   more modules ("./ui.js"), its own icons
+> ```
+
+AGENTS.md l. 1138-1151 :
+> - The first time Herdr sees a folder, it docks one copy per `mod.json` into
+>   the shown layout (`"none"`: only where a layout or another mod puts it).
+>   After that, the layouts decide. Saving any file reloads every copy in place
+>   (not files the app writes: `jsconfig.json`, `.d.ts`, hidden ones,
+>   `node_modules`). The old build's tasks and timers stop: a loop ends at its
+>   next `cx` use. A broken save keeps the old version running and shows in
+>   `herdr-app status`; its top-level code has already run, so keep side effects
+>   on `globalThis` out of the module's top level.
+> - A copy starts the first time it shows, then stays alive while its block is in
+>   the layout, shown or not (a hidden column, the other child of a stack, a pane
+>   in another tab or behind a zoom): switching back finds it as it was. Its
+>   timers keep running while hidden, so poll gently. […]
+
+AGENTS.md l. 1129-1133 (palette) :
+> - `"palette"` in `mod.json` adds entries each time the command palette opens.
+>   For example, `"palette": [{ "title": "TUI sessions", "command": "mod.open", "args": { "name": "tui-sessions" }, "words": "agents" }]`.
+>   […] Use `mod.open {name}` to open a mod as an overlay, […]
+
+### 2.3 Vérification
+AGENTS.md l. 58-62 :
+> - `herdr-app check <mod folder>` loads a mod once and checks its initial
+>   description and eager native elements, including virtual lists and motion.
+>   It does not lay out the mod or run deferred rows, nested renders, or later
+>   async states. Never call a mod done without a passing check; also try it
+>   in the app.
+
+AGENTS.md l. 1221-1224 :
+> `init()` runs for real during a check. Import `checking` from `"herdr"` and
+> use `if (checking()) return;` before starting helpers or writing files.
+> `checking()` is true throughout a check and false in a live window.
+> `exec`, `hc` and `writeTextFile` still run during checks and warn when called.
+
+### 2.4 exec, hc, fichiers
+herdr.d.ts l. 4-17 :
+> ```ts
+> export interface ExecResult {
+>   code: number;
+>   stdout: string;
+>   stderr: string;
+> }
+>
+> /** Runs a program with the user's real environment (HOME, PATH, auth). 8 MiB output.
+>  *  `timeout`: milliseconds, defaults to 30,000, capped at 600,000 (10 minutes).
+>  *  `on`: on that machine (a space's `machine`) through herdr-core, its home by default.
+>  *  Rejects when it can't start (not installed, no such folder, the machine is unreachable). */
+> export function exec(command: string, args?: string[], options?: { cwd?: string; on?: string | null; timeout?: number }): Promise<ExecResult>;
+>
+> /** Runs `hc` (herdr-core) with the given arguments. Add "--json" for machine output. */
+> export function hc(args: string[]): Promise<ExecResult>;
+> ```
+
+herdr.d.ts l. 27-29 :
+> ```ts
+> /** Reads UTF-8 text (up to 1 MiB), or null if absent. Runs off the UI thread.
+>  *  `on`: from that machine (a space's `machine`). */
+> export function readTextFile(path: string, options?: { on?: string | null }): Promise<string | null>;
+> ```
+
+AGENTS.md l. 1459-1462 et 1470-1474 :
+> - Files: `readTextFile(path, { on })` (here, or on that machine),
+>   `writeTextFile(path, text, expected)` (here only), and
+>   `watchFolder(dir)` (here only; poll a remote space's folder): resolves with the changed paths the next time anything
+>   under `dir` changes. […]
+>   The returned promise also has `cancel()`: keep it and cancel when you stop
+>   showing the folder. […]
+>   `cx.spawn(async (cx) => { for (;;) { await watchFolder(dir); this.reload(); cx.notify(); } })`.
+
+AGENTS.md l. 1468 :
+> At most 64 folders can have pending watches at once; further folders reject.
+
+### 2.5 Données vives et re-rendu
+AGENTS.md l. 1264-1267 :
+> - `main.js` default-exports a class extending `View`. `init(props, cx)` runs
+>   once; `render(cx)` describes the UI and runs again after `cx.notify()` and
+>   whenever Herdr's live data changes (spaces, agents, terminals, focus,
+>   theme, shared state). Don't poll those.
+
+herdr.d.ts l. 166-210 (extrait) :
+> ```ts
+> export interface Program {
+>   /** The table's key, e.g. "claude", "nvim", "shell", "program" (not listed), "agent". */
+>   key: string;
+>   […]
+>   shell: boolean;
+>   agent: boolean;
+> }
+>
+> export interface AgentInfo {
+>   address: string;
+>   pane: string;
+>   […]
+>   status: Status;
+>   /** Epoch milliseconds when the agent's reported state last changed.
+>    *  Looking at a done agent leaves this alone. Null if the core omits the initial
+>    *  time (as with older cores for remote agents). */
+>   since: number | null;
+>   /** What the agent reported (OSC 7501 `app`), e.g. "claude-code", "pi", "codex". */
+>   app: string | null;
+>   program: Program;
+>   /** The terminal's title. */
+>   title: string;
+>   […]
+> }
+>
+> /** Terminals whose program reports a status (agents), in space, tab, pane order. Live. */
+> export function agents(): AgentInfo[];
+> ```
+
+herdr.d.ts l. 263-270 :
+> ```ts
+> /** Every core terminal as `hc ls --json` describes it (address, argv, name, template, parent,
+>  *  labels, state, ...), with `status` as a plain word, the agent's report in `report`, and
+>  *  `program` (see Program). […] Live. */
+> export function terminals(): (Record<string, any> & TerminalSelectionState)[];
+> ```
+
+herdr.d.ts l. 235-237 (`PaneInfo`) :
+> ```ts
+>   /** Its live folder, and the git branch there. */
+>   cwd: string | null;
+>   branch: string | null;
+> ```
+
+AGENTS.md l. 160-169 :
+> - **Agents** are terminals whose program reports a status (OSC 7501):
+>   `working`, `blocked`, `idle`, or `done` […]
+> - **Sub-agents** are terminals an agent started with `hc run`: the core
+>   records the starter as `parent` (see `terminals()`). […] They belong to their
+>   parent's tab without a pane; the default sidebar shows them,
+>   `terminal.peek` opens one, `terminal.keep` gives one a pane.
+
+AGENTS.md l. 146-149 :
+> - Every terminal is a core terminal. Herdr labels the ones it starts with
+>   `herdr.space=<id>` and `herdr.tab=<id>`. **A terminal with those
+>   labels shows up there**, even one you start yourself:
+>   `hc run --keep --label herdr.space=<id> --label herdr.tab=<id> -- claude`.
+
+### 2.6 hc
+AGENTS.md l. 1499-1500 :
+> - `hc ls --json`, `hc read t3 --lines 50`, `hc run --json --cwd <dir> --label k=v -- <cmd>`,
+>   `hc label t3 k=v`, `hc send t3 "text"`, `hc wait t3`. `hc --help` for all.
+
+`hc get`, `created_ms` et `foreground` n'apparaissent dans aucun des trois fichiers (recherche du 2026-12-07). `hc run --bg` est utilisé par `armadai herdr open-team` (`crates/armadai/src/cli/herdr.rs`) mais n'est pas documenté dans AGENTS.md.
+
+### 2.7 Fenêtres, overlays, minuteries
+herdr.d.ts l. 445-447 (`OverlaySpec.layout`) :
+> ```ts
+>   /** Blocks as in layouts/*.json (`{ terminal: "t7" }` blocks too), instead of `mod`. Its mods get
+>    *  `props().overlay`. Esc goes to its terminals (agents use it), so give it a way to close.
+>    *  Closes itself when its terminal ends. */
+> ```
+
+AGENTS.md l. 1441-1443 :
+> A window can hold a layout, terminals too: a terminal keeps its presses
+> (selecting text), so give it a mod block to drag by, a title bar:
+> `openOverlay({ kind: "window", key: "t7", width: 600, height: 400, layout: { type: "column", children: [{ type: "block", size: { px: 28 }, content: { mod: "my-titlebar" } }, { type: "block", content: { terminal: "t7" } }] } })`.
+
+AGENTS.md l. 1301-1305 :
+> Timers are for data (a clock, a fetch), and only as often
+> as what they show changes. Mod timers keep running while the window is
+> hidden. To pause a stream or poll, check `window()?.visible` in the timer
+> and stop when it turns false. Read it in `render` and restart when true.
+> `window()` is null when there is no window (`herdr-app check`), so use `?.`.
+
+gpui-kit.d.ts l. 20669-20673 :
+> ```ts
+>     /**
+>      * Calls `handler(cx)` every `ms`. The interval is measured from the end of
+>      * one call, so a slow handler delays the next tick instead of stacking.
+>      */
+>     every(ms: number, handler: (cx: AsyncContext) => void, opts?: import("gpui-shell").TaskOptions): Task;
+> ```
+
+Les lignes 940 à 1059 d'AGENTS.md (non lues par la spec) traitent des clés de `settings.json`. Elles ne disent rien de `hc run`, des étiquettes, de `terminals()` ni de `foreground`. La seule mention d'un lien symbolique (l. 1021-1023) concerne `~/.local/bin/herdr-app`, pas `mods/`.
+
+---
+
+## 3. Diagrammes
+
+### 3.1 Les modules du mod et ce que chacun a le droit d'appeler
+
+```mermaid
+flowchart LR
+  subgraph herdr["Herdr.app"]
+    LIVE["agents() terminals() panes()"]
+    EXEC["exec / hc / readTextFile / watchFolder"]
+  end
+  MAIN["main.js (View, vues)"] -->|import| HOST["host.js (seul import de 'herdr')"]
+  HOST --> LIVE
+  HOST --> EXEC
+  MAIN -->|instantanés + now| CORE["agents.js, metrics.js (cœur, purs)"]
+  MAIN -->|exec, readTextFile injectés| TR["sessions.js, transcript.js (M2, purs)"]
+  MAIN -->|exec, readTextFile injectés| LAYER["armadai-detect.js, armadai-flows.js (M3)"]
+  LAYER -->|noms de clés| CONTRACT["armadai-contract.js (copie de contract.json)"]
+  TR -->|"tail -c 4194304"| EXEC
+  LAYER -->|"armadai --version, flow status --json"| EXEC
+  CORE -.->|"aucune chaîne 'armadai'"| CORE
+```
+
+Seuls `main.js` et `host.js` importent `herdr` ou `gpui-kit`. Tout le reste est pur et se teste sous `node --test` avec des fonctions injectées. Les fichiers de la couche ArmadAI commencent par `armadai-`. Le test de contenu interdit la chaîne `armadai` dans tout autre fichier, sauf `main.js`, qui compose le cœur et la couche. Le cœur ne dépend donc d'aucun nom d'ArmadAI (anti-objectif 3).
+
+### 3.2 Séquence d'un rafraîchissement du mod
+
+```mermaid
+sequenceDiagram
+  participant H as Herdr (données vives)
+  participant V as main.js (View)
+  participant C as agents.js / metrics.js
+  participant D as armadai-detect.js
+  participant F as armadai-flows.js
+  participant T as sessions.js / transcript.js
+  participant X as host.js (exec, hc, readTextFile)
+  H->>V: render(cx) à chaque changement de agents(), terminals(), panes()
+  V->>C: instantané (agents, terminals, now)
+  C-->>V: lignes Agents, Commandes longues, temps par état
+  V->>D: cwd des panes des agents
+  D->>X: readTextFile(<dir>/.armadai/project.yaml), en remontant, cache par cwd
+  X-->>D: texte ou null
+  alt aucun projet pour aucun agent
+    D-->>V: couche invisible, aucun appel à armadai
+  else premier projet détecté
+    D->>X: exec("armadai", ["--version"], {cwd: racine}), une fois
+    X-->>D: code 0, sinon rejet (couche invisible)
+    D-->>V: racines et agents de chaque racine
+  end
+  loop cx.timer.every(3000), sauf si window()?.visible === false ou checking()
+    V->>X: hc(["read", t, "--lines", "40"]) par commande en cours affichée
+    V->>F: une fois par racine
+    F->>X: exec("armadai", ["flow", "status", "--json"], {cwd: racine})
+    X-->>F: stdout
+    F-->>V: runs (schema vérifié), sinon « schéma inconnu »
+  end
+  Note over V,F: watchFolder(<racine>/.armadai/state/claude) relance F aussitôt
+  loop cx.timer.every(10000), mêmes gardes
+    V->>T: par agent Claude Code
+    T->>X: hc(["get", t, "--json"]) puis readTextFile(<config>/sessions/<pid>.json)
+    T->>X: exec("tail", ["-c", "4194304", <transcript>])
+    X-->>T: fin du transcript
+    T-->>V: modèle et 4 compteurs, sinon « — » ou format non reconnu
+  end
+```
+
+Le diagramme montre trois choses.
+- **Les listes viennent de Herdr sans polling.** Le cœur se recalcule à chaque `render`.
+- **La couche ArmadAI reste derrière la détection.** Tant qu'aucun `project.yaml` n'est lu, la branche `alt` ne fait aucun `exec` d'`armadai`, `--version` compris. C'est la correction de §4.3.
+- **Seuls deux minuteurs font des `exec`.** Le premier tourne toutes les 3 s (`hc read`, `flow status`), le second toutes les 10 s (transcripts). Ils s'arrêtent tous deux fenêtre cachée et pendant `herdr-app check`.
+
+Le chemin `hc get` → `sessions/<pid>.json` dépend de la mesure A1.1 ; le repli est en section 6.
+
+### 3.3 La consigne côté armadai
+
+```mermaid
+flowchart LR
+  PY[".armadai/project.yaml (herdr: true)"] -->|herdr_enabled()| CL["compile/claude.rs"]
+  CL -->|"### Long commands (Herdr)"| MD["CLAUDE.md (bloc ArmadAI)"]
+  CL -->|ligne approximated| REP["rapport de link"]
+  MD -->|le modèle suit ou non| AG["agent Claude Code"]
+  AG -->|"hc run --json --bg --label armadai.job=<nom> -- <cmd>"| HC["herdr-core"]
+  HC -->|terminal enfant, parent = l'agent| MOD["mod : Commandes longues"]
+```
+
+`link` écrit du texte et rien d'autre : il n'appelle ni `hc` ni `herdr-app`. Le test existant `link_never_calls_herdr_tools` le garde. La forme exacte de l'appel `hc run` (`--bg`, `--keep`) dépend de A1.1.
+
+---
+
+## 4. PR A1 (armadai, `feat/herdr-mod`)
+
+### Tâche A1.1 : mesures dans Herdr.app (`adapter-specialist`)
+
+**But.** Mesurer les cinq points que la spec laisse ouverts, avant tout code :
+- `hc run` : son code retour, si le terminal reste après la fin, et ce que fait `hc wait` ;
+- la distinction entre agent et commande ;
+- la présence de `labels` dans `terminals()` et dans `hc ls --json` ;
+- `foreground` dans `hc get --json` ;
+- si Herdr suit un lien symbolique dans `mods/`.
+
+En plus, on mesure la lecture d'un `.armadai` qui est un lien, le comportement de `hc run` sans `--bg`, et ce que l'app écrit d'elle-même.
+
+**Qui joue quoi.**
+- L'architecte ne joue rien et le spécialiste non plus.
+- Le spécialiste écrit le script ci-dessous dans un dossier jetable (`scratch.sh new herdrmod-mesures-script`), avec un `MESURES.md` court. Il complète uniquement ce que la sortie de `hc --help` impose de corriger.
+- Lead remet le script à Dimitri, qui le lance dans un terminal de **sa** Herdr.app et colle le résumé. Il se lance depuis une racine qui a `.claude/skills/armadai-rules/scripts/scratch.sh`. `/.claude/` est ignoré par git : le worktree ne l'a que si `link` y a tourné. Sinon, on le lance depuis le checkout principal d'armadai, et le script le vérifie.
+- Le spécialiste consigne les résultats en section 8 de ce plan, datés, avec la sortie vue. Il en tire les conséquences listées en 8.2.
+
+**Éléments créés** (imprimés par le script avant le premier) :
+- les terminaux `essai-run-a`, `essai-run-b`, `essai-run-c` et `essai-run-d`, enfants du terminal qui lance le script ;
+- le lien `~/.config/herdr-app/mods/essai-armadai` ;
+- une overlay du mod de sonde, qui se ferme seule ;
+- un dossier jetable sous `$TMPDIR`.
+
+Le script retire le lien par chemin exact et tue les terminaux par leur id.
+
+**Écrit** : rien dans le dépôt. Les résultats vont en section 8 de ce plan, et lead commite `docs: herdr-mod measurements in the lot plan`.
+
+**Le script** (`mesures-herdr.sh`). Le spécialiste n'en corrige la syntaxe que sur la foi de `help-*.txt`, et il note chaque correction.
+
+```bash
+#!/usr/bin/env bash
+# mesures-herdr.sh: lot herdr-mod, task A1.1. Reads Herdr, writes only in a scratch folder
+# and at the exact path ~/.config/herdr-app/mods/essai-armadai (a symlink, removed at the end).
+set -u
+need() { command -v "$1" >/dev/null || { echo "ABSENT: $1"; exit 2; }; }
+need hc; need herdr-app; need jq; need perl
+[ -n "${HC_TERMINAL_ID:-}" ] || { echo "run this in a terminal of Herdr.app"; exit 2; }
+[ -f .claude/skills/armadai-rules/scripts/scratch.sh ] || { echo "run from the armadai worktree root"; exit 2; }
+MODS="$HOME/.config/herdr-app/mods"; LINK="$MODS/essai-armadai"
+if [ -e "$LINK" ] || [ -L "$LINK" ]; then echo "$LINK already exists: stop"; exit 2; fi
+OUT=$(bash .claude/skills/armadai-rules/scripts/scratch.sh new herdrmod-mesures) || exit 2
+cat <<EOF
+Elements created: terminals essai-run-a, essai-run-b, essai-run-c, essai-run-d (children of $HC_TERMINAL_ID);
+symlink $LINK -> $OUT/probe; one overlay of mod essai-armadai (closes itself); folder $OUT.
+EOF
+read -r -p "Enter to go on, Ctrl-C to stop " _
+lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }          # macOS has no timeout(1)
+entry() { hc ls --json | jq --arg t "$1" '[.. | objects | select(.address? == $t or .id? == $t)] | first'; }
+idof() { jq -r '.address // .id // .terminal // empty' <<<"$1"; }
+
+# 0. versions and manuals
+{ herdr-app --version; hc --version; } >"$OUT/versions.txt" 2>&1
+for c in "" run get wait read label kill rm; do hc $c --help >"$OUT/help-${c:-hc}.txt" 2>&1; done
+herdr-app commands >"$OUT/herdr-app-commands.txt" 2>&1
+/bin/ls -la "$MODS" >"$OUT/mods-before.txt"; touch "$OUT/t0"; sleep 1
+
+# 1. hc run --bg: id, labels, parent, foreground, read during and after, hc wait
+jA=$(lim 20 hc run --json --bg --name essai-run-a --label essai.job=essai-a -- \
+      sh -c 'echo essai-start; sleep 8; echo essai-end; exit 3' 2>"$OUT/run-a.err"); echo "$?" >"$OUT/run-a.code"
+echo "$jA" >"$OUT/run-a.json"; TA=$(idof "$jA")
+sleep 2
+[ -n "$TA" ] && hc label "$TA" essai.flow=f1 essai.step=s1 >"$OUT/label-a.txt" 2>&1
+sleep 1
+entry "$TA" >"$OUT/ls-a-during.json"
+hc get "$TA" --json >"$OUT/get-a-during.json" 2>&1
+hc read "$TA" --lines 5 >"$OUT/read-a-during.txt" 2>&1
+FG=$(jq -r '[.. | objects | .foreground? // empty][0] // empty | if type=="object" then (.pid // empty) else . end' "$OUT/get-a-during.json" 2>/dev/null)
+[ -n "$FG" ] && /bin/ps -o pid=,command= -p "$FG" >"$OUT/fg-a.txt" 2>&1
+t1=$(date +%s); lim 30 hc wait "$TA" >"$OUT/wait-a.txt" 2>&1; echo "code=$? seconds=$(( $(date +%s) - t1 ))" >"$OUT/wait-a.code"
+sleep 2
+entry "$TA" >"$OUT/ls-a-after.json"; hc get "$TA" --json >"$OUT/get-a-after.json" 2>&1
+hc read "$TA" --lines 5 >"$OUT/read-a-after.txt" 2>&1
+
+# 2. hc run --bg --keep: still there after the end?
+jB=$(lim 20 hc run --json --bg --keep --name essai-run-b -- sh -c 'echo essai-b; exit 4' 2>"$OUT/run-b.err")
+TB=$(idof "$jB"); sleep 3
+entry "$TB" >"$OUT/ls-b-after.json"; hc read "$TB" --lines 5 >"$OUT/read-b-after.txt" 2>&1
+lim 30 hc wait "$TB" >"$OUT/wait-b.txt" 2>&1; echo "code=$?" >"$OUT/wait-b.code"
+
+# 3. hc run without --bg: does it block until the end, what does it print?
+t1=$(date +%s); lim 20 hc run --json --name essai-run-c -- sh -c 'sleep 3; echo essai-c; exit 5' \
+  >"$OUT/run-c.out" 2>"$OUT/run-c.err"; echo "code=$? seconds=$(( $(date +%s) - t1 ))" >"$OUT/run-c.code"
+
+# 4. probe mod: agents() vs terminals(), labels, reading through a symlinked .armadai
+mkdir -p "$OUT/probe" "$OUT/real-armadai" "$OUT/proj"
+echo 'essai: 1' >"$OUT/real-armadai/project.yaml"; ln -s "$OUT/real-armadai" "$OUT/proj/.armadai"
+echo '{ "place": "none" }' >"$OUT/probe/mod.json"
+cat >"$OUT/probe/main.js" <<EOF
+import { View, div } from "gpui-kit";
+import { agents, terminals, readTextFile, writeTextFile, checking, props, closeOverlay } from "herdr";
+const OUT = "$OUT";
+export default class Probe extends View {
+  init(p, cx) {
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      const ag = new Set(agents().map((a) => a.address));
+      const rows = terminals().map((t) => {
+        const mine = String(t.name || "").startsWith("essai-");
+        return { address: mine ? t.address : null, essai: mine, in_agents: ag.has(t.address),
+          program_agent: t.program ? t.program.agent : null, program_key: t.program ? t.program.key : null,
+          has_parent: t.parent != null, keys: Object.keys(t).sort(),
+          labels: mine ? (t.labels ?? null) : null, state: t.state ?? null, status: t.status ?? null };
+      });
+      const viaLink = await readTextFile(OUT + "/proj/.armadai/project.yaml");
+      await writeTextFile(OUT + "/probe.json", JSON.stringify({ rows, via_link: viaLink }, null, 2));
+      this.done = true; cx.notify();
+      const o = props() && props().overlay; if (o) closeOverlay(o);
+    });
+  }
+  render() { return div().child(this.done ? "essai-armadai: written" : "essai-armadai: measuring"); }
+}
+EOF
+herdr-app check "$OUT/probe" >"$OUT/check-dir.txt" 2>&1; echo "code=$?" >"$OUT/check-dir.code"
+# re-run block 1 shortly so a live essai terminal exists while the probe reads terminals()
+jD=$(lim 20 hc run --json --bg --name essai-run-d --label essai.job=essai-d -- sh -c 'sleep 20' 2>/dev/null); TD=$(idof "$jD")
+[ -n "$TD" ] && hc label "$TD" essai.flow=f2 essai.step=s2 >/dev/null 2>&1
+ln -s "$OUT/probe" "$LINK"
+herdr-app check "$LINK" >"$OUT/check-link.txt" 2>&1; echo "code=$?" >"$OUT/check-link.code"
+herdr-app do mod.open --name essai-armadai >"$OUT/open.txt" 2>&1; echo "code=$?" >"$OUT/open.code"
+for _ in $(seq 1 30); do [ -f "$OUT/probe.json" ] && break; sleep 1; done
+if [ ! -f "$OUT/probe.json" ]; then
+  echo "probe.json missing: does an essai-armadai overlay show? Copy its text here, then Enter."
+  read -r PROBE_SEEN; echo "$PROBE_SEEN" >"$OUT/probe-seen.txt"
+fi
+
+# 5. foreground pid of each agent terminal -> does <~/.claude>/sessions/<pid>.json exist? (booleans only)
+hc ls --json | jq -r '[.. | objects | select(has("address")) | .address] | .[]' 2>/dev/null | while read -r a; do
+  pid=$(hc get "$a" --json 2>/dev/null | jq -r '[.. | objects | .foreground? // empty][0] // empty | if type=="object" then (.pid // empty) else . end')
+  [ -n "$pid" ] && [ -f "$HOME/.claude/sessions/$pid.json" ] && echo "session-file-for-foreground=yes" || echo "session-file-for-foreground=no"
+done | sort | uniq -c >"$OUT/fg-sessions.txt"
+
+# 6. what the app wrote by itself since t0 (paths only), cleanup by exact id / path
+find "$HOME/.config/herdr-app" "$HOME/.local/share/herdr-core" -maxdepth 3 -newer "$OUT/t0" -print >"$OUT/written-by-app.txt" 2>/dev/null
+[ -L "$LINK" ] && rm -- "$LINK"                      # the symlink alone, never its target
+for t in "$TA" "$TB" "$TD"; do [ -n "$t" ] && { hc kill "$t"; hc rm "$t"; } >/dev/null 2>&1; done
+TC=$(hc ls --json | jq -r '[.. | objects | select(.name? == "essai-run-c") | (.address // .id)][0] // empty')
+[ -n "$TC" ] && { hc kill "$TC"; hc rm "$TC"; } >/dev/null 2>&1
+/bin/ls -la "$MODS" >"$OUT/mods-after.txt"
+
+echo "== SUMMARY (paste this) =="
+echo "versions: $(tr '\n' ' ' <"$OUT/versions.txt")"
+echo "1 run --bg: code=$(cat "$OUT/run-a.code") json-keys=$(jq -c 'keys' <<<"$jA" 2>/dev/null) id=$TA"
+echo "1 ls during: keys=$(jq -c 'keys' "$OUT/ls-a-during.json") labels=$(jq -c '.labels' "$OUT/ls-a-during.json") parent=$(jq -c '.parent' "$OUT/ls-a-during.json") state=$(jq -c '.state' "$OUT/ls-a-during.json") argv=$(jq -c '.argv' "$OUT/ls-a-during.json")"
+echo "1 get during: keys=$(jq -c 'keys' "$OUT/get-a-during.json" 2>/dev/null) labels=$(jq -c '.labels' "$OUT/get-a-during.json" 2>/dev/null) created_ms=$(jq -c '.created_ms' "$OUT/get-a-during.json" 2>/dev/null) foreground=$FG -> $(cat "$OUT/fg-a.txt" 2>/dev/null)"
+echo "1 read during: $(tr '\n' '|' <"$OUT/read-a-during.txt")"
+echo "1 wait: $(cat "$OUT/wait-a.code") out=$(tr '\n' '|' <"$OUT/wait-a.txt")"
+echo "1 after end: ls=$(jq -c '{state, exit_code: (.exit_code // .exit // null)}' "$OUT/ls-a-after.json") read=$(tr '\n' '|' <"$OUT/read-a-after.txt")"
+echo "2 --keep after end: ls=$(jq -c '{state}' "$OUT/ls-b-after.json") read=$(tr '\n' '|' <"$OUT/read-b-after.txt") wait=$(cat "$OUT/wait-b.code")"
+echo "3 run without --bg: $(cat "$OUT/run-c.code") out=$(tr '\n' '|' <"$OUT/run-c.out")"
+echo "4 probe: $(jq -c '.rows' "$OUT/probe.json" 2>/dev/null || cat "$OUT/probe-seen.txt") via_link=$(jq -c '.via_link' "$OUT/probe.json" 2>/dev/null)"
+echo "4 check dir=$(cat "$OUT/check-dir.code") link=$(cat "$OUT/check-link.code") open=$(cat "$OUT/open.code") $(head -1 "$OUT/open.txt")"
+echo "5 foreground -> sessions file: $(tr '\n' ' ' <"$OUT/fg-sessions.txt")"
+echo "6 written by the app since t0: $(wc -l <"$OUT/written-by-app.txt") paths; mods/ unchanged: $(diff -q "$OUT/mods-before.txt" "$OUT/mods-after.txt" >/dev/null && echo yes || echo NO)"
+echo "folder kept for the record: $OUT (remove with scratch.sh rm once read)"
+```
+
+**Ce qu'il faut relever** (section 8.1), avec la décision que chaque mesure commande :
+
+| # | Mesure | Ce qu'elle décide |
+|---|---|---|
+| 1 | Clés de la sortie de `hc run --json --bg`, et le nom du champ d'id | la consigne (`<id>`), puis `agents.js` |
+| 1 | `labels` dans l'entrée `hc ls --json` pendant l'exécution, et dans `hc get --json` | le badge M3 : lu dans `terminals()`, ou repli par `hc get` toutes les 3 s ; correction de la phrase du wiki « `hc ls --json` does not carry them » |
+| 1 | `parent` égal au terminal lanceur ; forme de `argv` et de `state` | la liste des Commandes longues |
+| 1 | `created_ms` et `foreground` dans `hc get --json` ; le pid désigne-t-il `sh` ou `sleep` | la durée d'une commande ; l'appariement M2 |
+| 1 | Code et durée de `hc wait` : attend-il la fin (environ 6 s) ? rend-il le code 3 ? | le texte de la consigne (« follow it with `hc wait` ») |
+| 1 | Entrée et `hc read` après la fin, sans `--keep` | l'état « terminé » et la dernière sortie du critère 4 |
+| 2 | Même chose avec `--keep` | faut-il `--keep` dans la consigne pour lire la sortie après la fin ? |
+| 3 | `hc run` sans `--bg` bloque-t-il, et que rend-il ? | `--bg` dans la consigne |
+| 4 | Sonde : `in_agents` faux et `has_parent` vrai pour `essai-*`, valeurs de `program.agent` et de `program.key`, présence de `labels` dans `terminals()` | la règle agent / commande de `agents.js` |
+| 4 | `via_link` non nul | un `.armadai` qui est un lien se lit par `readTextFile` |
+| 4 | `check-link` à 0 et `probe.json` écrit à travers le lien | Herdr suit un lien dans `mods/` ; `trial.sh` pourra relier au lieu de copier |
+| 4 | `open` à 0 | `herdr-app do mod.open --name` ouvre un mod `place: "none"` (forme pour `trial.sh`) |
+| 5 | Nombre de terminaux dont le pid de premier plan a un fichier `sessions/<pid>.json` | appariement par pid (6.2), ou repli par `cwd` |
+| 6 | Chemins écrits par l'app depuis t0 ; `mods/` inchangé | ce que l'app écrit d'elle-même pendant un essai (question Q5) |
+
+**Tests et mutation.** Aucun test : c'est une mesure. Le guardian relit le script : chemins exacts, aucun `rm -r`, aucune écriture hors du dossier jetable et du lien.
+
+### Tâche A1.2 : le contrat et son test (`cli-specialist`)
+
+`flow status` est une commande. Cette tâche passe avant A1.3, qui lit le contrat.
+
+**Fichiers.**
+- `contracts/herdr-armadai/contract.json`, nouveau, à la racine du dépôt.
+- `contracts/herdr-armadai/flow-status.example.json`, nouveau. C'est le golden produit par le test.
+- `crates/armadai/tests/fixtures/herdr-contract/project/.armadai/…`, nouveau. Le projet d'essai inventé : un flow `review` avec les étapes `write` et `check`, deux agents génériques.
+- `crates/armadai/tests/fixtures/herdr-contract/log.jsonl`, nouveau. Une session `s1` avec un lot, une étape rejetée et une boucle, pour que chaque clé ait au moins une valeur.
+- `crates/armadai/tests/herdr_contract.rs`, nouveau.
+- `docs/wiki/herdr.md` : une section « The Herdr mod » (où trouver le mod, son contrat, version de Herdr lue). Texte à la section 9, Q4.
+- `CHANGELOG.md` : aucune entrée dans cette tâche (voir A1.3).
+
+**Forme de `contract.json`.** C'est une sortie lisible par une machine : elle porte donc une version, et on n'y fait qu'ajouter.
+
+```json
+{
+  "contract": "armadai.herdr-contract/1",
+  "provenance": "armadai 1.0.0-rc.16",
+  "license": "MIT",
+  "files": {
+    "contract.json": "interface facts of armadai, MIT",
+    "flow-status.example.json": "output of armadai flow status --json on an invented test project, MIT"
+  },
+  "binary": "armadai",
+  "project_marker": ".armadai/project.yaml",
+  "labels": { "flow": "armadai.flow", "step": "armadai.step", "job": "armadai.job" },
+  "flow_status": {
+    "args": ["flow", "status", "--json"],
+    "schema": "armadai.flow-status/1",
+    "exit_code_outside_project": 1,
+    "keys": {
+      "schema": "string",
+      "session": "object|null",
+      "session.last_event_at": "string|null",
+      "runs": "array",
+      "runs[].flow": "string",
+      "runs[].lot": "string|null",
+      "runs[].status": "string",
+      "runs[].steps": "array",
+      "runs[].steps[].step": "string",
+      "runs[].steps[].agent": "string",
+      "runs[].steps[].sign": "string",
+      "runs[].steps[].state": "string|null",
+      "runs[].loops": "array",
+      "runs[].loops[].from": "string",
+      "runs[].loops[].to": "string",
+      "runs[].loops[].times": "number"
+    }
+  }
+}
+```
+
+Le spécialiste vérifie le type de chaque clé dans `crates/armadai/src/flow_status/json.rs` (`run`, l. 57-85) et dans le type `Run` : `lot` et `state` peuvent-ils être `null` ? Il corrige le tableau et le note. La provenance est la version d'armadai qui livre ce fichier, celle de `crates/armadai/Cargo.toml` ; un test vérifie l'égalité avec `env!("CARGO_PKG_VERSION")` (décision de Dimitri, « Version du Cargo.toml »). `license` et `files` répondent à la spec §4.5.
+
+**Tests** (`tests/herdr_contract.rs`, avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` jetables) :
+
+| Test | Ce qu'il fait | Mutation qui doit le faire rougir |
+|---|---|---|
+| `every_contract_key_is_in_the_document_with_its_type` | Lance `armadai flow status --session s1 --json` sur la fixture. Pour chaque chemin de `keys`, exige **au moins une** valeur (pas de vérité vide sur un tableau vide), et que chaque valeur trouvée ait un type de l'union. | renommer `"lot"` en `"batch"` dans `json.rs` ; remplacer `"times": times` par `"times": times.to_string()` ; vider `loops` de la fixture |
+| `the_example_is_the_document_of_the_fixture` | Égalité exacte avec `flow-status.example.json` (`UPDATE_GOLDEN=1` régénère, comme `link_golden`). | ajouter un champ à `run()` |
+| `outside_a_project_flow_status_json_exits_with_the_contract_code` | Lance `flow status --json` dans un dossier vide. Le code doit égaler `exit_code_outside_project` et stdout doit être vide. | dans `cli/flow.rs`, rendre `Ok(())` hors projet sous `--json` |
+| `the_contract_is_versioned_and_names_its_files` | `contract` vaut `armadai.herdr-contract/1`, `license` vaut `MIT`, `provenance` vaut `armadai ` + `env!("CARGO_PKG_VERSION")`, et `files` liste exactement les deux fichiers du dossier. | retirer `license` ; changer la version de `provenance` ; ajouter un troisième fichier dans le dossier |
+| `the_example_holds_nothing_private` | Aucun chemin absolu, ni `/Users/` ni `/home/`, aucun `@`, dans l'exemple ni dans la fixture. Le précédent est `replay_fixtures_hold_nothing_private` (`flow_replay.rs`). | mettre un chemin absolu dans une note de la fixture |
+
+Le contrat se lit à l'exécution par `env!("CARGO_MANIFEST_DIR")` + `../../contracts/herdr-armadai`, comme `crates/armadai-model/tests/schema.rs`, et jamais par `include_str!` hors du crate : le crate doit rester publiable.
+
+**Commits.**
+- `test: herdr-armadai contract of flow status --json`
+- `docs: the herdr-armadai mod and its contract in the herdr wiki page`
+
+### Tâche A1.3 : constantes d'étiquettes et consigne des commandes longues (`adapter-specialist`)
+
+**Fichiers.**
+- `crates/armadai/src/herdr.rs`. On ajoute :
+
+  ```rust
+  pub(crate) const LABEL_FLOW: &str = "armadai.flow";
+  pub(crate) const LABEL_STEP: &str = "armadai.step";
+  pub(crate) const LABEL_JOB: &str = "armadai.job";
+  ```
+
+  `label_step` les utilise (`format!("{LABEL_FLOW}={flow}")`). Le test unitaire `the_labels_are_those_of_the_contract` lit `contracts/herdr-armadai/contract.json` à l'exécution (`CARGO_MANIFEST_DIR`) et compare les trois constantes. Le crate étant binaire seul, ce test vit dans `herdr.rs`.
+- `crates/armadai/src/compile/claude.rs` :
+  - une fonction `long_commands_section(project) -> Option<String>`, qui rend `Some` seulement si `project.manifest.herdr_enabled()`, et utilise `LABEL_JOB` ;
+  - son appel à côté de `sessions_section` (l. 565) ;
+  - sa ligne de rapport à côté de celles du session link (l. 248-258).
+- `crates/armadai/src/compile/mod.rs` : la ligne `not-compiled` des autres cibles, sur le modèle de `session_link_not_compiled` (l. 145-157, `report::UI_CLAUDE_ONLY`), comme Dimitri l'a décidé (Q2, « Claude + autres cibles »).
+- `crates/armadai/tests/link_golden.rs`, avec deux tests nouveaux :
+  - `the_herdr_long_commands_section_matches_its_golden` ;
+  - `herdr_long_commands_report_lines` (lignes exactes, quatre cibles).
+- `crates/armadai/tests/golden/link/claude-herdr-long-commands.txt`, nouveau.
+- Les trois golden herdr existants, régénérés, puis relus ligne à ligne : seul le paragraphe nouveau et sa ligne de rapport doivent apparaître.
+- `docs/wiki/herdr.md` :
+  - dans « What `link` writes », une sous-section « Long commands » : texte validé en §9, Q4 (« La raccourcir ») ;
+  - dans « Flow label », ajouter la version de la mesure 8.1 à « `hc ls --json` does not carry them » : texte écrit cité en §8.2.
+- `CHANGELOG.md` : l'entrée `Unreleased / Changed` (Q3).
+
+**Texte de la section** : **[texte validé]**, section 9, Q1, mot pour mot. Lignes de rapport : Q2, option a. Entrée CHANGELOG : Q3. Si A1.1 impose un changement (`--bg`, `--keep`, `hc wait`), le texte revient à Dimitri avant le golden.
+
+**Tests et mutations.**
+
+| Test | Mutation |
+|---|---|
+| `the_herdr_long_commands_section_matches_its_golden` | supprimer l'appel à `long_commands_section` ; changer `LABEL_JOB` |
+| les golden **sans** herdr existants, inchangés (critère 9 : diff nul) | retirer la condition `herdr_enabled()`, ce qui fait rougir tous les golden sans herdr |
+| `herdr_long_commands_report_lines` | changer le statut `Approximated` en `Compiled` ; retirer la ligne des autres cibles |
+| `link_never_calls_herdr_tools` (existant, garde le critère 9) | sans changement de code ; sa mutation est déjà au plan du lot herdr, à rejouer une fois (ajouter un `Command::new("hc")` dans `long_commands_section`) |
+| `herdr_long_commands_without_a_coordinator_is_reported_not_compiled` (`claude.rs`) | changer sa raison ; retirer le `push` |
+| `the_labels_are_those_of_the_contract` | changer `LABEL_STEP` en `"armadai.stage"` |
+| `a_mark_under_herdr_labels_the_terminal` (existant, `flow_record.rs` l. 401, littéraux inchangés) | il doit rester vert après le passage aux constantes, et rougir si `LABEL_FLOW` change |
+
+**Commit** : `feat: long commands run with hc run under herdr`.
+
+### Tâche A1.4 : passe `.gitignore` avant le push (`cli-specialist`)
+
+**Pourquoi.** Règle du lot posée par Dimitri : « avant de commit/push, on fera une passe sur .gitignore ». Tant que lead n'a pas soumis le résultat à Dimitri et que Dimitri ne l'a pas relu, `feat/herdr-mod` ne se pousse pas.
+
+**Ce que le spécialiste mesure** dans le worktree, en lecture seule, sur les commits d'A1.1 à A1.3 :
+- `git status --ignored --porcelain` : aucun dossier de cible, aucune copie jetable, aucun journal, aucun `node_modules` ni fichier de mesure (`mesures-herdr.sh`, `MESURES.md`, `probe.json`) dans le worktree. Ces fichiers vivent sous `$TMPDIR`, jamais dans le dépôt.
+- `git check-ignore -v` sur chaque fichier que le lot ajoute doit ne rien rendre, car ces fichiers doivent être suivis :
+  - `contracts/herdr-armadai/contract.json`
+  - `contracts/herdr-armadai/flow-status.example.json`
+  - `crates/armadai/tests/fixtures/herdr-contract/log.jsonl`
+  - `crates/armadai/tests/fixtures/herdr-contract/project/.armadai/project.yaml`
+  - `crates/armadai/tests/herdr_contract.rs`
+  - `crates/armadai/tests/golden/link/claude-herdr-long-commands.txt`
+  - `docs/superpowers/plans/2026-12-07-lot-herdr-mod.md`
+- `git diff --stat master...HEAD` : la liste des fichiers suivis par la branche, rien d'autre que ce que le plan nomme.
+
+**Ce qu'il propose.** Le `.gitignore` actuel (lu le 2026-12-07) :
+- ignore `/target/`, `/.armadai/` et `/.claude/` (à la racine seulement) et `book/` ;
+- réintègre `crates/armadai/tests/fixtures/**/.armadai/`, donc la fixture du contrat est suivie ;
+- ne nomme ni `contracts/` (qui doit rester suivi), ni `node_modules/`, ni `graphify-out/` et `.graphifyignore`, qui ne doivent jamais être commités (`armadai-rules`).
+
+La proposition, à soumettre à Dimitri par lead avant tout changement :
+
+```gitignore
+# Local knowledge graph (never committed)
+graphify-out/
+.graphifyignore
+```
+
+`node_modules/` n'est pas ajouté : le lot n'introduit aucun outillage Node dans armadai. Le spécialiste rapporte la sortie des trois commandes, le diff proposé et ce qu'il trouverait à ajouter de plus.
+
+**Écrit** : rien avant la relecture de Dimitri. Ensuite, si Dimitri valide un ajout, `.gitignore` reçoit un commit `chore: ignore local graphify output`.
+
+**Tests et mutation.** Aucun test. La vérification est la sortie des trois commandes, relue par le guardian, qui refait `git status --ignored` lui-même.
+
+**Revue et validation d'A1.** Le reviewer relit la branche. Le validator joue la barrière, rejoue les mutations et vérifie les critères 9 et 10 (côté armadai). L'essai réel d'A1 est la mesure A1.1 ; la consigne suivie par un vrai agent se voit à l'essai de M1. Lead pousse la branche, après A1.4 et la relecture de Dimitri, puis ouvre la PR.
+
+---
+
+## 5. Dépôt herdr-armadai
+
+### 5.0 Amorce (lead, avant M1, pas une tâche de spécialiste)
+
+**Première étape : soumettre le `.gitignore` à Dimitri, avant tout commit** (règle du lot, Dimitri, 2026-12-07). Lead lui soumet le texte ci-dessous et n'écrit rien dans le clone avant sa réponse :
+
+```gitignore
+# Node
+node_modules/
+npm-debug.log*
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local only, never committed
+/.armadai/
+/.claude/
+graphify-out/
+.graphifyignore
+/trial*/
+```
+
+Raison de chaque ligne :
+- `node_modules/` : l'outillage Biome, installé par `npm ci`. Le `package-lock.json`, lui, est suivi.
+- `/.armadai/` et `/.claude/` : une équipe locale éventuelle, à la racine seulement, comme dans armadai.
+- `/trial*/` : un dossier d'essai laissé par erreur à la racine. Les essais vivent sous `$TMPDIR`. Le nom suit la règle du 2026-12-07 « Passer en anglais » . Le `.gitignore` a été validé par Dimitri (« ok »), puis cette ligne remplacée par `/trial*/` (« Remplacer par /trial*/ (Recommandé) », 2026-12-07) ; poussé dans herdr-armadai (`56439ca`, `5803db3`).
+
+Rien d'autre n'est ignoré. `contract/`, `test/fixtures/` et `mods/` doivent rester suivis : un test de M1.1 le vérifie (voir M1.1).
+
+**Ensuite**, une fois le `.gitignore` relu, dans le clone, sur une branche `master` neuve (`git switch -c master` ; le clone est sur une `main` sans commit) :
+- `LICENSE` MIT, ligne `Copyright (c) 2026 Dr0drigues` (Q9) ;
+- `README.md` d'une ligne ;
+- `.gitignore` tel que Dimitri l'a validé ;
+- un commit `chore: initial commit`, poussé, puis `master` défini comme branche par défaut (`gh repo edit --default-branch master`).
+
+La protection de `master` (PR obligatoire, squash seul, vérifications `lint`, `test` et `commits` exigées) se pose après la fusion de M1.1, quand les noms des vérifications existent. C'est un réglage du dépôt de Dimitri : lead le fait avec son accord, déjà donné (cadre §6.6).
+
+### 5.1 Structure
+
+```
+herdr-armadai/
+  .githooks/commit-msg          Conventional Commits (written from scratch, Q8)
+  .github/workflows/ci.yml      jobs lint, test, commits (PR)
+  .github/workflows/contract.yml  workflow_dispatch + weekly schedule (M3)
+  .mise.toml                    node = "<24.x.y exact>"
+  package.json  package-lock.json  biome.json  .gitignore
+  LICENSE  README.md  CHANGELOG.md
+  contract/contract.json  contract/flow-status.example.json   (M3, copies)
+  mods/armadai/
+    mod.json  main.js  host.js
+    agents.js  metrics.js                       (M1, core)
+    sessions.js  transcript.js                  (M2, core)
+    armadai-contract.js  armadai-detect.js  armadai-flows.js   (M3, layer)
+  test/*.test.js  test/fixtures/…
+```
+
+Le mod est un dossier plat : AGENTS.md documente `"./ui.js"` à côté de `main.js`, pas de sous-dossier. Le contrat est copié en module JS (`armadai-contract.js`), car l'import d'un `.json` par QuickJS n'est pas documenté. Un test vérifie que ce module égale `contract/contract.json`.
+
+### 5.2 Choix de l'outillage JS (question Q7)
+
+| Option | Paquets nouveaux | Coût |
+|---|---|---|
+| **Biome**, `@biomejs/biome` épinglé exact | 1 paquet, plus ses binaires de plateforme optionnels | lint et format en un seul outil, une seule config ; `biome ci .` échoue sur format et lint ; ne résout pas les imports, donc `herdr` et `gpui-kit` introuvables ne gênent pas |
+| ESLint + Prettier | une dizaine de paquets directs, un arbre de plusieurs centaines | deux configs, plugins, et `eslint-plugin-import` à neutraliser pour `herdr` |
+| oxlint + dprint | 2 outils | lint seul pour oxlint, un second outil pour le format |
+| aucun (`node --check`) | 0 | pas de format, ce qui ne répond pas à « Plus un linter » |
+
+**Recommandation : Biome**, épinglé exact (`--save-exact`), `package-lock.json` commité, `npm ci` en CI. C'est un paquet nouveau, validé par Dimitri (Q7, « Biome + hook neuf (Recommandé) »).
+
+### Tâche M1.1 : outillage du dépôt (`cli-specialist`, branche `feature/m1-core`)
+
+**Fichiers.**
+- `.mise.toml` : `node` à la version 24 exacte, relevée par `mise latest node@24` au moment de la tâche.
+- `package.json` : `"type": "module"`, `"private": true`, `"engines": {"node": ">=24 <25"}`. Les scripts :
+  - `"test": "node --test"`
+  - `"lint": "biome ci ."`
+  - `"format": "biome format --write ."`
+- `biome.json` : `recommended`, indentation 2 espaces, `files.ignore` sur `node_modules`.
+- `.gitignore` : déjà posé par l'amorce §5.0, tel que Dimitri l'a validé. Il n'est pas modifié ici ; tout ajout repasse par Dimitri.
+- `.githooks/commit-msg` : écrit de zéro (Q8). Il reprend la même règle, `^(feat|fix|refactor|docs|test|chore|ci|perf|style|build|revert)(\(.+\))?!?: .+`, laisse passer `Merge `, et son message est en anglais.
+- `.github/workflows/ci.yml`, trois jobs :
+  - `lint` : `npm ci` puis `npx biome ci .` ;
+  - `test` : `node --test`, sous Node lu dans `.mise.toml` (`jdx/mise-action`) ;
+  - `commits` : sur PR, le titre et chaque commit de `origin/master..HEAD` passent par `.githooks/commit-msg`.
+- `CHANGELOG.md` : Keep a Changelog, section `Unreleased` (texte en Q11).
+- `README.md` : un squelette avec les sections Install, What it reads and runs, ArmadAI layer, License. M1.3, M2.2 et M3.2 les remplissent.
+
+**Tests.** `test/hook.test.js` lance le hook comme un vrai script, avec `spawnSync('bash', ['.githooks/commit-msg', file])`. C'est le seul processus lancé par les tests ; il ne lance aucun outil tiers.
+
+| Message essayé | Résultat attendu |
+|---|---|
+| `feat: x` | accepté |
+| `Merge branch` | accepté |
+| `feature: x` | refusé |
+| `feat x` | refusé |
+
+Mutation : retirer `fix` de la liste fait rougir le cas `fix: y`, qu'on ajoute au jeu.
+
+`test/gitignore.test.js` lance `git check-ignore` (`spawnSync('git', ['check-ignore', '--no-index', …])`), qui ne lit que le dépôt.
+
+| Chemins essayés | Résultat attendu |
+|---|---|
+| `mods/armadai/main.js`, `contract/contract.json`, `test/fixtures/transcript/basic.jsonl`, `package-lock.json` | non ignorés |
+| `node_modules/x` | ignoré |
+
+Mutation : ajouter `contract/` ou `*.json` au `.gitignore` d'une copie de travail fait rougir le test. On restaure ensuite par `git checkout -- .gitignore`.
+
+Avant le premier push de la branche, le spécialiste rapporte `git status --ignored --porcelain` : aucun fichier de mesure ni d'essai, aucun `node_modules` suivi.
+
+**Commit** : `build: node 24, biome and the commit hook`, puis `ci: lint, test and commit checks`.
+
+### Tâche M1.2 : données du cœur (`adapter-specialist`)
+
+**Fichiers et interfaces** (signatures JS ; tout est pur, sauf `host.js`) :
+
+```js
+// host.js: the only module that imports "herdr". Thin pass-through, no logic.
+export { agents, terminals, panes, exec, hc, readTextFile, watchFolder, checking, window, props, run, openOverlay, closeOverlay } from "herdr";
+
+// agents.js
+/** @returns {{agents: AgentRow[], commands: CommandRow[]}} */
+export function snapshot({ agents, terminals, panes, now });
+// AgentRow   = { address, name, status, since, inStateMs, programName, cwd }
+// CommandRow = { address, parent, argv, state, startedMs, endedMs, running, labels }
+// a command = a terminal with a parent that is absent from agents() (rule fixed by A1.1, 8.2)
+
+// metrics.js
+export function createStateClock();                      // cumulative time per state, since the mod started
+export function tick(clock, agents, now);               // returns a new clock, pure
+export function commandDuration(row, now);               // ms, from created_ms (A1.1) else first seen
+```
+
+**Tests** (`test/agents.test.js`, `test/metrics.test.js`, `test/content.test.js`) :
+
+| Test | Mutation |
+|---|---|
+| un terminal à `parent`, absent de `agents()`, devient une commande ; un agent n'en devient jamais une | inverser la condition `!agentSet.has(t.address)` |
+| `inStateMs === now - since`, et `since: null` donne `null`, pas 0 | remplacer `now - since` par `now - (since ?? 0)` |
+| cumul par état : deux `tick` working puis un idle donnent les bonnes sommes, avec des valeurs distinctes deux à deux | ne pas ajouter le dernier intervalle |
+| durée d'une commande finie, figée à `endedMs` | utiliser `now` à la place de `endedMs` |
+| **test de contenu** sur `mods/armadai/*` : pas de `fetch`, `writeTextFile`, `localStorage.setItem`, `sh -c`, `"-c"` ni `fs/promises` (sauf `readdir` si 6.2 l'impose) ; `hc(` seulement avec `"ls"`, `"get"` ou `"read"` en premier argument ; `exec(` seulement avec `"tail"` ou `"armadai"` ; `run(` seulement avec `terminal.peek` ou `agent.focus` ; `herdr` et `gpui-kit` importés seulement par `main.js` et `host.js` ; la chaîne `armadai` absente de tout fichier qui ne commence pas par `armadai-` (sauf `main.js` et `mod.json`, qui ne la portent que dans les imports et le nom lu de `props`) ; dans `main.js`, chaque `exec`, `hc` et `openOverlay` derrière `checking()` | écrire `fetch("x")` dans `agents.js` ; ajouter `hc(["send", …])` ; mettre `"armadai"` dans `metrics.js`. Chaque cas doit rougir, avec un message qui nomme le fichier |
+
+Le test de contenu lit les fichiers et compare des **appels entiers** (expressions régulières sur l'appel et son premier argument), pas des fragments. Une liste de fichiers vide le fait échouer, pour qu'une boucle ne puisse pas oublier de site.
+
+**Commit** : `feat: core data of the armadai mod (agents, long commands, Herdr metrics)`.
+
+### Tâche M1.3 : vues du cœur (`cli-specialist`)
+
+**Fichiers.**
+- `mods/armadai/mod.json` : `{ "place": "right", "size": 360 }`, sans `palette` (spec §6).
+- `mods/armadai/main.js` :
+  - la classe `View` ;
+  - trois sections : **Agents**, **Long commands**, **Metrics** ;
+  - le clic sur un agent ou une commande ouvre `openOverlay({ kind: "window", key: <nom du mod lu de props, sinon "armadai"> + "-" + address, width: 0.6, height: 0.55, layout: { type: "column", children: [ { type: "block", size: { px: 28 }, content: { mod: <nom>, props: { role: "titlebar", terminal: address } } }, { type: "block", content: { terminal: address } } ] } })` ;
+  - la barre de titre montre le nom, l'état et un bouton de fermeture ;
+  - les 40 dernières lignes de `hc read` s'affichent dans la ligne d'une commande en cours ;
+  - le nom du mod se lit de `props()`, jamais en dur (spec §6, essai) ;
+  - le minuteur de 3 s (`hc read`) ne tourne que si `!checking()` et `window()?.visible !== false`.
+- `README.md` :
+  - l'installation par copie manuelle de `mods/armadai` dans `~/.config/herdr-app/mods/` ;
+  - « What it reads and runs » : `hc ls|get|read`, aucune écriture, aucun réseau ;
+  - la version de Herdr essayée.
+
+**Libellés** : **[texte validé]**, Q4, en anglais, tels quels.
+
+**Tests.** La vue ne se teste pas sous `node --test`, puisqu'elle importe `gpui-kit`. Elle est couverte par le test de contenu de M1.2 et, côté validator, par `herdr-app check` puis l'essai. Le spécialiste lance `herdr-app check` sur une copie jetable de `mods/armadai` (hors de `~/.config/herdr-app`) seulement si A1.1 a montré que `check` n'écrit rien dans les dossiers de Herdr ; sinon, c'est le validator qui le lance.
+
+**Commit** : `feat: agents, long commands and metrics views`.
+
+**Revue, validation et essai de M1.** Le reviewer, puis le validator. L'essai (`trial.sh` + `TRIAL.md`, éléments `trial-*`, copie `mods/trial-armadai/`) suit la règle d'essai et Q5 :
+- un agent d'essai dans un dossier sans ArmadAI ;
+- `hc run -- sh -c 'sleep 30; echo fini'` (critères 3, 4, 5) ;
+- un vrai agent Claude dans un projet `herdr: true` pour voir si la consigne d'A1 est suivie (observation, pas un critère) ;
+- les critères 1 et 2 (faux `armadai` journalisé : aucun appel).
+
+PR `feat: core views of the armadai mod`.
+
+### Tâche M2.1 : lecture des transcripts (`adapter-specialist`, branche `feature/m2-transcripts`)
+
+```js
+// sessions.js
+/** Which Claude Code session belongs to this terminal: by foreground pid, else by unique cwd. */
+export async function sessionFor({ address, cwd }, { hc, readTextFile, listSessions, configDir }); // -> {sessionId, cwd, version} | {none: "absent"|"ambiguous"}
+export function transcriptPath(configDir, cwd, sessionId); // every "/" and "." of cwd -> "-"
+
+// transcript.js
+/** Last assistant usage and cost from the tail of a transcript; every key optional. */
+export function readTail(text); // -> { model, input, output, cacheRead, cacheCreate, context, costUSD, version, recognised }
+```
+
+- Lecture : `exec("tail", ["-c", "4194304", path])`, première ligne partielle écartée, toute ligne illisible ignorée.
+- `context` = `input + cacheRead + cacheCreate`.
+- `costUSD` vient de la dernière ligne `cost-state` dans la fenêtre, sinon `null`.
+- `recognised: false` si la fenêtre ne contient aucune ligne `assistant` avec `usage`.
+- `listSessions` n'existe que si 6.2 retient le repli par `cwd` (`fs/promises.readdir`, en lecture dans le home, extrait 2.1).
+
+**Fixtures** (`test/fixtures/transcript/`), avec les clés réelles, des valeurs inventées distinctes deux à deux et aucun texte :
+- `basic.jsonl` ;
+- `cost-outside-window.jsonl` ;
+- `renamed-usage.jsonl` (`usage` renommé en `token_usage`) ;
+- `partial-first-line.jsonl` ;
+- `wrong-types.jsonl` (`input_tokens: "12"`).
+
+| Test | Mutation |
+|---|---|
+| les quatre compteurs égaux à ceux de la **dernière** ligne `assistant` (deux lignes à valeurs distinctes) | prendre la première ligne |
+| `context` = la somme des trois | omettre `cacheCreate` |
+| clé renommée : `recognised: false`, la version lue, aucun nombre inventé | rendre `0` au lieu de `null` |
+| type faux : cette valeur devient `null`, les autres restent | `Number(x)` au lieu d'un contrôle `typeof` |
+| première ligne partielle écartée | ne pas l'écarter, et le parse doit lever |
+| `transcriptPath` sur un cwd avec `/` et `.` ; le `_` reste non décidé (spec) | ne remplacer que les `/` |
+| appariement : deux sessions de même `cwd` donnent `ambiguous`, jamais la première | prendre `[0]` |
+| pid de premier plan sans fichier : `absent` (6.2, option a retenue) | rendre la session de même `cwd` |
+| aucun texte de conversation dans la sortie de `readTail`, même avec une fixture qui en contient (`message.content`) | renvoyer la ligne entière |
+
+**Commit** : `feat: Claude Code transcript metrics`.
+
+### Tâche M2.2 : vue des tokens (`cli-specialist`)
+
+- Dans la section Metrics : le modèle, les quatre compteurs, le contexte du dernier tour et le coût, ou bien « — », « ambiguous session » ou « unknown format (Claude Code <v>) » (Q4).
+- Une ligne fixe dit la limite : « last 4 MiB of the transcript; totals are not complete ».
+- Minuteur de 10 s, mêmes gardes que dans M1.3.
+- README :
+  - ce qui est lu hors du dossier (`~/.claude/sessions`, `~/.claude/projects`) ;
+  - `CLAUDE_CONFIG_DIR` non suivi ;
+  - les versions de Claude Code essayées ;
+  - « numbers and a model name only ».
+- CHANGELOG.
+
+**Commit** : `feat: token and context view`. Essai M2 : spec, « Essais réels », critère 6.
+
+### Tâche M3.1 : couche ArmadAI, données (`adapter-specialist`, branche `feature/m3-armadai`)
+
+**Fichiers.**
+- `contract/contract.json` et `contract/flow-status.example.json` : copies exactes de celles du tag d'armadai qui contient A1, ou de `master` si aucun tag ne les contient encore (dit dans le CHANGELOG).
+- `mods/armadai/armadai-contract.js` : `export default { … }`, égal à `contract/contract.json`.
+- `mods/armadai/armadai-detect.js` :
+
+  ```js
+  /** Root of the ArmadAI project of a cwd: walk up at most 12 levels or to home, cache per cwd. */
+  export async function projectRoot(cwd, { readTextFile, home, cache });
+  /** The binary check, once, only after a first root is found, cwd = that root (spec §4.3 corrected). */
+  export async function binaryReady(root, { exec, state });
+  ```
+
+- `mods/armadai/armadai-flows.js` :
+
+  ```js
+  export async function flowStatus(root, { exec });   // exec("armadai", contract.flow_status.args, {cwd: root})
+  export function parseFlowStatus(stdout);            // -> {runs} | {unknownSchema} | {error}
+  export function badge(terminal);                    // labels[contract.labels.flow] + "/" + labels[...step]
+  export function jobName(terminal);                  // labels[contract.labels.job] or null
+  ```
+
+  Chaque nom de clé lu passe par `armadai-contract.js`. Aucun littéral de clé n'apparaît dans ces modules, et le test de contrat le vérifie.
+- `.github/workflows/contract.yml` :
+  - déclenché par `workflow_dispatch` et `schedule: "0 6 * * 1"` ;
+  - lit le dernier tag d'armadai avec `gh release list --repo Dr0drigues/armadai --limit 1` ;
+  - récupère `contracts/herdr-armadai/contract.json` de ce tag par `curl -fsSL` sur `raw.githubusercontent.com` ;
+  - échoue si le fichier diffère de `contract/contract.json` ;
+  - sort à 0 avec un avertissement si le tag n'a pas encore le fichier.
+
+**Tests** (`test/armadai-*.test.js`, faux `exec` et faux `readTextFile` qui journalisent) :
+
+| Test | Mutation |
+|---|---|
+| hors projet (aucun `project.yaml` jusqu'au home) : **aucun** appel à `exec`, `--version` compris (critère 2, règle (b)) | appeler `binaryReady` avant la détection |
+| un projet : `--version` une fois puis `flow status --json` avec `cwd` = la racine, une fois par cycle ; deux agents de la même racine donnent un seul appel (critère 7) | supprimer le regroupement par racine |
+| remontée bornée à 12 niveaux et arrêtée au home | borne à 13 ; ne pas s'arrêter au home |
+| `.armadai` lien : lu (mesuré en 8.1, `readTextFile` suit le lien) | remplacer la lecture par un `null` quand le chemin traverse un lien |
+| `armadai` absent (`exec` rejette) : couche invisible, aucun message | propager l'erreur |
+| `schema` inconnu donne `unknownSchema` | ignorer `schema` |
+| contrat (côté mod, critère 10) : `armadai-contract.js` égale `contract/contract.json` ; `parseFlowStatus(example)` ne lit que des chemins de `keys` (le document est enveloppé dans un Proxy qui journalise les clés lues, et toute clé hors du contrat fait échouer) | lire `runs[].steps[].note` dans `armadai-flows.js` |
+| `badge` et `jobName` lisent les noms du contrat | écrire `"armadai.flow"` en dur, ce qui doit faire rougir le test de littéraux |
+
+**Commit** : `feat: ArmadAI layer data (detection, flow status, labels)`.
+
+### Tâche M3.2 : couche ArmadAI, vues (`cli-specialist`)
+
+- **Section Flows** : par racine, les runs, les étapes et leur état, les boucles. Minuteur de 3 s et `watchFolder(<racine>/.armadai/state/claude)`, `cancel()` quand la section se cache.
+- **Badge** `<flow>/<step>` sur la ligne d'un agent.
+- Le nom `armadai.job` remplace l'`argv` dans Long commands.
+- Rien ne s'affiche quand `binaryReady` est faux ou qu'aucune racine n'existe.
+- README, « ArmadAI layer » :
+  - elle appelle le binaire `armadai`, sous sa propre licence, que le mod ne redistribue pas ;
+  - la provenance du contrat.
+- CHANGELOG, puis version `0.1.0` à la fusion de M3 : le tag `v0.1.0` est posé par lead.
+
+**Commit** : `feat: flows view and ArmadAI badges`. Essai M3 : spec, « Essais réels », critères 7 et 8.
+
+---
+
+## 6. Conceptions qui dépendent de A1.1
+
+### 6.1 Agent ou commande
+- **Si** l'entrée `essai-*` a `in_agents: false` et `has_parent: true` : la règle de `agents.js` est « parent présent et absent de `agents()` ».
+- **Si** `program.agent` diffère de `in_agents` : on garde `agents()`, qui est documenté (extrait 2.5), et on consigne l'écart.
+
+### 6.2 Terminal et session Claude Code
+
+| Option | Condition | Coût |
+|---|---|---|
+| a. par pid de premier plan : `hc get` → `sessions/<pid>.json` lu directement | mesure 5 > 0 | aucune liste de dossier, aucun `fs/promises` |
+| b. repli par `cwd` unique : `fs/promises.readdir(<config>/sessions)` | `foreground` absent, ou pid ≠ claude | une API de plus permise par le test de contenu, en lecture seule |
+| c. aucune métrique de transcript | ni a ni b | le critère 6 devient « — » pour tous ; à remonter à Dimitri |
+
+Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le plan est alors mis à jour, sans question de plus : la spec l'a décidé (§4.2).
+
+### 6.3 Étiquettes
+- **Si** `labels` est présent dans `terminals()` : le badge et `jobName` se lisent sans appel.
+- **Sinon** : `hc(["get", t, "--json"])` par agent d'une racine ArmadAI dans le minuteur de 3 s, et le test de contenu permet déjà `get`.
+
+### 6.4 Consigne
+- `--bg` entre dans la consigne si la mesure 3 montre que `hc run` bloque.
+- `--keep` y entre si la mesure 2 montre que la sortie se perd sans lui.
+- « follow it with `hc wait` » y entre si la mesure 1 montre que `hc wait` attend la fin et rend son code.
+- Tout écart au texte de Q1 revient à Dimitri.
+
+---
+
+## 7. Récapitulatif des tâches
+
+| # | Dépôt / PR | Domaine | Dépend de | Commit(s) |
+|---|---|---|---|---|
+| A1.1 | armadai / A1 | adapter-specialist | aucune | (lead) `docs: herdr-mod measurements in the lot plan` |
+| A1.2 | armadai / A1 | cli-specialist | aucune | `test: …contract…`, `docs: …wiki…` |
+| A1.3 | armadai / A1 | adapter-specialist | A1.1, A1.2 | `feat: long commands run with hc run under herdr` |
+| A1.4 | armadai / A1 | cli-specialist | A1.3 ; relecture de Dimitri avant le push | (si ajout validé) `chore: ignore local graphify output` |
+| 5.0 | herdr-armadai | lead | `.gitignore` relu par Dimitri | `chore: initial commit` |
+| M1.1 | herdr-armadai / M1 | cli-specialist | 5.0 | `build: …`, `ci: …` |
+| M1.2 | herdr-armadai / M1 | adapter-specialist | M1.1, A1.1 | `feat: core data…` |
+| M1.3 | herdr-armadai / M1 | cli-specialist | M1.2 | `feat: agents, long commands and metrics views` |
+| M2.1 | herdr-armadai / M2 | adapter-specialist | M1, 6.2 | `feat: Claude Code transcript metrics` |
+| M2.2 | herdr-armadai / M2 | cli-specialist | M2.1 | `feat: token and context view` |
+| M3.1 | herdr-armadai / M3 | adapter-specialist | M2, A1 fusionnée | `feat: ArmadAI layer data…` |
+| M3.2 | herdr-armadai / M3 | cli-specialist | M3.1 | `feat: flows view and ArmadAI badges` |
+
+Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, M3). On suggère à lead de les marquer comme des lots distincts (`herdr-mod-a1`, `herdr-mod-m1`, …), pour que `flow status` les sépare.
+
+---
+
+## 8. Mesures relevées (rempli par A1.1)
+
+### 8.1 Résultats de A1.1 (2026-12-07, herdr-app 0.1.20, hc 0.1.23)
+
+Source : le résumé que Dimitri a collé, gardé hors dépôt. Le dossier brut a été supprimé (pas de `--keep-dir`) : ce qui n'est pas dans le résumé n'est pas connu. **Mesuré** = vu dans ce résumé. **Déduit** = dit comme tel.
+
+**Mesuré**
+
+| # | Mesure | Valeur vue |
+|---|---|---|
+| 1a | `hc run --json --bg` | code 0 ; sortie `{"address":"t4q","agent":"sh","cwd":…,"name":"essai-run-a","parent":"t4p","state":"live","turn":0}` : le champ d'id est `address` |
+| 1a | entrée de `hc ls --json` | clés `address, agent, cwd, name, parent, state, turn, where` ; `labels` absent (le script lit `null`) ; `parent` = le terminal lanceur |
+| 1a | `hc get --json` | clés `address, argv, cols, created_ms, cwd, die_with_parent, exit_code, finished_ms, foreground, identity, keep, labels, name, notify, parent, pid, reason, reported, rm, rows, screen, signal, state, status, status_ms, template, title, turn` ; `labels` présent (verdict OK) ; `foreground` = `41564` (pid ; `ps` : `sh`) |
+| 1a | `hc wait` | code **0**, 6 s (la commande dure 8 s et avait démarré environ 2 s avant) : attend la fin, mais ne rend **pas** le code 3 de la commande |
+| 1a | après la fin, sans `--keep` | `state: "finished"` ; `hc read` rend encore `essai-start|essai-end|` |
+| 1b | `--bg --keep` | code 0 ; `state: "finished"` ; `hc wait` code 0 |
+| 1c | `hc run` sans `--bg` | bloque jusqu'à la fin (3 s, code 0) ; sortie `{…,"output":"essai-c","state":"live",…,"wait":{"ended":true,"exit_code":5,"reason":"exit","signal":null,"terminal":"t4s",…}}` : le code de sortie 5 est dans `wait.exit_code` |
+| 4 | sonde `essai-armadai` (`place:"none"`) ; `herdr-app check` 0, `mod.open` 0 | pour `essai-run-d` : `in_agents:false`, `parent:"t4p"`, `program:{key:"program",agent:false,shell:false}`, `labels:{"armadai.flow":"essai-f2","armadai.job":"essai-d","armadai.step":"essai-s2","where":"armadai / 1"}` |
+| 4 | `readTextFile` | `inside_link`, `outside_link` et `outside_direct` : tous `read:9`. `outside_direct` est un fichier sous `$TMPDIR`, hors du home et hors du mod |
+| 5 | lien `essai-armadai-lien` dans `mods/` | `herdr-app check` 0, `mod.open` 0, la sonde a écrit `.probe.json` à travers le lien, mêmes lectures |
+| 3 | `foreground` et `~/.claude/sessions/<pid>.json` | 2 terminaux sur 4 ont un fichier (`t3q` pid 15104, `t4n` pid 14489) |
+| 6 | `~/.config/herdr-app`, profondeur 2, hors `essai-*` | **10 lignes changées** (verdict DIFFÉRENT). Les noms et les dates ne sont pas dans le résumé |
+| fin | contrôle final | aucun terminal `essai-run-*`, liste de `mods/` identique, les deux chemins disparus |
+
+**Non mesuré** (absent du résumé) : la valeur de `exit_code` dans `hc get` de `essai-run-a` (la clé existe ; seule la valeur 5 de 1c est vue, dans `wait.exit_code`) ; ce que rend `hc wait --json` ; si l'entrée finie disparaît de `hc ls` sans `--all` ; l'effet d'un `hc wait` plus long que son `--timeout` de 180 s (l'aide dit « Seconds before it checks in, leaving it running ») ; les noms des 10 fichiers écrits ; la concordance de `sessionId` et `cwd` du fichier de session avec le terminal (le résumé ne montre que le pid).
+
+### 8.2 Conséquences
+
+**Section 6, ligne par ligne**
+
+| Ligne | Décision qui tombe | Reste ouvert |
+|---|---|---|
+| 6.1 agent ou commande | Tombée : `in_agents:false` et `parent` présent pour une commande `hc run` ; `program.agent` est faux aussi, les deux signaux concordent. Règle de `agents.js` : « `parent` présent et absent de `agents()` ». | Un agent lancé par `hc run claude` (parent présent, mais dans `agents()`) n'a pas été sondé : la règle l'exclut par `agents()`, à confirmer à l'essai de M1. |
+| 6.2 terminal et session | Tombée : option **a** (pid de `foreground` → `sessions/<pid>.json`) ; 2 terminaux sur 2 de ceux qui ont un fichier. Pas de `fs/promises.readdir`. | Concordance `sessionId`/`cwd` non vue. Déduit : pour une commande lancée par un agent, `foreground` est le `sh` de la commande (vu pour `essai-run-a`), pas `claude` : l'appariement ne vaut que pour les terminaux agents. Que les deux terminaux appariés soient bien des sessions `claude` est déduit (le résumé ne le dit pas). |
+| 6.3 étiquettes | Tombée : **`labels` est présent dans `terminals()`**, donc le badge et `jobName` se lisent sans appel `hc get` ; le repli « `get` toutes les 3 s » n'est pas nécessaire. | Les labels portent aussi `where` (posé par l'app) : le mod ne lit que les clés `armadai.*`. |
+| 6.4 consigne | `--bg` reste : sans lui `hc run` bloque (1c). `--keep` n'entre pas : le terminal fini reste lisible sans lui (1a), et `--keep` veut dire autre chose (récupérer un terminal perdu, `hc run --help`). « follow it with `hc wait` » : **à corriger**, voir ci-dessous. | Texte de Q1 : renvoyé à Dimitri. |
+
+**Consigne Q1 (texte validé touché ; Dimitri a retenu cette phrase le 2026-12-07, « Phrase corrigée (Recommandé) »).** `hc wait` rend 0 pour toute commande finie ; le code de sortie n'est que dans `hc get --json` (`exit_code`). Texte corrigé, le plus court, qui ne change que la deuxième phrase :
+
+> Then wait for it with `hc wait <id>` (it returns 0 whatever the command's exit code), read its last lines with `hc read <id> --lines 50` and its exit code with `hc get <id> --json` (field `exit_code`), where `<id>` is the terminal id that `hc run --json` printed (field `address`).
+
+*(Résolue par la seconde mesure et la décision « Nouvelle phrase (Recommandé) » : voir 8.3 et Q1. Le texte proposé ici est remplacé.)* Question ouverte pour Dimitri : `hc wait` rend la main au bout de 180 s par défaut (d'après `hc wait --help`), alors qu'une suite de tests peut durer plus. Options : (1) le texte ci-dessus, sans rien de plus ; (2) y ajouter « and repeat it while `hc get <id> --json` shows `state` `live` » ; (3) mesurer d'abord ce que rend `hc wait --timeout 5` sur un `sleep 20`, dans la seconde passe ci-dessous. Recommandation : (1) maintenant, car la consigne dit « more than a minute » et l'échéance n'est pas mesurée ; (3) pendant la seconde passe, puis (2) si `hc wait` rend la main avant la fin.
+
+**Étiquettes et wiki (`docs/wiki/herdr.md`).** Mesuré : `hc ls --json` ne porte pas `labels` ; `hc get --json` et `terminals()` oui. Effet sur le cœur du mod : il lit les labels dans `terminals()`, sans `hc get`. Effet sur le wiki : la phrase « `hc ls --json` does not carry them » (section Flow label) est **confirmée**. Elle ne portait aucune version ; les autres mesures de la page portent 0.1.16 et 0.1.18. A1.3 l'a complétée sans en changer le sens. Le texte écrit dans `docs/wiki/herdr.md` (section Flow label) est : « Read the labels with `hc get <terminal> --json` (field `labels`); `hc ls --json` does not carry them (measured with herdr-app 0.1.20 and hc 0.1.23: `hc get --json` has `labels`, `hc ls --json` does not). »
+
+**`readTextFile` hors du dossier du mod.** Mesuré : il lit un fichier de `$TMPDIR`, hors home ; la limite « read in home » d'AGENTS.md vise `fs/promises`. Déduit : aucune borne de l'app ne l'empêche de lire un fichier lisible de moins de 1 MiB (limite du `herdr.d.ts`, non mesurée). Effet sur la règle (b) : elle reste tenable (lecture seule, aucune écriture), mais la sûreté tient au **test de contenu**, pas à l'app : il doit refuser tout appel à `readTextFile` dont le chemin ne vient pas des sources prévues. Effet sur le README : sa section « ce que le mod lit hors de son dossier » liste exactement `<ancêtre du cwd d'un agent>/.armadai/project.yaml` (couche ArmadAI seulement), `~/.claude/sessions/<pid>.json` (pid, sessionId, cwd) et le transcript d'une session (M2). Déduit, à vérifier en M2 : la limite de 1 MiB de `readTextFile` est inférieure aux « 4 MiB du transcript » de Q4 ; M2.1 lit la fin du transcript par `exec("tail", …)` (déjà permis) ou ramène la limite.
+
+**Ce que l'app écrit d'elle-même.** Mesuré seulement : 10 lignes changées hors `essai-*`. Déduit : rien sur la cause (la liste contient aussi tout fichier que l'app réécrit toujours, comme l'état de la fenêtre, sans lien avec l'essai). Une seconde mesure courte est utile : sans elle, Q5 ne sait pas si l'ouverture d'un mod `place:"none"` fait écrire l'app (un layout, des réglages) à un endroit que `trash` de `mods/essai-<nom>/` ne nettoie pas, ce qui sortirait l'essai de l'exception du 2026-12-07. Forme proposée : le bloc 6 seul, sans terminaux, avec `--keep-dir`, en deux temps. (A) témoin : liste nom + date de `~/.config/herdr-app` (profondeur 2), attente de 30 s, nouvelle liste. (B) création du seul dossier `essai-armadai`, `herdr-app check`, `mod.open`, attente de 30 s, nouvelle liste, retrait. On rapporte les noms qui bougent en B et pas en A. Aucun contenu lu. En passant, la même passe peut mesurer `hc wait --timeout 5` sur un `sleep 20` (option 3 ci-dessus).
+
+### 8.3 Résultats de la seconde mesure (2026-12-07, herdr-app 0.1.20, hc 0.1.23)
+
+Source : la copie de sortie de la seconde mesure, gardée hors dépôt (`essai2-sortie.txt`, `listes/`, sorties brutes de C), relue fichier par fichier le 2026-12-07. Tout ce qui suit est **mesuré**, sauf mention « déduit ».
+
+**A, témoin (30 s, rien créé).** `A0.txt` et `A1.txt` (408 lignes chacun, `~/.config/herdr-app`, profondeur 3) sont identiques (`diff` vide) : aucun nom ni date n'a bougé.
+
+**B, `essai-armadai` seul (`place:"none"`).** `herdr-app check` code 0, `mod.open` code 0 (`{"ok": true}`). Entre `B0.txt` et `B1.txt` (prise avant la mise à la corbeille), le `diff` donne :
+- la date de `mods/` passe de `10:09:09` à `10:19:03` (le dossier du mod est créé à `10:19:03`) ;
+- cinq entrées nouvelles, toutes sous `mods/essai-armadai/` : le dossier, `main.js`, `mod.json`, et **`gpui-kit.d.ts` et `jsconfig.json`**, que l'app a écrits elle-même dans le dossier du mod (`jsconfig.json` et `.d.ts` : les fichiers que AGENTS.md dit écrits par l'app, extrait 2.2) ;
+- rien d'autre dans `~/.config/herdr-app`.
+Le `DIFFÉRENT` du script en B est une fausse alerte : le seul nom hors du dossier du mod est `mods/` lui-même, dont la date change quand on y crée une entrée. La lecture du coordinateur parle de « création puis mise à la corbeille » : la liste B1 précède le retrait, la date vient donc de la création seule (la corbeille n'est pas dans la liste).
+
+**Ce que cela ne dit pas** (déduit) : la première mesure avait vu 10 lignes changées hors `essai-*`, avec des terminaux, deux mods, un lien et des overlays. Le témoin A et le mod B seul n'en reproduisent aucune : la cause de ces 10 lignes reste **inconnue** (ni le mod seul, ni l'attente seule). Hypothèses non testées : l'activité des terminaux, le lien symbolique, ou une écriture rare que 30 s ne voit pas.
+
+**C, `hc wait` sur `sleep 20; exit 3` (terminal `t4v`).**
+
+| Appel | Code | Durée | Sortie |
+|---|---|---|---|
+| `hc wait --timeout 5 <id>` (la commande tourne) | 0 | 5 s | `{"children":[],"ended":false,"exit_code":null,"reason":"timeout","signal":null,"status":null,"terminal":"t4v","turn":0}` |
+| `hc get --json` juste après | | | `state:"live"`, `exit_code:null` |
+| `hc wait --json --timeout 40 <id>` jusqu'à la fin | 0 | 15 s | `ended:true`, `exit_code:3`, `reason:"exit"` |
+| `hc get --json` après la fin | | | `state:"finished"`, `exit_code:3`, `reason:"exited"` |
+| `hc wait --json <id>` sur le terminal fini | 0 | 0 s | `ended:true`, `exit_code:3` |
+
+Verdicts du script : `exit_code` de `hc get` égal à 3 OK ; `hc wait --timeout 5` rend 0 avant la fin OK ; plus de `essai-wait` OK ; `mods/essai-armadai` disparu OK.
+
+**Conséquences**
+- **Consigne Q1.** Décidée par Dimitri (« Nouvelle phrase (Recommandé) ») : `hc wait --json <id>`, répété tant que `ended` est `false`, `exit_code` pris dans cette sortie ; `hc read` pour les dernières lignes. Elle remplace la première retouche (§8.2). Mesuré : à l'échéance, `hc wait` rend 0 avec `ended:false`. Le délai de trois minutes de la consigne vient de l'aide (`hc wait --help`, 180 s par défaut), pas d'une mesure à 180 s : seule l'échéance de 5 s est vue. Texte dans la section 9, Q1.
+- **Q5, essai en overlay.** Elle reste dans l'exception du 2026-12-07 : aucune écriture mesurée hors de `mods/essai-armadai/`, sauf la date de `mods/`. Les deux fichiers que l'app y ajoute (`gpui-kit.d.ts`, `jsconfig.json`) partent avec le dossier, retiré par `trash` sur son chemin exact. Le dock réel d'un mod `place:"right"` n'a pas été mesuré (la copie d'essai est en `place:"none"`) : il se voit à l'installation de Dimitri, comme Q5 l'a décidé.
+- **Mod installé** (déduit) : l'app écrira aussi `jsconfig.json` et `gpui-kit.d.ts` dans `~/.config/herdr-app/mods/armadai/`. Ces deux fichiers ne sont pas dans le dépôt ; le README du mod le dit, et le test de contenu porte sur le dossier `mods/armadai` du dépôt.
+
+---
+
+## 9. Décisions (Dimitri, 2026-12-07)
+
+Les onze questions du plan ont reçu leur réponse ; les mots de Dimitri sont consignés au journal du lot. Chaque décision ci-dessous reprend ses mots, puis ce qui est retenu. S'y ajoute une règle propre au lot, la dernière de la liste.
+
+**Q1. Texte de la consigne compilée par `link`** (bloc ArmadAI de `CLAUDE.md`, sous `herdr` actif). Décision : « Tel quel (Recommandé) », **retouchée deux fois le 2026-12-07 après les mesures de A1.1** :
+- après la première mesure, « Phrase corrigée (Recommandé) » : `hc wait` rend 0 quel que soit le code de sortie ;
+- après la seconde mesure (§8.3), « Nouvelle phrase (Recommandé) » : la deuxième phrase de la consigne devient celle ci-dessous (`hc wait --json`, répété tant que `ended` est `false`, `exit_code` pris dans sa sortie). Elle remplace la première retouche.
+
+Le texte ci-dessous est celui qui entre dans le golden (A1.3).
+
+Texte retenu, placé après le paragraphe `### Sessions`, en fin de bloc :
+
+> `### Long commands (Herdr)`
+>
+> If `HC_TERMINAL_ID` is set in your environment (a Herdr terminal), run a command you expect to take more than a minute (a test suite, a build, a benchmark) with `hc run --json --bg --label armadai.job=<short name> -- <command>` instead of the Bash tool, so that its output shows live in a terminal of its own. Then wait for it with `hc wait --json <id>`, again while its `ended` is `false` (it gives up after three minutes and still returns 0), take the command's exit code from its `exit_code`, and read its last lines with `hc read <id> --lines 50`, where `<id>` is the terminal id that `hc run --json` printed (field `address`). Otherwise, run it with the Bash tool.
+
+**Q2. Lignes de rapport de `link`.** Décision : « Claude + autres cibles (Recommandé) ». Lignes retenues, sur le modèle du session link :
+- `claude: herdr long commands: approximated (instructions in CLAUDE.md: hc run in a Herdr terminal, else Bash; Claude Code decides whether to follow)` ;
+- pour `opencode`, `codex` et `copilot` : `herdr long commands: not-compiled (Claude Code only)` ;
+- sans coordinateur : `herdr long commands: not-compiled (no coordinator: no CLAUDE.md to write the instructions into)`.
+
+**Q3. Entrée CHANGELOG d'armadai** (`Unreleased / Changed`). Décision : « Telle quelle (Recommandé) ». Texte retenu :
+
+> - With `herdr` on, the block that `link --target claude` writes in `CLAUDE.md` asks the model to start a command it expects to last more than a minute with `hc run`, labelled `armadai.job=<name>`, so that its output shows in a terminal of its own instead of a silent Bash call. `armadai flow status --json` and the labels `armadai.flow`, `armadai.step` and `armadai.job` are now a contract (`contracts/herdr-armadai/contract.json`) kept stable for the Herdr mod `herdr-armadai`. Run `armadai link` to update `CLAUDE.md`.
+
+Le lot n'a pas d'issue : l'entrée se termine par le numéro de PR, `(#NNN)`, que lead ajoute à l'ouverture.
+
+**Q4. Langue et libellés du mod**, et section du wiki. Décision : « Anglais, tels quels (Recommandé) ». Libellés retenus :
+  - Sections : `Agents`, `Long commands`, `Metrics`, `Flows`.
+  - États : `working`, `blocked`, `done`, `idle` (ceux de Herdr) ; `running`, `finished (exit <n>)`, `finished`.
+  - Valeurs absentes : `—`, `ambiguous session`, `no session found in ~/.claude`, `unknown format (Claude Code <version>)`.
+  - Limite : `last 4 MiB of the transcript; totals are not complete`.
+  - Fenêtre : titre `<agent or command name>, <state>` et bouton `Close`.
+  - Badge : `<flow>/<step>`.
+  - Flows : `<flow> #<lot>: <status>`, puis une ligne par étape, `<sign> <step> (<agent>) <state>`.
+  - Schéma : `armadai flow status: unknown schema <schema>`.
+
+Section du wiki d'armadai, « The Herdr mod », retenue telle quelle :
+
+> The Herdr.app mod `herdr-armadai` (separate repository, MIT) shows each agent's live screen, the long commands started with `hc run`, Herdr metrics and Claude Code token counts; for an agent whose project uses ArmadAI, it also shows the live flows and the flow and step of the agent. It reads `armadai flow status --json` and the labels listed in `contracts/herdr-armadai/contract.json`, which ArmadAI keeps stable. ArmadAI never installs it: copy `mods/armadai` of that repository into `~/.config/herdr-app/mods/`.
+
+Second paragraphe de « The Herdr mod » : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « Le garder (Recommandé) » ; texte consigné au journal (« Record of validated wiki text »).
+
+> The contract is versioned (`armadai.herdr-contract/1`): keys are added, never renamed, retyped or removed. A test (`crates/armadai/tests/herdr_contract.rs`) checks every key and its type against the output of `armadai flow status --json` on an invented project, and the example document `contracts/herdr-armadai/flow-status.example.json` is that output. The interface of Herdr it relies on was measured with herdr-app 0.1.20 and hc 0.1.23.
+
+Sous-section « Long commands » de « What `link` writes » (A1.3) : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « La raccourcir (Recommandé) ».
+
+> With `herdr` on, the `CLAUDE.md` block of `link --target claude` also asks the model to start a command it expects to take more than a minute with `hc run`, so that its output shows live in a Herdr terminal, then to wait for it with `hc wait --json` until `ended` is `true` (`hc wait` gives up after three minutes, per `hc wait --help`, and still returns 0, as measured with herdr-app 0.1.20 and hc 0.1.23). Without `herdr`, nothing changes, and `link` never calls `hc`.
+
+Mention de version dans la section « Flow label » : écrite par A1.3 sans changement de sens ; texte cité en §8.2.
+
+**Q5. Essai et dock du mod.** Décision : « Copie d'essai en overlay (Recommandé) ».
+
+Au premier passage, Herdr « docks one copy per `mod.json` into the shown layout » (extrait 2.2). Ce qui est retenu :
+- Le mod livré garde `place: "right"`.
+- La copie d'essai, `mods/trial-armadai/`, a son `mod.json` réécrit en `place: "none"` par `trial.sh`, et s'ouvre en overlay par `herdr-app do mod.open --name trial-armadai`. Les noms suivent la règle « Passer en anglais » du 2026-12-07 ; les mesures d'A1.1 ont été jouées avec `essai-armadai`, avant cette règle.
+- Le dock réel se voit à l'installation de Dimitri, hors essai.
+- La mesure A1.1, point 6, dit si l'app écrit quand même ; si oui, cela revient à Dimitri.
+
+**Q6. Qui construit le JS de herdr-armadai.** Décision : « adapter + cli (Recommandé) ».
+- `adapter-specialist` : les données et les formats tiers (`host.js`, modules purs, test de contenu, contrat).
+- `cli-specialist` : la vue, les libellés, le README, l'outillage et le `.gitignore`.
+- Les règles de mesure d'`armadai-rules` s'appliquent telles quelles : mutation de `node --test`, faux `hc` et faux `armadai` injectés.
+
+**Q7 et Q8. Linter et hook.** Décision : « Biome + hook neuf (Recommandé) ».
+- Linter : `@biomejs/biome`, épinglé exact. C'est un paquet nouveau, validé.
+- Hook : `.githooks/commit-msg` écrit de zéro, avec la même règle (une expression régulière), sans `cz` et sans rien copier d'armadai.
+
+**Q9. Titulaire de la licence MIT de herdr-armadai.** Décision : « Identifiant GitHub ». La ligne de `LICENSE` est `Copyright (c) 2026 Dr0drigues`.
+
+**Q10. Emplacement et provenance du contrat dans armadai.** Décision : « contracts/herdr-armadai/ (Recommandé) ».
+- `contracts/herdr-armadai/contract.json` et `contracts/herdr-armadai/flow-status.example.json` sont à la racine du dépôt.
+- Le test les lit à l'exécution, jamais par `include_str!`.
+- La provenance et la licence des deux fichiers sont dans `contract.json`, clé `files`. L'exemple reste un document de `flow status` inchangé.
+
+**Q11. CHANGELOG et version de herdr-armadai.** Décision : « Added, tag à la fin (Recommandé) ».
+- Section `Added`.
+- Un seul tag, `v0.1.0`, posé par lead à la fusion de M3.
+
+Entrées retenues sous `Unreleased` :
+
+> ### Added
+> - Agents: each agent's state, time in that state and program; a click opens its live screen in a window.
+> - Long commands: terminals started with `hc run` by an agent, with their command, state, duration and last lines.
+> - Metrics: time per state while the mod runs; for Claude Code agents, model, input, output, cache read and cache created tokens, and the context of the last turn, read from the end of the transcript.
+> - ArmadAI layer, for agents whose project has `.armadai/project.yaml` and an `armadai` binary in `PATH`: live flows, and the flow and step of each agent.
+
+**Règle du lot : passe `.gitignore` avant commit et push.** Dimitri, 2026-12-07 : « avant de commit/push, on fera une passe sur .gitignore ».
+- Côté herdr-armadai, aucun commit avant que Dimitri ait relu le `.gitignore` de §5.0, que lead lui soumet.
+- Côté armadai, aucun push de `feat/herdr-mod` avant la tâche A1.4 et sa relecture par Dimitri.
+
+Le test `gitignore.test.js` de M1.1 empêche ensuite qu'un ajout au `.gitignore` masque un fichier du mod ou du contrat.

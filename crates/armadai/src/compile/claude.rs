@@ -244,6 +244,14 @@ impl Compiler for ClaudeCompiler {
                         Some("existing CLAUDE.md kept, ArmadAI block appended at its end"),
                     );
                 }
+                if project.manifest.herdr_enabled() {
+                    plan.report.push(
+                        T,
+                        "herdr long commands",
+                        Status::Approximated,
+                        Some("instructions in CLAUDE.md: hc run in a Herdr terminal, else Bash; Claude Code decides whether to follow"),
+                    );
+                }
                 for (fid, flow) in &project.flows {
                     if let Some(link) = &flow.session_link {
                         plan.report.push(
@@ -290,6 +298,14 @@ impl Compiler for ClaudeCompiler {
                 }
             }
             None => {
+                if project.manifest.herdr_enabled() {
+                    plan.report.push(
+                        T,
+                        "herdr long commands",
+                        Status::NotCompiled,
+                        Some("no coordinator: no CLAUDE.md to write the instructions into"),
+                    );
+                }
                 if project.manifest.sessions.journal {
                     plan.report.push(
                         T,
@@ -563,6 +579,7 @@ fn claude_md(coordinator: &str, lead: &Agent, project: &Project) -> String {
         out.push_str(&coordinator_journal_section(coordinator));
     }
     out.push_str(&sessions_section(project));
+    out.push_str(&long_commands_section(project).unwrap_or_default());
     if !project.flows.is_empty() {
         out.push_str(MARKING_SECTION);
         if strict {
@@ -578,6 +595,18 @@ fn claude_md(coordinator: &str, lead: &Agent, project: &Project) -> String {
 /// paragraph. The one decision, read by the paragraph and by the report line, flow by flow.
 fn herdr_link(project: &Project, link: &SessionLink) -> bool {
     project.manifest.herdr_enabled() && armadai_model::is_herdr_name(&link.to)
+}
+
+/// Under `herdr`: the `### Long commands (Herdr)` paragraph (text validated by Dimitri,
+/// 2026-12-07). `link` writes it and never runs `hc`.
+fn long_commands_section(project: &Project) -> Option<String> {
+    if !project.manifest.herdr_enabled() {
+        return None;
+    }
+    let job = crate::herdr::LABEL_JOB;
+    Some(format!(
+        "\n### Long commands (Herdr)\n\nIf `HC_TERMINAL_ID` is set in your environment (a Herdr terminal), run a command you expect to take more than a minute (a test suite, a build, a benchmark) with `hc run --json --bg --label {job}=<short name> -- <command>` instead of the Bash tool, so that its output shows live in a terminal of its own. Then wait for it with `hc wait --json <id>`, again while its `ended` is `false` (it gives up after three minutes and still returns 0), take the command's exit code from its `exit_code`, and read its last lines with `hc read <id> --lines 50`, where `<id>` is the terminal id that `hc run --json` printed (field `address`). Otherwise, run it with the Bash tool.\n"
+    ))
 }
 
 /// T19: one `### Sessions` section, a paragraph per flow that declares a `session_link`
@@ -1873,6 +1902,23 @@ mod tests {
             (
                 Status::NotCompiled,
                 Some("no coordinator: nothing to carry the instructions")
+            )
+        );
+    }
+
+    #[test]
+    fn herdr_long_commands_without_a_coordinator_is_reported_not_compiled() {
+        let plan = compile(&[
+            (".armadai/project.yaml", b"schema_version: 1\nherdr: true\n"),
+            (".armadai/agents/dev.md", b"---\ndescription: d\n---\nB\n"),
+        ])
+        .unwrap();
+        let l = line(&plan, "herdr long commands");
+        assert_eq!(
+            (l.status, l.reason.as_deref()),
+            (
+                Status::NotCompiled,
+                Some("no coordinator: no CLAUDE.md to write the instructions into")
             )
         );
     }

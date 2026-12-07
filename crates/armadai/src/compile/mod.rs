@@ -157,6 +157,18 @@ pub(super) fn session_link_not_compiled(r: &mut Report, t: &str, project: &Proje
     }
 }
 
+/// `herdr long commands` under `herdr`, on a target that does not compile it: Claude Code only.
+pub(super) fn herdr_long_commands_not_compiled(r: &mut Report, t: &str, project: &Project) {
+    if project.manifest.herdr_enabled() {
+        r.push(
+            t,
+            "herdr long commands",
+            Status::NotCompiled,
+            Some(report::UI_CLAUDE_ONLY),
+        );
+    }
+}
+
 /// The `## Verdict` section appended to the prompt of an agent holding at least one
 /// flow step with `states` or a failure path (`on_failure`, a `when: failed` link):
 /// the union of those states, plus `failed` for a failure path (and `done` when the

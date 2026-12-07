@@ -1,0 +1,35 @@
+{
+  "contract": "armadai.herdr-contract/1",
+  "provenance": "armadai 1.0.0-rc.16",
+  "license": "MIT",
+  "files": {
+    "contract.json": "interface facts of armadai, MIT",
+    "flow-status.example.json": "output of armadai flow status --json on an invented test project, MIT"
+  },
+  "binary": "armadai",
+  "project_marker": ".armadai/project.yaml",
+  "labels": { "flow": "armadai.flow", "step": "armadai.step", "job": "armadai.job" },
+  "flow_status": {
+    "args": ["flow", "status", "--json"],
+    "schema": "armadai.flow-status/1",
+    "exit_code_outside_project": 1,
+    "keys": {
+      "schema": "string",
+      "session": "object|null",
+      "session.last_event_at": "string|null",
+      "runs": "array",
+      "runs[].flow": "string",
+      "runs[].lot": "string|null",
+      "runs[].status": "string",
+      "runs[].steps": "array",
+      "runs[].steps[].step": "string",
+      "runs[].steps[].agent": "string",
+      "runs[].steps[].sign": "string",
+      "runs[].steps[].state": "string|null",
+      "runs[].loops": "array",
+      "runs[].loops[].from": "string",
+      "runs[].loops[].to": "string",
+      "runs[].loops[].times": "number"
+    }
+  }
+}

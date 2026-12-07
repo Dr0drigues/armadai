@@ -284,6 +284,7 @@ fn compile_with(
     }
     super::journal_not_compiled(&mut plan.report, T, project);
     super::session_link_not_compiled(&mut plan.report, T, project);
+    super::herdr_long_commands_not_compiled(&mut plan.report, T, project);
     if project.manifest.ui.status_line {
         plan.report.push(
             T,

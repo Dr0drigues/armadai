@@ -30,6 +30,10 @@ A `to` that is not a Herdr address keeps the `SendMessage` paragraph and its usu
 warns `herdr-session-link-address` (`link` is not blocked). The decision is per flow. `link` never calls `hc`.
 See [Link](link.md#the-lot-journal-and-the-session-link).
 
+### Long commands
+
+With `herdr` on, the `CLAUDE.md` block of `link --target claude` also asks the model to start a command it expects to take more than a minute with `hc run`, so that its output shows live in a Herdr terminal, then to wait for it with `hc wait --json` until `ended` is `true` (`hc wait` gives up after three minutes, per `hc wait --help`, and still returns 0, as measured with herdr-app 0.1.20 and hc 0.1.23). Without `herdr`, nothing changes, and `link` never calls `hc`.
+
 ## Commands
 
 Both run in a terminal of the app, in a project with `herdr` on. Each refuses, with exit code 1 and no call made, in
@@ -62,7 +66,13 @@ session on each marked delegation (`[flow/step#lot]`) whose flow and step exist 
 `hc label <terminal> armadai.flow=<flow> armadai.step=<step>`, 2 seconds at most. Any failure (no `hc`, timeout,
 unreadable project) is ignored; the hook prints nothing and always exits 0. Outside `herdr` or outside a terminal of
 the app, nothing is called. Read the labels with `hc get <terminal> --json` (field `labels`); `hc ls --json` does not
-carry them.
+carry them (measured with herdr-app 0.1.20 and hc 0.1.23: `hc get --json` has `labels`, `hc ls --json` does not).
+
+## The Herdr mod
+
+The Herdr.app mod `herdr-armadai` (separate repository, MIT) shows each agent's live screen, the long commands started with `hc run`, Herdr metrics and Claude Code token counts; for an agent whose project uses ArmadAI, it also shows the live flows and the flow and step of the agent. It reads `armadai flow status --json` and the labels listed in `contracts/herdr-armadai/contract.json`, which ArmadAI keeps stable. ArmadAI never installs it: copy `mods/armadai` of that repository into `~/.config/herdr-app/mods/`.
+
+The contract is versioned (`armadai.herdr-contract/1`): keys are added, never renamed, retyped or removed. A test (`crates/armadai/tests/herdr_contract.rs`) checks every key and its type against the output of `armadai flow status --json` on an invented project, and the example document `contracts/herdr-armadai/flow-status.example.json` is that output. The interface of Herdr it relies on was measured with herdr-app 0.1.20 and hc 0.1.23.
 
 ## Limits and not measured
 
