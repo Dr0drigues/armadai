@@ -12,7 +12,7 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
 
 **État (2026-12-07, 14:46).**
 - **M1** : publiée. herdr-armadai PR #1 fusionnée (`fc77a17`), `master` protégé. Le plan aligné sur M1 a été fusionné dans armadai (PR #613). Les lignes « M1 » ci-dessous sont l'état de 13:15, gardé pour mémoire.
-- **M2** (`feature/m2-transcripts`, tête `5381435`) :
+- **M2** (`feature/m2-transcripts`, tête `7705850`, plan à `6373813` et suivants) :
   - M2.1 : construite (`4a0f4c8`), rejetée par guardian, corrigée (`504bb95`), puis approuvée ;
   - M2.2 : construite (`1b38a1b`), puis complétée par `5381435` :
     - `isClaude` et `pruneClaude` ;
@@ -1113,11 +1113,11 @@ Livré dans `1b38a1b`, puis complété par `5381435` :
 
 **Essai de M2** (`trial.sh` + `TRIAL.md`, `mods/trial-armadai/`). Décision de Dimitri, 2026-12-07 : « Tes agents réels (Recommandé) » (§9).
 - Dimitri regarde dans le panneau un de ses agents Claude Code réels, déjà lancés.
-- Le mod n'en lit que des nombres et le nom du modèle.
+- Le mod n'en lit que des nombres (tokens, coût), le nom du modèle et la version de Claude Code.
 - Le script ne lit ni ne copie aucun transcript ni fichier de session : il ne relève ni clé ni valeur.
 - Le cas sans session se joue avec une session lancée sous un `CLAUDE_CONFIG_DIR` jetable.
 
-Le critère 6 de la spec (« comparés par le validator ») est remplacé, pour cet essai, par la comparaison à l'œil du point 5.
+Le critère 6 de la spec se vérifie par la comparaison à l'œil du point 5 ; les quatre compteurs restent couverts par les tests unitaires.
 
 Ce que l'essai doit observer (`OBSERVED:`, ou `OK` sur une réponse de Dimitri), et qui ne se teste pas sous `node` :
 1. **`program.key`** : la valeur réelle pour un agent Claude Code. Si ce n'est pas `"claude"`, aucune ligne de tokens ne s'affiche, et `isClaude` est à corriger.
@@ -1398,7 +1398,7 @@ Les autres lignes de M2.2 reprennent des libellés déjà validés plus haut dan
 
 **Essai de M2.** Décision de Dimitri, 2026-12-07 : « Tes agents réels (Recommandé) ».
 - Dimitri regarde dans le panneau un de ses agents Claude Code réels.
-- Le mod n'en lit que des nombres.
+- Le mod n'en lit que des nombres (tokens, coût), le nom du modèle et la version de Claude Code.
 - Le script ne lit ni ne copie rien.
 - Le cas sans session se vérifie avec un `CLAUDE_CONFIG_DIR` jetable.
 
