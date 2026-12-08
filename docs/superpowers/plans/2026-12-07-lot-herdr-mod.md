@@ -8,10 +8,21 @@ Deux dépôts :
 
 Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au besoin de départ. M4 habille ce que M1 à M3 affichent ; le tag `v0.1.0` se pose après la fusion de M4 (spec §1 et §4.6).
 
-**État (2026-12-08, M4.1 mesurée).**
+**État (2026-12-08, essai de M4.4 joué, M4.5 construite).**
+- **Essai de M4** (Dimitri, 2026-12-08, sur `e7b15a0`) : six points en échec (pavillon trop grand, coffre illisible, ligne `working` mal alignée, CPU à 19,6 % pour 15 %, noms d'agents remplacés par l'adresse du terminal, mouvement non jugeable). Validation rejetée, retour au plan.
+- **M4.4** (section 5, après « Fin de M4 ») : cinq tâches de correction, M4.4a à M4.4e, et l'essai de M4.4 (moins de 10 minutes). **À refaire** : M4.4a (nouveau), M4.4b (reprend 6 des 32 images de M4.2b), M4.4c (reprend la voie de M4.3 et retire `port.svg`), M4.4d (nouveau), M4.4e (reprend `shipBox` de M4.3). M4.2a, et le reste de M4.2b et de M4.3, ne sont pas à refaire.
+- **Q20 répondue (2026-12-08)** : (a), seuls les navires actifs s'animent.
+- **Essai de M4.4** (Dimitri, 2026-12-08, sur `d576206`) : 104 OK, 5 écarts ; corrigés par **M4.5** (section 5, après l'essai de M4.4).
+- **Prochaines étapes** : M4.5 (revue `guardian`), revue de branche, validator, essai court de M4.5.
+
+**État antérieur (2026-12-08, M4 construite).**
+- **M4.2a, M4.2b et M4.3** : faites, sur la branche `feature/m4-theme` de herdr-armadai, tête `e7b15a0`, 189 tests, commit de test qui fixe les titres des images compris (M4.3, table des tests). La revue de branche a rejeté le plan seul (le code est bon) : corrigé ici.
+- **Prochaines étapes** : nouvelle revue de branche, validator, puis l'essai de M4 (fin de M4.3).
+
+**État antérieur (2026-12-08, M4.1 mesurée).**
 - **M3** : fusionnée (herdr-armadai PR #3, squash `2e46ce5`, essai de Dimitri 52 OK, 0 DIFFERENT ; journal, 2026-12-08 09:15).
 - **M4.1** : jouée par Dimitri le 2026-12-08 (Herdr 0.1.20), en deux passes (la seconde en `--cpu-only` après un redémarrage de Herdr). Résultats en §8.4 ; décisions Q15 et Q16 en §9. Ce qu'elles changent : M4.2a (vérificateur maison), M4.2b (deux images de même silhouette), M4.3 (boîte relative du navire, mode par `settings()?.dark`), essai de M4 (points 4 et 8). Le journal du lot a été relu pour cette mise à jour (15 dernières entrées, par Explore).
-- **Prochaine étape** : M4.2a, sur une branche `feature/m4-pirate` tirée de `master` de herdr-armadai (M3 y est fusionnée).
+- **Prochaine étape** (alors) : M4.2a, sur une branche `feature/m4-theme` tirée de `master` de herdr-armadai (M3 y est fusionnée).
 
 **État (2026-12-07, M4 ajouté).**
 - **M1** et **M2** : fusionnées.
@@ -507,30 +518,30 @@ flowchart LR
 ```mermaid
 flowchart LR
   H["host.js : agents(), settings(), theme()"] -->|"status, inStateMs, dark"| MAIN["main.js (vues)"]
-  MAIN -->|"status, dark"| FR["frames.js (cœur, pur) : shipFrames, fuseFrames, drift"]
+  MAIN -->|"status, dark"| FR["frames.js (cœur, pur) : shipImage, shipMotion, fuseFrames"]
   MAIN -->|"dark"| CH["armadai-chart.js (couche, pur) : chartFrames"]
-  FR -->|"'light/ship-sail-1.svg', ..."| MAIN
+  FR -->|"'light/ship-sail.svg', ..."| MAIN
   CH -->|"'dark/chart.svg', ..."| MAIN
   MAIN -->|"image('mods/' + MOD_NAME + '/' + fichier)"| IMG["light/*.svg, dark/*.svg (dossier du mod)"]
-  MAIN -->|".loop opacity / left / top, .spin"| ANIM["animation native de Herdr (arrêtée quand non dessinée)"]
+  MAIN -->|"pose : ticks pair ou impair, au rafraîchissement de 3 s (M4.6)"| POSE["coque BOB_PX, vagues SLIDE_PX, étincelle un cycle sur deux"]
   L["labels.js : at anchor, under sail, flag up, in port, ..."] -->|mot d'état| MAIN
 ```
 
 Ce qu'il faut regarder :
-- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop`, `.spin`), que Herdr arrête quand l'élément n'est pas dessiné.
+- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop` seul, aux périodes d'`ANIM` : fondu, tangage, vagues, étincelle), que Herdr arrête quand l'élément n'est pas dessiné. **Remplacé par M4.6** : aucun `.loop` ni `ANIM` dans le mod ; poses au rafraîchissement de 3 s ; le test de contenu refuse `.loop(`.
 - **Le chemin d'image se construit dans `main.js`**, à partir de `MOD_NAME` : la copie d'essai `trial-armadai` montre donc ses propres images.
 - **La carte au trésor reste dans la couche** (`armadai-chart.js`) ; navires, jauge, butin et canon sont dans le cœur (`frames.js`).
 - **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 a vu la valeur suivre macOS (`false`, puis `true`) ; elle n'a pas vu le re-rendu d'une vue restée ouverte (chaque capture rouvrait l'overlay) : c'est le point 6 de l'essai de M4.
 - **Images par `image()` seulement**, jamais `svg()` : `svg()` teint tout le dessin d'une seule couleur (§8.4, B).
 
-Le navire d'un agent selon son état (première image fixe à gauche, seconde en fondu) :
+Le navire d'un agent selon son état (une image par état depuis M4.5 ; `working` alterne deux poses à chaque rafraîchissement de 3 s depuis M4.6) :
 
 ```mermaid
 stateDiagram-v2
-  idle: idle = at anchor (ship-anchor-1/2, tangage .loop top)
-  working: working = under sail (ship-sail-1/2, vagues .loop left, drift)
-  blocked: blocked = flag up, needs you (ship-flag-1/2, fondu du pavillon)
-  done: done = in port (ship-port-1/2)
+  idle: idle = at anchor (ship-anchor)
+  working: working = under sail (ship-sail, vagues sous la coque, deux poses au rafraîchissement de 3 s)
+  blocked: blocked = flag up, needs you (ship-flag, voile rouge, immobile)
+  done: done = in port (ship-port)
   [*] --> idle
   idle --> working
   working --> blocked
@@ -540,7 +551,9 @@ stateDiagram-v2
   working --> idle
 ```
 
-Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état.
+Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état. **Avant M4.4e** (Q20 depuis : seuls `working` et `blocked` bougent), tout navire, quel que soit son état, avait le fondu entre ses deux images et le tangage (`.loop("top")`, `shipBox` de `main.js`) ; seul le sillage est propre à `working`. **Remplacé par M4.5** : plus de fondu ; `working` tangue avec ses vagues, les autres états sont immobiles.
+
+**Changé par M4.4 (2026-12-08)** : plus de `port.svg` ; le sillage est à gauche du navire, dans une voie où le navire ne bouge plus (M4.4c) ; selon Q20, seuls les navires `working` (fondu, tangage, vagues) et `blocked` (fondu) s'animent (M4.4e). **Remplacé par M4.5** : plus de voie ni de fondu, vagues sous la coque, une image par navire.
 
 ---
 
@@ -1447,14 +1460,14 @@ Ce que l'essai observe (liste du reviewer de la branche) :
 
 ### M4 : thème pirate (spec §4.8, critères 11 à 20)
 
-Une PR, branche `feature/m4-pirate`, tirée de `master` **après la fusion de M3** (M4.2a touche le même test de contenu que M3.2, et M4.3 habille la vue Flows). Seule M4.1 se joue avant, car elle ne commite rien.
+Une PR, branche `feature/m4-theme`, tirée de `master` **après la fusion de M3** (M4.2a touche le même test de contenu que M3.2, et M4.3 habille la vue Flows). Seule M4.1 se joue avant, car elle ne commite rien.
 
 Règles propres à M4, en plus de la section 1 :
 - **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
-- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
+- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues ; ni `.spin`, ni `.transition`, ni `.frames` (le test de contenu les refuse, M4.3). Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16). **Remplacé par M4.6** : aucun `.loop` ni `ANIM` dans le mod ; poses au rafraîchissement de 3 s ; le test de contenu refuse `.loop(`.
 - **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; 1 % au plus Herdr réduit (Q18). Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
-- **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier.
-- **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14).
+- **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier. Un seul texte admis : le `<title>` de chaque image (M4.2a, point 2, « Titre » ; Dimitri, 2026-12-08, « Autoriser un titre »).
+- **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14). Les titres des images sont des textes nouveaux : §9, Q19.
 - **Mesures de processus** : `/bin/ps`, jamais `ps`.
 
 #### Tâche M4.1 : mesures dans Herdr (`adapter-specialist`)
@@ -1489,7 +1502,7 @@ Le spécialiste trouve le pid de Herdr par `/bin/ps -axo pid=,comm=` et le nomme
 
 #### Tâche M4.2a : test de contenu, images et règles de M4 (`adapter-specialist`)
 
-Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, et un module de test nouveau `test/svg.test.js`, le **vérificateur maison** (Q15, Dimitri, 2026-12-08, « Vérificateur maison ») : aucun paquet nouveau au lock, `svglint` n'entre pas.
+Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, un module nouveau `test/svg-rules.js`, le **vérificateur maison** (hors d'un fichier `*.test.js` : importer un fichier de test rejoue ses tests), et ses cas dans `test/svg.test.js` (Q15, Dimitri, 2026-12-08, « Vérificateur maison ») : aucun paquet nouveau au lock, `svglint` n'entre pas.
 
 **1. Entrées du dossier du mod** (`entryViolations`, change). Aujourd'hui elle n'admet que des fichiers simples `.js`, `.json` ou `.svg` à la racine du mod. Elle admet désormais exactement :
 - à la racine : des fichiers simples `.js`, `.json`, `.svg`, non cachés (inchangé) ;
@@ -1506,11 +1519,37 @@ Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/c
 | un sous-dossier `light/x/` | refusé |
 | un `.hidden.svg` dans `light/` | refusé |
 | `ship-sail-1.svg` dans `light/` seulement | nom sans sa paire, nommé |
-| `readEntries` qui ne descend plus dans `light/` | le test « les dossiers sont lus » rougit (il exige au moins un fichier dans chacun après M4.2b) |
+| `readEntries` qui ne descend plus dans `light/` | le test « les dossiers sont lus » rougit (sur un dossier jetable en M4.2a ; l'assertion « au moins un fichier dans `light/` et dans `dark/` du vrai mod » est ajoutée par M4.2b, voir là) |
 
 **2. Contenu d'un SVG** (`svgViolations(name, text)`, nouveau, appliqué à chaque `.svg` du dossier, racine comprise). Liste fermée (décision de Dimitri, 2026-12-07) :
-- **Forme** : le fichier commence par `<svg ` et n'est fait que de balises et d'espaces : aucun texte entre les balises, aucun commentaire `<!--`, aucune `<!DOCTYPE`, aucune instruction `<?`, aucune section `<![CDATA[`, aucune entité `&`. Chaque balise ouverte est fermée dans l'ordre (pile), ou auto-fermée. 8192 octets au plus.
-- **Éléments admis** : `svg`, `g`, `defs`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `linearGradient`, `radialGradient`, `stop`. Tout autre est refusé, en particulier `text`, `style`, `use`, `image`, `script`, `foreignObject`, `a`, `metadata`, et tout nom à préfixe (`sodipodi:namedview`).
+- **Forme** : le fichier commence par `<svg ` et n'est fait que de balises et d'espaces : aucun texte entre les balises **sauf le texte du seul `<title>`** (voir « Titre » ci-dessous), aucun commentaire `<!--`, aucune `<!DOCTYPE`, aucune instruction `<?`, aucune section `<![CDATA[`, aucune entité `&`. Chaque balise ouverte est fermée dans l'ordre (pile), ou auto-fermée. 8192 octets au plus.
+- **Éléments admis** : `svg`, `g`, `defs`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `linearGradient`, `radialGradient`, `stop`, et `title` à la seule place décrite ci-dessous. Tout autre est refusé, en particulier `text`, `style`, `use`, `image`, `script`, `foreignObject`, `a`, `metadata`, `desc`, et tout nom à préfixe (`sodipodi:namedview`).
+- **Titre** (ajouté le 2026-12-08 ; décision de Dimitri, « Autoriser un titre », après que `npx biome ci .` a refusé les 32 images par `lint/a11y/noSvgWithoutTitle` ; options écartées : couper la règle pour les images, sortir les dossiers de Biome). Forme étroite, pour garder ce que la règle « aucun texte » protégeait :
+  - **où** : chaque `.svg` du dossier du mod (racine, `light/`, `dark/`) porte un `title`, et un seul, **premier enfant** de `<svg>` : entre `<svg …>` et `<title>`, des espaces seulement. Un `title` ailleurs (second `title`, dans un `g`, après une forme) est refusé ; un fichier sans `title` premier enfant aussi. « Exactement un » découle de « seulement comme premier enfant » plus « obligatoire » ;
+  - **écriture** : exactement `<title>texte</title>` : aucun attribut, jamais auto-fermé (`<title/>`), aucun élément dedans ;
+  - **texte** : `^[A-Za-z]+(?:(?:, | |-)[A-Za-z]+)*$`, de 1 à 48 caractères (40 au départ ; porté à 48 par lead sous mandat le 2026-12-08, pour le titre de 42 caractères de Q19) : des mots de lettres ASCII séparés par une espace, `, ` ou `-`. Donc ni chiffre, ni `/`, `:`, `.`, `'`, `#`, `(`, `&`, `<`, `>`, ni espace en tête, en fin ou doublée, ni caractère hors ASCII, ni titre vide (Biome refuse aussi un titre vide) ;
+  - **`role` et `aria-*`** restent refusés, comme tout attribut hors liste, sur `svg`, sur `title` et ailleurs : le titre est la seule voie ouverte ;
+  - pourquoi cette forme : sans `/`, `:`, `.` ni chiffre, un titre ne peut porter ni chemin de machine, ni URL, ni `data:`, ni nom de fichier, ni version ou date d'éditeur. Les noms interdits sont cherchés dans tout le texte du fichier, titre compris (point 5, déjà vrai : `nameListViolations` lit le fichier entier). Les mots que les règles du dossier refusent dans tout fichier, par exemple `run`, `hc`, `exec`, `self`, `eval`, `fetch`, `timer`, `armadai`, le sont aussi dans un titre, avec leur propre message : les titres de Q19 les évitent ;
+  - texte de chaque titre : §9, Q19 (tranchée le 2026-12-08 ; 16 titres, le même en `light/` et en `dark/` ; table en M4.2b).
+
+Extrait de la documentation de Biome, lu le 2026-12-08 par l'architecte (https://biomejs.dev/linter/rules/no-svg-without-title/, lu au travers de l'outil de lecture de page, qui résume : les phrases ci-dessous sont celles qu'il a citées entre guillemets) : la règle « accepts a non-empty `<title>` as the first child » ; avec un rôle d'image, « an `aria-label` attribute, or an `aria-labelledby` value that matches a child element's `id` » ; « Decorative SVGs marked with `aria-hidden="true"` or `role="presentation"` are ignored ». Exemple refusé par la page : un `<title>` dans un `<g>` après deux `<rect />`. La page ne dit pas si elle vise les fichiers `.svg` seuls ; c'est mesuré par lead (`npx biome ci .` refuse les 32 fichiers). **À mesurer par le constructeur de M4.2b** : `mise exec -- npx biome ci .` rend 0 avec les titres.
+
+Le titre dans le vérificateur (`svgViolations`) :
+
+```mermaid
+flowchart LR
+  OPEN["balise ouvrante lue"] -->|"el = title"| WHERE{"pile = [svg] et aucun enfant de svg avant ?"}
+  WHERE -->|"non"| R1["refus : title not the first child of svg"]
+  WHERE -->|"oui"| FORM{"sans attribut, pas auto-fermé ?"}
+  FORM -->|"non"| R2["refus : title with attributes or self-closing"]
+  FORM -->|"oui"| TXT["lecture collante : texte puis </title>"]
+  TXT -->|"autre chose qu'un texte puis </title>"| R3["refus : title not closed right after its text"]
+  TXT -->|"texte hors forme, ou > 48"| R4["refus : title text outside its form"]
+  TXT -->|"ok"| NEXT["suite : la règle « aucun texte » vaut pour tout le reste"]
+  END["fin du fichier"] -->|"aucun title premier enfant"| R5["refus : no title as the first child of svg"]
+```
+
+Ce qu'il faut regarder : le texte du titre est consommé par la branche `title` seule ; partout ailleurs, `text between tags` reste refusé tel quel. Messages proposés (préfixés du nom du fichier, comme les autres) : `no <title> as the first child of <svg>`, `<title> not the first child of <svg>`, `<title> with attributes or self-closing`, `<title> not closed right after its text`, `title text outside its form`.
 - **Attributs admis, avec la forme de leur valeur** :
   - `xmlns`, sur `svg` seulement, valeur exacte `http://www.w3.org/2000/svg` (la seule occurrence de `http` admise) ;
   - `viewBox` (quatre nombres), `width`, `height`, `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `fx`, `fy`, `offset`, `stroke-width` : un nombre, éventuellement suivi de `%` ;
@@ -1541,22 +1580,48 @@ Comme aucun texte n'est admis et que chaque valeur a sa forme, `data:`, `@import
 
 Le vérificateur se teste aussi en positif : un SVG qui utilise chaque élément et chaque attribut admis passe. Mutation du vérificateur lui-même : retirer la pile (les balises croisées passent) ou ajouter `text` à la liste doit faire rougir un cas.
 
+**Cas du titre** (ajoutés le 2026-12-08 par l'`adapter-specialist`, dans `test/svg.test.js` ; un fichier par cas, chaque refus comparé en ligne entière, nom du fichier compris) :
+
+| Refusé | Message attendu |
+|---|---|
+| aucun `title` | `no <title> as the first child of <svg>` |
+| `<rect/>` puis `<title>Ship</title>` | `<title> not the first child of <svg>` (et `no <title> as the first child of <svg>`) |
+| deux `title` de suite | `<title> not the first child of <svg>` |
+| `<g><title>Ship</title></g>` premier enfant | `<title> not the first child of <svg>` (et `no <title> …`) |
+| `<title lang="en">Ship</title>` ; `<title/>` | `<title> with attributes or self-closing` |
+| `<title>Ship<rect/></title>` | `<title> not closed right after its text` |
+| `<title></title>` ; ` Ship` ; `Ship ` ; `Ship  at` | `title text outside its form` |
+| `/Users/x/ship.svg` ; `https x` avec `:` ; `data:image` ; `ship.svg` ; `Ship 2` ; `Ship v1` avec un chiffre ; `Ship's` ; `Ship (old)` ; `Navire à l'ancre` (hors ASCII) | `title text outside its form` |
+| un titre de 49 caractères | `title text outside its form` |
+| `role="img"`, `aria-label="Ship"`, `aria-hidden="true"` sur `svg` ; `id="t"` sur `title` | `attribute … not in the list` (ou `<title> with attributes…`), message existant |
+| `<desc>Ship</desc>` | `element <desc> not in the list` |
+| `<rect/>x` (texte hors du titre, le titre étant présent) | `text between tags`, inchangé |
+| `<title>Black Pearl at anchor</title>` | `forbidden name "black pearl"` (`nameListViolations`, point 5) |
+
+Acceptés : `<title>Ship at anchor</title>` premier enfant ; le même avec un saut de ligne entre `<svg …>` et `<title>` ; un titre avec `, ` et `-` (`Ship, flag up-high`) ; un titre de 48 caractères exactement ; le plus long titre réel, `Ship with flag up, needs you, second frame` (42) ; et, pour le point 4, `themeViolations("light/a.svg", <svg avec <title>Ship at anchor</title>>)` rend `[]`.
+
+Fixtures existantes : chaque SVG de fixture qui doit passer (`TRIVIAL` de `content.test.js`, le SVG positif « chaque élément et attribut » de `svg.test.js`, …) reçoit un titre ; les listes exactes attendues qui changent (par exemple « the rules read the .svg files of light/ and dark/ as well as the root », où `icon.svg` vaut `<g/>`) sont mises à jour ligne à ligne, et chaque ligne ajoutée est nommée dans le rapport. Le positif « chaque élément » ajoute `title`.
+
+Mutations du vérificateur, chacune doit rougir un cas nommé : retirer le contrôle « premier enfant » (rouge : `rect` puis `title`, deux `title`) ; rendre le titre facultatif (rouge : aucun `title`) ; élargir le texte à `[^<>&]*` (rouge : chemin, `:`, chiffre) ; retirer la borne de 48 (rouge : 49 caractères) ; la ramener à 40 (rouge : le titre de 42) ; ajouter `role` aux attributs connus (rouge : `role="img"`) ; laisser la branche `title` avaler tout texte jusqu'à `</title>` quel qu'il soit (rouge : `<title>Ship<rect/></title>`) ; faire lire à la règle des textes thématisés tout le texte d'un fichier au lieu de ses seuls littéraux (rouge : le positif `themeViolations` avec `Ship at anchor`).
+
+**Commit** (en plus des deux de M4.2a, sur la même branche) : `test: one plain title as the first child of each SVG`.
+
 **3. Minuteries** (critère 15). Dans tout le dossier du mod, `cx.timer.every(` n'est admis que dans `main.js` et seulement sous deux formes, `cx.timer.every(REFRESH_MS,` et `cx.timer.every(CLAUDE_MS,` ; `setInterval`, `setTimeout` et toute autre méthode de `cx.timer` sont refusés. `frames.js` et `armadai-chart.js` n'importent rien d'autre que des modules du mod et ne lisent pas l'horloge (`Date`, `performance` refusés dans ces deux fichiers). Mutations : `cx.timer.every(90, (cx) => cx.notify())` dans `main.js` ; le même dans `frames.js` ; `Date.now()` dans `frames.js`. Chacune rougit.
 
-**4. Textes thématisés** (critère 20, partie « seulement dans `labels.js` »). Les 13 textes, écrits comme littéral (`"at anchor"`, `'at anchor'` ou dans un gabarit), sont refusés dans tout fichier autre que `labels.js`. Mutation : `.child("Fleet")` dans `main.js` rougit. Si un fichier porte déjà l'un de ces mots comme littéral pour un autre usage (une clé JSON, par exemple `"context"`), le spécialiste le signale avec la ligne au lieu d'élargir une exception.
+**4. Textes thématisés** (critère 20, partie « seulement dans `labels.js` »). Les 13 textes, écrits comme littéral (`"at anchor"`, `'at anchor'` ou dans un gabarit), sont refusés dans tout fichier autre que `labels.js`. Mutation : `.child("Fleet")` dans `main.js` rougit. Les titres des images (Q19) reprennent des mots thématisés (`Ship at anchor`) : la règle ne lit que les littéraux entre guillemets et laisse les `.svg` de côté, un titre ne la touche donc pas ; le cas positif du titre (point 2) le fixe. Si un fichier porte déjà l'un de ces mots comme littéral pour un autre usage (une clé JSON, par exemple `"context"`), le spécialiste le signale avec la ligne au lieu d'élargir une exception.
 
 **5. Noms interdits** (critère 19). Un test parcourt chaque fichier du dossier du mod (SVG compris), `README.md` et `CHANGELOG.md`, sans tenir compte de la casse, et refuse chaque nom de la liste ci-dessous. Il ne parcourt pas `test/` (le test porte la liste). Liste proposée, **à valider par Dimitri à la relecture du plan** (Q14) :
 - le mod de référence et son auteur : `herdr-middle-earth`, `middle-earth`, `middle earth`, `joaovitorwoliveira` ;
 - le monde de ce mod : `tolkien`, `hobbit`, `mordor`, `gandalf`, `frodo`, `sauron`, `lotr` ;
 - franchises pirates connues : `pirates of the caribbean`, `jack sparrow`, `black pearl`, `davy jones`, `barbossa`, `one piece`, `luffy`, `straw hat`, `monkey island`, `guybrush`, `lechuck`, `sea of thieves`, `captain hook`, `peter pan`, `assassin's creed`, `black sails`.
 
-Les mots génériques du thème (`pirate`, `ship`, `anchor`, `flag`, `treasure`, `jolly roger`) ne sont pas interdits : ce sont des mots communs, pas des noms d'œuvres. Le test ne prouve pas l'originalité, il attrape un nom copié. Mutation : ajouter `Gandalf` à un SVG (dans un `id`, ce que `svgViolations` refuse aussi) ou `Black Pearl` au README ; chacune rougit avec le nom et le fichier.
+Les mots génériques du thème (`pirate`, `ship`, `anchor`, `flag`, `treasure`, `jolly roger`) ne sont pas interdits : ce sont des mots communs, pas des noms d'œuvres. Le test ne prouve pas l'originalité, il attrape un nom copié. Il lit le fichier entier, donc le titre d'une image aussi (cas `Black Pearl at anchor` du point 2). Mutation : ajouter `Gandalf` à un SVG (dans un `id`, ce que `svgViolations` refuse aussi) ou `Black Pearl` au README ; chacune rougit avec le nom et le fichier.
 
 **Commits** : `test: closed list for the SVG files and the light and dark folders`, puis `test: timers, themed labels and forbidden names`.
 
 #### Tâche M4.2b : les images (`cli-specialist`, le dessinateur)
 
-Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la liste fermée de M4.2a. Il lance `node --test` à chaque fichier. Il ne touche à aucun fichier JS.
+Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la liste fermée de M4.2a. Il lance `node --test` à chaque fichier. Il ne touche à aucun fichier JS du mod. Seule exception, dans les tests : il ajoute à `test/content.test.js` l'assertion « au moins un fichier dans `light/` et dans `dark/` du vrai mod », reportée de M4.2a (revue de M4.2a, 2026-12-08).
 
 **Brief du dessinateur** (à lui remettre tel quel) :
 - Tu dessines de zéro. Tu ne regardes, ne décalques et ne t'inspires d'aucune image existante : ni le mod de référence de Herdr que la spec cite, ni l'œuvre d'un artiste, ni un film, un jeu, un livre illustré ou une marque. Tu ne cherches pas d'images en ligne. Tu n'ouvres pas le dépôt du mod de référence. Tu n'emploies aucun nom de la liste de M4.2a.
@@ -1566,22 +1631,49 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 - Les deux images d'un état ont **la même silhouette et le même fond** : le fondu pose la seconde par-dessus la première, opacité de 0 à 1 (mesure M4.1, D) ; tout ce que la première dessine hors de la seconde resterait visible au sommet du fondu.
 - Le dessin remplit son `viewBox` : la vue l'affiche dans une boîte de même rapport (3:2 pour un navire, 1:1 pour le reste). Un autre rapport serait réduit avec des bandes vides (mesure M4.1, A).
 - `dark/` reprend les mêmes dessins pour un fond sombre (traits et contours plus clairs) ; `light/` pour un fond clair. Les deux sont lisibles sur `theme().surface` de chaque mode.
-- Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier.
+- Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier. Seule exception : le `<title>` de chaque image, premier enfant de `<svg>`, au texte exact de Q19 (forme en M4.2a, point 2, « Titre »).
+
+**Reprise du 2026-12-08 (titres).** Les 32 dessins existent déjà (non commités, branche `feature/m4-theme` de herdr-armadai). Après le commit du titre dans le vérificateur (M4.2a) et la réponse de Dimitri à Q19, le `cli-specialist` :
+- ajoute à chaque fichier son titre, premier enfant de `<svg>`, identique en `light/` et `dark/` (dans son générateur, c'est la fonction qui écrit la balise `<svg …>` qui le pose, avec le titre propre au nom du fichier). Titres **[texte validé]**, Q19 (Dimitri, 2026-12-08, « 2e image distinguée ») :
+
+  | Fichier | Titre |
+  |---|---|
+  | `ship-anchor-1.svg` | `Ship at anchor` |
+  | `ship-anchor-2.svg` | `Ship at anchor, second frame` |
+  | `ship-sail-1.svg` | `Ship under sail` |
+  | `ship-sail-2.svg` | `Ship under sail, second frame` |
+  | `ship-flag-1.svg` | `Ship with flag up, needs you` |
+  | `ship-flag-2.svg` | `Ship with flag up, needs you, second frame` |
+  | `ship-port-1.svg` | `Ship in port` |
+  | `ship-port-2.svg` | `Ship in port, second frame` |
+  | `waves.svg` | `Waves` |
+  | `cannon.svg` | `Cannon` |
+  | `spark.svg` | `Fuse lit` |
+  | `gauge.svg` | `Context gauge` |
+  | `chest.svg` | `Loot` |
+  | `chart.svg` | `Chart` |
+  | `chart-mark.svg` | `Mark on the chart` |
+  | `port.svg` | `Port` (retiré par M4.4c) |
+
+- ne change aucun dessin ;
+- lance `node --test` (vert, dont « the mod folder has no violation » et les noms interdits) et `mise exec -- npx biome ci .` (code 0, sortie vue, à reporter : c'est la mesure de l'extrait de Biome) ;
+- mutation : retire le titre d'un fichier du vrai mod, constate le rouge de « the mod folder has no violation » avec la ligne `no <title> as the first child of <svg>`, restaure ;
+- commite `feat: pirate images, light and dark`, sans push.
 
 **Fichiers** (mêmes noms dans `light/` et `dark/`, soit 2 × 16 = 32 fichiers) :
 
 | Fichier | Sert à |
 |---|---|
-| `ship-anchor-1.svg`, `ship-anchor-2.svg` | `idle`, à l'ancre |
+| `ship-anchor-1.svg`, `ship-anchor-2.svg` (une seule image `ship-anchor.svg` depuis M4.5, de même pour les trois suivants) | `idle`, à l'ancre |
 | `ship-sail-1.svg`, `ship-sail-2.svg` | `working`, sous voiles |
 | `ship-flag-1.svg`, `ship-flag-2.svg` | `blocked`, pavillon haut |
 | `ship-port-1.svg`, `ship-port-2.svg` | `done`, au port |
-| `waves.svg` | vagues sous un navire `working` (`.loop("left")`) |
-| `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche (`.loop("opacity")`) tant qu'elle tourne |
+| `waves.svg` | vagues d'un navire `working`, sous la coque dans la boîte du navire depuis M4.5, décalées de `SLIDE_PX` un rafraîchissement sur deux depuis M4.6 |
+| `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche, affichée un rafraîchissement sur deux tant qu'elle tourne (M4.6) |
 | `gauge.svg` | jauge du contexte (forme en Q13) |
-| `loot.svg` | butin (coût) |
-| `chart.svg`, `chart-mark.svg` | carte au trésor et sa ✕ (couche ArmadAI) |
-| `port.svg` | le port, point de départ de la dérive d'un navire `working` |
+| `chest.svg` | butin (coût) ; le fichier s'appelle `chest.svg` et non `loot.svg` : le littéral `"loot.svg"` dans un `.js` déclenchait la règle des textes thématisés (`loot` est l'un des 13), Dimitri, 2026-12-08 : « Renommer chest.svg (Recommandé) » ; le titre reste `Loot` |
+| `chart.svg`, `chart-mark.svg` | carte au trésor et sa ✕ (couche ArmadAI) ; `chart-mark.svg` marque l'étape courante (M4.3, « Chart ») |
+| `port.svg` | le port, point de départ de la dérive d'un navire `working` ; **retiré par M4.4c** (2026-12-08), il n'y a plus que 2 × 15 fichiers |
 
 **Tests.** Ceux de M4.2a, verts sur les 32 fichiers ; plus, dans `test/frames.test.js` (écrit en M4.3, voir ce test) les empreintes distinctes.
 
@@ -1594,15 +1686,22 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 **Fichiers et interfaces.**
 
 ```js
+// Replaced by M4.5 and M4.6: no ANIM, no drift, no trailWidth; shipFrames is now shipImage (one image per state).
 // frames.js (core, pure: no clock, no host import)
 export const SHIPS = { idle: "anchor", working: "sail", blocked: "flag", done: "port" };
 /** The two images of a ship, `light/ship-sail-1.svg`-style, or null for a status with no ship (`unknown`). */
 export function shipFrames(status, dark);      // -> [first, second] | null
 /** The cannon and its spark while the command runs; the spark is absent once it is finished. */
 export function fuseFrames(running, dark);     // -> { cannon, spark: string|null }
-export function asset(name, dark);             // `${dark ? "dark" : "light"}/${name}` (gauge, loot, waves, port)
+export function asset(name, dark);             // `${dark ? "dark" : "light"}/${name}`
+export const ICONS = { gauge: "gauge.svg", chest: "chest.svg", waves: "waves.svg", port: "port.svg" };  // port retiré par M4.4c
+export const DRIFT_MAX_PX = 20;
+export const DRIFT_FULL_MS = 600000;           // 10 min
+export const TRAIL_MIN_PX = 12;
 /** How far from port a working ship has drifted: 0 at 0 ms, DRIFT_MAX_PX from DRIFT_FULL_MS on, null -> 0. */
 export function drift(inStateMs);
+/** The width of the waves between the port and a working ship: max(TRAIL_MIN_PX, drift(inStateMs)). */
+export function trailWidth(inStateMs);
 export const ANIM = { fade: 1600, bob: 2400, waves: 3000, spark: 800 }; // loop periods, ms
 
 // armadai-chart.js (layer, pure)
@@ -1625,14 +1724,16 @@ export const LOOT = "loot";
 - `main.js` :
   - le mode se lit une fois par `render` : `const dark = settings()?.dark === true` ; aucun repli par `themes()` (M4.1, F : les deux lectures concordent dans les deux modes) ; `host.js` ré-exporte `settings` ;
   - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)`, **jamais `svg()`** (M4.1, B : une seule teinte), avec `.w()` et `.h()` posés tous les deux au rapport du `viewBox` (M4.1, A) ;
-  - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` et les vagues `.loop("left", …)` se posent sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
-  - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16) ;
-  - **Fleet** : par agent, le navire, le mot d'état, la dérive (`drift(inStateMs)`, en pixels depuis `port.svg`), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
+  - **tailles** (constantes de `main.js`, choisies par le constructeur) : navire 36 × 24 dans une boîte de 36 × 26 (`SHIP_W`, `SHIP_H + BOB_PX`, `BOB_PX = 2`) ; port 20 ; canon 24 ; étincelle 12, posée à `left(CANNON_PX - SPARK_PX)` dans la boîte du canon ; icônes (jauge, coffre, marque) 14 ;
+  - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` se pose sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
+  - **Sillage** (remplacé par M4.4c, puis par M4.5 : vagues sous la coque, plus de voie) (décidé sous mandat après la revue de M4.3, 2026-12-08) : les vagues ne sont pas sous le navire mais **entre le port et le navire**, parce que navire et vagues sont tous deux opaques (sous le navire, l'un cacherait l'autre). La ligne d'un agent `working` est, dans l'ordre : `port.svg`, puis une boîte `div().relative().flex_none().overflow_hidden()` de largeur `trailWidth(inStateMs)` qui contient `waves.svg` en `.absolute()` avec `.loop("left", {…, period: ANIM.waves})`, puis la boîte du navire. `trailWidth = max(TRAIL_MIN_PX = 12, drift)` : 12 px dès le premier rendu (les vagues se voient tout de suite, jamais une boîte de 0 px), puis la dérive, jusqu'à 20 px (`DRIFT_MAX_PX`) après `DRIFT_FULL_MS` (10 min). Un agent qui n'est pas `working` n'a ni port dessiné (une place vide de 20 px) ni sillage ; la largeur de la ligne est fixe (`PORT_PX + DRIFT_MAX_PX + SHIP_W`) ;
+  - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16). Le sillage est une **quatrième** animation au-delà de ce que M4.1 a mesuré (fondu et tangage seulement) : son coût se mesure au point 8 de l'essai ;
+  - **Fleet** : par agent, le navire, le mot d'état, le sillage (largeur `trailWidth(inStateMs)`, depuis `port.svg`, retiré par M4.4c), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
   - **Cannons** : le canon, l'étincelle tant que la commande tourne, `fuse lit` ou `fuse out`, durée, code de sortie, dernières lignes (inchangées) ;
   - **Hold** : jauge et `context <n>`, butin et `loot $<n.nn>`, temps par état, ligne de limite ;
-  - **Chart** (couche) : la carte, puis les runs et étapes de M3.2, la ✕ devant l'étape courante ;
+  - **Chart** (couche) : la carte, puis les runs et étapes de M3.2 ; l'étape courante est marquée en remplaçant le préfixe `"● "` de sa ligne d'étape par l'image `chart-mark.svg` (`chartFrames(dark).mark`). Le `●` est le signe de l'étape en cours dans le texte que rend la couche ; la projection du contrat n'a pas de champ `mark`, seulement `step`, `agent`, `sign` et `state` ;
   - aucune donnée de M1 à M3 ne disparaît (critère 14) ; aucun texte en dur.
-- `README.md` : la section « Look » (texte en Q12, à valider) : dessiné de zéro, sous MIT ; la limite du mouvement réduit ; aucun nom de la liste de M4.2a.
+- `README.md` : la section « Look » (texte en Q12, à valider) : dessiné de zéro, sous MIT ; la limite du mouvement réduit ; aucun nom de la liste de M4.2a. **Aucune ligne pour les titres** : le README ne décrit pas le contenu des SVG, les titres ne s'affichent pas dans le panneau (`image()`), et le README ne dit rien du lint ; une phrase de plus serait un texte nouveau à faire valider, sans rien apprendre à l'utilisateur.
 - `CHANGELOG.md` : l'entrée de M4 (Q12, à valider).
 
 **Tests.**
@@ -1645,6 +1746,10 @@ export const LOOT = "loot";
 | `shipFrames("unknown", false)` rend `null` | rendre le navire `idle` par défaut |
 | `fuseFrames(false, …)` n'a pas d'étincelle ; `fuseFrames(true, …)` en a une ; chaque fichier cité par `fuseFrames`, `asset`, `chartFrames` existe | inverser `running` |
 | `drift` : `0` à 0 ms et pour `null` ; la moitié de `DRIFT_MAX_PX` à la moitié de `DRIFT_FULL_MS` ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double | retirer la borne `Math.min` |
+| `trailWidth` : `TRAIL_MIN_PX` (au moins 8, moins que `DRIFT_MAX_PX`) à 0 ms, pour `null` et à 30 s ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double ; chaque fichier d'`ICONS` existe dans les deux modes | retirer le `Math.max` (0 px au départ) |
+| `content.test.js`, règles ajoutées en M4.3 : aucun appel `svg(` dans un `.js` du mod (« svg() is refused in a mod script, image() is not ») ; chaque période de `.loop` vaut `ANIM.fade`, `ANIM.bob`, `ANIM.waves` ou `ANIM.spark` (« a loop period must be an ANIM key ») ; l'expression d'import admise par `nameViolations` couvre `./armadai-chart.js` (`armadai-(?:detect\|flows\|lines\|chart)`) | `svg("…")` dans `main.js` ; `period: 1200` dans `main.js` (remplacé par M4.6 : `.loop(` refusé) |
+| `content.test.js`, règle ajoutée sous mandat après la revue de branche de M4 (2026-12-08) : `.spin(`, `.transition(` et `.frames(` sont refusés dans tout `.js` du mod, pour que les animations soient celles d'`ANIM` et pas d'autres (borne de CPU, Q16) | `.spin(900)` sur l'image du canon dans `main.js` ; le même avec `.transition(` puis `.frames(` |
+| titres des images, ajouté sous mandat après la revue de branche de M4 (2026-12-08, commit de test seul) : le `<title>` de chacun des 16 fichiers est égal, en entier, à celui de la table de M4.2b (Q19), et identique en `light/` et en `dark/` | changer `Ship in port` en `Ship at port` dans `dark/ship-port-1.svg` seul ; échanger les titres de `ship-anchor-2.svg` et `ship-sail-2.svg` |
 | chaque période d'`ANIM` vaut au moins 100 ms (minimum de Herdr, extrait 2.8) | `fade: 50` |
 | `labels.test.js` : les 13 textes comparés en entier (`STATE_WORDS`, `SECTIONS`, `NEEDS_YOU`, `FUSE_LIT`, `FUSE_OUT`, `CONTEXT`, `LOOT`), et distincts deux à deux (un `Set` de 13) (critère 20) | changer `under sail` en `sailing` ; donner à `Hold` la valeur `Cannons` |
 | `commandState` : `fuse lit`, `fuse out (exit 3)`, `fuse out` sur trois lignes distinctes | rendre `running` |
@@ -1659,15 +1764,203 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 1. `herdr-app check` rend 0 sur la copie habillée ; liste de `mods/` changée seulement par `trial-armadai/` (critère 11).
 2. Quatre agents d'essai, un par état (`idle`, `working`, `blocked`, `done`) : Dimitri voit le navire de chaque état et son mot (critère 14), puis **valide chaque image une à une** (`OBSERVED:` par fichier, oui ou non).
 3. Toutes les données de M1 à M3 restent visibles (critère 14) : temps dans l'état, modèle, contexte, coût, commande, durée, flow.
-4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15). Les vagues bougent **de gauche à droite** : `.loop("left")` n'a pas été confirmé en clair à M4.1 (E4 rapporté « up/down », les captures montrent un petit déplacement horizontal), une capture par moment et une question l'établissent.
+4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15). Les vagues forment un sillage **entre le port et chaque navire `working`**, visible dès son premier rendu (12 px), et bougent **de gauche à droite** : `.loop("left")` n'a pas été confirmé en clair à M4.1 (E4 rapporté « up/down », les captures montrent un petit déplacement horizontal), une capture par moment et une question l'établissent.
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
-6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
+6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16). Il regarde les navires, **et aussi le canon, la jauge, le coffre et la carte**.
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
-8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
+8. CPU avec 10 agents, avec et sans animation, 5 passes. Les passes animées comptent **des agents `working`, donc leur sillage** : le sillage est une quatrième animation que M4.1 n'a pas mesurée (fondu et tangage seulement), et le script dit combien des 10 agents sont `working` dans sa sortie. Mesure comparée à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
+
+9. **Canon et mèche** : une commande longue `trial-*` lancée par `hc run` se voit en cours (`fuse lit`, l'étincelle qui pulse), puis finie (`fuse out (exit <n>)`, plus d'étincelle). Ce point montre `cannon.svg` et `spark.svg`.
+10. **Jauge et coffre** : ils ne s'affichent que pour une session Claude Code reconnue ; un agent `trial-*` à configuration jetable montre « no session found ». L'essai regarde donc un des agents réels de Dimitri, comme à l'essai de M2 (« Tes agents réels (Recommandé) »), et `TRIAL.md` dit que `gauge.svg` et `chest.svg` se valident ainsi.
+11. **Carte et sa ✕** : un projet jetable avec `herdr: true`, une session et une étape en cours `●`, comme à l'essai de M3 (un faux `armadai` appelé par un chemin absolu dans la copie d'essai). Dimitri vérifie que `chart-mark.svg` remplace le `●` de l'étape en cours, et voit `chart.svg`.
+12. **Lignes thématisées** : `needs you` sous un agent `flag up` ; le titre de la fenêtre d'un agent (`<nom>, under sail`) ; la ligne de Hold en mots thématisés (`context <n>`, `loot $<n.nn>`).
+
+**Forme de l'essai** (Dimitri, 2026-12-08 : une capture par étape, ses questions posées aussitôt) : `trial.sh` avance étape par étape ; à chaque étape, il dit quoi regarder, Dimitri prend une capture et répond aux questions de l'étape avant la suivante. Les points 1 à 12 se regroupent en étapes pour tenir **sous 10 minutes** en tout ; la mesure de CPU (point 8) tourne sans intervention.
+
+**Leçons de l'essai de M3**, à reprendre dans `trial.sh` :
+- un `CLAUDE_CONFIG_DIR` jetable doit contenir `.claude.json` avec `{"hasCompletedOnboarding":true,"theme":"dark"}`, sinon Herdr ne classe jamais l'agent ;
+- la hauteur de l'overlay peut couper les sections du bas (Hold, Chart) : `TRIAL.md` dit de l'agrandir, ou l'étape le vérifie avant la capture.
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
 **Fin de M4.** Revue de branche (`reviewer`), validation (`validator`), essai. Après la fusion, lead pose le tag `v0.1.0` (Q11).
+
+#### M4.4 : corrections après l'essai de M4 (2026-12-08)
+
+**Origine.** L'essai de M4 (Herdr 0.1.20, branche `feature/m4-theme`, tête `e7b15a0`) a échoué sur six points ; la validation est rejetée, retour au plan. Preuves, hors dépôt : `trial.sh`, `TRIAL.md` et `shots/` de l'essai, relus le 2026-12-08 par l'architecte (captures `01-sheet-light`, `02-fleet-a`, `04-window`, `06-sheet-dark`) et par Explore (script, M3 comprise). Décisions : mots de Dimitri et arbitrage de lead, rapportés par le brief de lead du 2026-12-08.
+
+| # | Constat (mesuré) | Décision | Tâche |
+|---|---|---|---|
+| 1 | `ship-flag-1/2`, clair et sombre : le pavillon couvre le tiers haut droit de l'image, hors d'échelle | Dimitri : « Comme le fanion, en rouge » | M4.4b |
+| 2 | `chest.svg`, clair et sombre : une pile de pièces et une gemme verte, pas un coffre | coffre fermé, couvercle et serrure | M4.4b |
+| 3 | ligne d'un agent `working` : le navire est décalé de 12 à 20 px vers la droite par rapport aux autres navires, et le port commence au bord gauche de la colonne (capture `02-fleet-a`, ligne `t6q`) ; Dimitri : « mal alignées et ça fait un peu trop » | lead : plus d'image de port dans la ligne ; les vagues seules, dans la même colonne que les autres navires | M4.4c |
+| 4 | CPU, 10 agents d'essai (5 `working`) et 2 agents réels : **19,6 %** animé visible (borne 15 %), **7,5 %** sans `.loop`, 0,5 % réduit | Dimitri : réduire l'animation pour tenir 15 %, borne inchangée, puis remesurer | M4.4d, M4.4e |
+| 5 | lignes et titre de fenêtre : `t6p`, `t6q`, `t6r`, `t6s` au lieu de `trial-anchor`… ; titre `t6r, flag up` ; Q4a sans réponse possible | trouver le fautif, corriger au bon endroit | M4.4a |
+| 6 | Q2b « cannot tell » (glissement, fondu, tangage) | rendre le mouvement jugeable à l'essai suivant | essai de M4.4 |
+
+**Lecture des mesures, avant les tâches.**
+- **Point 3, la cause** (déduit de `main.js` 376-390 et de la capture) : la voie fait `LANE_PX = PORT_PX + DRIFT_MAX_PX + SHIP_W` = 76 px. Un agent non `working` y met une place vide de 20 px puis le navire (navire à 20 px du bord). Un agent `working` y met le port (20 px), le sillage (12 à 20 px) puis le navire (navire à 32 à 40 px du bord). Rien ne déborde de la voie : c'est le navire qui se déplace, et le port qui occupe la place vide des autres. Sur `02-fleet-a`, le groupe de `t6q` fait 112 px affichés pour 68 px CSS (rapport 1,65, le même que les 60 px affichés d'un navire de 36 px).
+- **Point 4, la part fixe** : 19,6 − 7,5 = **12,1 points** pour l'animation, soit ce que M4.1 a mesuré (13,6 − 0,9 = 12,7). L'animation n'a pas coûté plus cher qu'à M4.1 ; c'est le **coût sans animation qui est passé de 0,9 % à 7,5 %**. M4.1 a aussi montré que le coût natif est par image redessinée, presque pas par ligne (11,9 % pour 1 ligne, 13,6 % pour 10) : retirer une sorte de `.loop` tant qu'une autre tourne gagne sans doute peu (déduit, l'essai le mesure, variante « fondu seul »). Le levier sûr est donc double : ramener la part fixe vers 1 %, et n'animer que ce qui en a besoin, pour qu'un panneau sans agent `working` ni `blocked` ne coûte que sa part fixe.
+- **Point 4, les suspects de la part fixe** (déduits, à mesurer en M4.4d) : la sonde de M4.1 ne lisait ni transcript, ni `flow status`, ni `hc read` ; le vrai mod, si. Dans l'ordre de probabilité : (i) `refreshClaude`, toutes les 10 s, relit jusqu'à 4 MiO de transcript par agent Claude Code reconnu (deux agents réels pendant l'essai) et les analyse ligne à ligne, même quand le fichier n'a pas changé ; (ii) `refresh`, toutes les 3 s : `hc read` des commandes, `flow status --json` de la couche, `cx.notify()` et donc un `render` complet (une trentaine d'images) ; (iii) une boucle de veille de dossier (`armWatch`) : si le faux `armadai` de l'essai écrit son journal dans le dossier surveillé, chaque appel relance `refreshLayer`, qui rappelle le faux `armadai`.
+- **Point 5, le fautif est le mod**, pas le script. `agents.js:18` lit `a.pane_name || a.title || a.address`. `trial.sh` nomme des **onglets** (`tab.new --name trial-sail`) et ses agents ne posent aucun titre de terminal (OSC 7501 ne porte que `state` et `app`, extrait de `herdr.d.ts` l. 195, cité plus bas) : `pane_name` est nul, `title` est vide, la ligne prend l'adresse. Le mod ne lit jamais `tab_name`, que `AgentInfo` fournit. Le défaut date de M1.2 (`agents.js`) : l'essai de M3 montrait déjà `t58`, `t59`, `t5b` pour les onglets `trial-in`, `trial-link`, `trial-out` (captures `01-layer.png` et `02-flows.png` de M3, relues par Explore). Les agents réels montrent leur nom parce que leur terminal a un titre.
+
+Extrait de `~/.config/herdr-app/herdr.d.ts` (Herdr 0.1.20, lu par Explore le 2026-12-08), `AgentInfo` :
+> l. 185-187 : `tab: string;` `tab_index: number;` `tab_name: string;`
+> l. 195 : `/** What the agent reported (OSC 7501 \`app\`), e.g. "claude-code", "pi", "codex". */`
+> l. 198-201 : `/** The terminal's title. */ title: string;` `/** Its pane's name (\`pane.rename\`), or null. */ pane_name: string | null;`
+
+Et `TabInfo` (l. 113-116) : `/** Its name, or its position ("2") when nobody named it. */ name: string;` `/** Someone named it (tab.rename, tab.new {name}). */ named: boolean;`. `AgentInfo` n'a pas de `named` : un onglet sans nom donne `tab_name` = sa position.
+
+**La ligne d'un agent, avant et après (M4.4c).**
+
+```mermaid
+flowchart LR
+  subgraph AVANT["avant : voie de 76 px (PORT_PX + DRIFT_MAX_PX + SHIP_W)"]
+    A1["non working : vide 20 px"] --> A2["navire 36 px, à 20 px du bord"]
+    W1["working : port.svg 20 px"] --> W2["vagues 12 à 20 px"] --> W3["navire 36 px, à 32 à 40 px du bord"]
+  end
+  subgraph APRES["après : voie de 56 px (DRIFT_MAX_PX + SHIP_W), navire calé à droite"]
+    B1["non working : vide 20 px"] --> B2["navire 36 px, à 20 px du bord"]
+    X1["working : vide 20 - trailWidth"] --> X2["vagues trailWidth, 12 à 20 px"] --> X3["navire 36 px, à 20 px du bord"]
+  end
+```
+
+Ce qu'il faut regarder : après, le navire est au même endroit sur toutes les lignes ; seules les vagues, à sa gauche, occupent la place que les autres lignes laissent vide, et ne dépassent jamais le bord de la voie (`trailWidth` vaut au plus `DRIFT_MAX_PX`). La dérive ne déplace plus le navire, elle allonge le sillage.
+
+**Contraintes de M4.4** (en plus de §1) : les règles SVG de M4.2a restent entières (`test/svg-rules.js` : liste fermée d'éléments, 8 KiO au plus, un `<title>` simple premier enfant, titres de Q19, parité clair/sombre, périodes d'`ANIM` seules, aucun `svg()`, aucune minuterie de plus) ; tout dessin est 100 % original (brief du dessinateur de M4.2b, inchangé) ; code et textes en anglais ; aucun tiret cadratin ; chaque tâche se construit sur `feature/m4-theme` de herdr-armadai, puis passe par `guardian`. Ordre : M4.4a, M4.4b et M4.4d sont indépendantes ; M4.4c puis M4.4e (toutes deux dans `main.js`, jamais en même temps).
+
+##### Tâche M4.4a : le nom d'un agent retombe sur son onglet (`adapter-specialist`)
+
+`agents.js` lit le format de Herdr (§1, point 10).
+
+- **Fichiers** : `mods/armadai/agents.js`, `test/agents.test.js`.
+- **Changement** (une ligne, `agents.js:18`) : `name: a.pane_name || a.title || a.tab_name || a.address`. Le titre du terminal passe avant l'onglet, pour que deux agents d'un même onglet (volets partagés) gardent des noms distincts et que les agents réels ne changent pas de nom ; l'onglet passe avant l'adresse. Un onglet sans nom donne sa position (`"2"`) : c'est ce qu'affiche Herdr lui-même, et c'est accepté (pas de jointure avec `spaces()`, aucune API de plus à ouvrir dans `host.js` ni dans le test de contenu).
+- La ligne de Hold (`main.js:511`) et le titre de fenêtre (`main.js:567`) lisent `a.name` : ils suivent sans changement.
+- [ ] ajouter `tab_name` aux valeurs par défaut de la fixture d'`agents.test.js` (valeur distincte de toutes les autres, par exemple `"tab-1"`) ;
+- [ ] tests (ci-dessous), rouges avant le changement ;
+- [ ] changement, verts ; barrière herdr-armadai (§1, point 3).
+
+| Test | Mutation |
+|---|---|
+| un agent sans nom de volet ni titre (`pane_name: null`, `title: ""`, `tab_name: "trial-sail"`) a pour nom `trial-sail` | retirer `a.tab_name ||` (le nom redevient l'adresse) |
+| un agent avec `title: "titled"` et `tab_name: "tab-x"` a pour nom `titled` ; avec `pane_name: "named"` en plus, `named` | placer `a.tab_name` avant `a.title` |
+| le test existant « an empty title falls back to the address » passe `tab_name: ""` et rend toujours l'adresse | retirer `|| a.address` |
+
+**Commit** : `fix: an agent row falls back to its tab name`.
+
+##### Tâche M4.4b : le pavillon et le coffre redessinés (`cli-specialist`, le dessinateur)
+
+- **Fichiers** : `mods/armadai/light/ship-flag-1.svg`, `ship-flag-2.svg`, `chest.svg`, et les trois mêmes dans `dark/`. Aucun autre fichier, aucun JS.
+- Brief du dessinateur de M4.2b, inchangé (dessin de zéro, aucune image existante, aucun nom de la liste de M4.2a), plus :
+  - **Pavillon** (`blocked`) : un fanion de **la même taille et à la même place** que celui des autres navires (`ship-anchor-*`, `ship-sail-*`), **rouge**, avec un `!` dessiné en formes (une barre et un point, pas de texte). Le grand pavillon disparaît.
+  - **Silhouette en gris** (critère 17, Q1c et Q6b de l'essai) : le `!` devient trop petit pour porter seul la différence. Elle tient par la coque et les voiles, à 36 × 24 : `idle` garde l'ancre sous la coque et ses voiles ferlées (trois barres) ; `blocked` n'a **pas d'ancre**, et une seule voile **affalée** (un trapèze qui pend du mât, bord bas en biais) au lieu des barres ferlées ; `working` garde ses voiles gonflées ; `done` son quai. Deux différences de forme entre `idle` et `blocked` (ancre, voile), aucune ne dépend de la couleur. L'architecte juge que le critère 17 tient ainsi ; l'essai le vérifie en gris (étape 1).
+  - Seconde image du pavillon : même silhouette, le fanion déplacé d'un ou deux pixels (il flotte) ; rien d'autre ne change.
+  - **Coffre** (`chest.svg`, 32 × 32) : un coffre **fermé** vu de face, couvercle bombé, corps rectangulaire, deux ferrures verticales, une plaque de serrure au centre ; quelques pièces au pied, au choix. Pas de gemme. Le titre reste `Loot`, le nom de fichier `chest.svg`.
+- [ ] dessiner les 6 fichiers, `node --test` après chacun ;
+- [ ] `mise exec -- npx biome ci .` (code 0, sortie vue) ;
+- [ ] aucun test nouveau : les règles de M4.2a et les empreintes distinctes de M4.3 couvrent ces fichiers ; la forme se juge à l'essai.
+
+| Test existant qui doit tenir | Mutation à jouer |
+|---|---|
+| `frames.test.js` : les 8 navires d'un mode ont des empreintes distinctes deux à deux | copier le nouveau `dark/ship-flag-1.svg` sur `dark/ship-flag-2.svg` : rouge |
+| `content.test.js` : titres de Q19, identiques en clair et en sombre | changer `Loot` en `Chest` dans `dark/chest.svg` seul : rouge |
+| `svg-rules.js` : liste fermée d'éléments | ajouter un `<text>!</text>` dans `light/ship-flag-1.svg` : rouge |
+
+**Commit** : `fix: a pennant-sized flag and a closed chest`.
+
+##### Suite de M4.4b : seul le pavillon est rouge (M4.4b2, 2026-12-08)
+
+Dimitri, après la planche de M4.4b (« Seul ce fanion en rouge ») : tous les navires avaient déjà un fanion rouge. Les fanions de `ship-anchor`, `ship-sail` et `ship-port` (clair et sombre, 12 fichiers) passent à l'or de la maison (`#e0a21c` clair, `#f5b83d` sombre) ; le point rouge de la voile de `ship-sail` passe au brun. Test `redViolations()` (`test/content.test.js`) : le rouge de `needs you` n'apparaît que dans `ship-flag-*`. Fait en `612b3f4` (`fix: only the flag-up pennant is red`), approuvé par `guardian`. Points laissés à l'essai : contraste de l'or sur le ciel clair (2,0 pour 1) ; un rouge voisin (`#d93a41`) ou court (`#d34`) passerait le test. L'essai de M4.4 montre les 8 navires, pas seulement les 3 images de M4.4b.
+
+##### Tâche M4.4c : le sillage tient dans la colonne des navires, sans image de port (`cli-specialist`)
+
+- **Lecteurs de `port.svg`** (mesure Explore du 2026-12-08, à revérifier par `/usr/bin/grep -rn "port.svg\|ICONS.port\|PORT_PX" mods test`) : `frames.js:22` (`ICONS.port`), `main.js:385` (la ligne `working`), `content.test.js:565` (titre), `frames.test.js:82` (le compte `4 + 2 + 2`). Rien d'autre ne dessine le port : **`port.svg` est retiré** des deux dossiers.
+- `PORT_PX` dimensionne encore le titre de Chart (`main.js:323`) et la hauteur de la boîte des vagues (`main.js:366`) : il est renommé selon ce qu'il dimensionne (`CHART_PX`, `WAVES_BOX_PX`, 20 tous les deux), pour qu'aucun nom ne parle d'un port absent.
+- `main.js`, `lane` : `LANE_PX = DRIFT_MAX_PX + SHIP_W` (56) ; la voie est un `h_flex().flex_none().justify_end().items_center().w(LANE_PX)` ; un agent `working` y met `this.trail(…)` puis `this.shipBox(…)`, les autres `this.shipBox(…)` seul. Le navire est ainsi calé à droite, au même endroit sur chaque ligne (diagramme ci-dessus).
+- `frames.js` : `ICONS = { gauge, chest, waves }` ; le commentaire de `trailWidth` dit « the width of the waves to the left of a working ship ».
+- Textes : `/usr/bin/grep -rni "port" README.md CHANGELOG.md` ; une phrase qui décrit le port d'où part le navire est retirée ou revient à lead (texte validé, Q12) ; `in port` (mot d'état) ne change pas.
+- [ ] tests changés (ci-dessous), rouges ; changement, verts ; barrière.
+
+| Test | Mutation |
+|---|---|
+| `content.test.js` : la table `IMAGE_TITLES` n'a plus `port.svg`, le compte passe de 16 à 15 (« the 15 image titles… ») | laisser `light/port.svg` en place : rouge (`image not in the title table`) |
+| `frames.test.js:82` : `3 + 2 + 2` fichiers | remettre `port: "port.svg"` dans `ICONS` sans le fichier : rouge (fichier absent) |
+| `frames.test.js` (existant) : `trailWidth` vaut au plus `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double, donc le sillage tient dans `LANE_PX - SHIP_W` | retirer le `Math.min` de `drift` : rouge |
+
+L'alignement lui-même ne se teste pas sous `node` (la vue) : il se juge à l'essai, étape 2.
+
+**Commit** : `fix: the wake fits the ship column, without a port image`.
+
+##### Tâche M4.4d : trouver d'où viennent les 7,5 % sans animation (`adapter-specialist`)
+
+Les lectures (transcripts, `hc`, `flow status`, veille de dossier) sont du domaine des formats tiers.
+
+- **Mesure au niveau de `node`, sans Herdr** : un banc de test (`test/cost.test.js`, faux `hc`, faux `armadai`, faux `readTextFile` et fausse veille, injectés comme ailleurs) rejoue **une minute** du montage de l'essai : 10 agents d'essai dont 5 `working`, 2 agents Claude Code reconnus avec un transcript de 4 MiO chacun (fixture générée en mémoire, aucun texte réel), 2 commandes, une racine ArmadAI. Il compte, par minute : appels `exec` (par commande), appels `hc` (par verbe), octets lus par `readTextFile`, appels de `cx.notify()`, rappels de `refreshLayer` par la veille. Le banc imprime ces nombres ; le constructeur les reporte tels quels dans son rendu.
+- **Puis** : chaque nombre qui dépasse ce que le plan prévoit (§1, Q4 : 1 `flow status` par cycle de 3 s, 1 lecture de transcript par agent et par 10 s) est un défaut, corrigé dans cette tâche avec son test. Deux corrections attendues si la mesure les confirme :
+  - **veille qui s'entretient** (suspect iii) : un `refreshLayer` déclenché par la veille ne se relance pas sur sa propre écriture ; test : 1 minute de banc, `flow status` appelé au plus 20 fois (une fois par cycle de 3 s) ; mutation : brancher la veille sur un dossier où le faux `armadai` écrit ;
+  - **transcript relu inchangé** (suspect i) : ne relire un transcript que si sa taille a changé depuis la lecture précédente. Si cela demande une API que le test de contenu n'ouvre pas encore (par exemple `stat` de `fs/promises`), le constructeur **s'arrête et revient à lead** : ouvrir une API est une décision de Dimitri (règle (b) d'`armadai-rules`, test de contenu). Test : deux cycles de 10 s sur un transcript inchangé, `readTextFile` appelé une seule fois ; mutation : retirer la comparaison de taille.
+- Ce que le banc ne voit pas (le coût de dessin de Herdr) se mesure à l'essai (variantes « fixe » et « fixe sans lecture Claude ») ; le constructeur dit dans son rendu laquelle des hypothèses (i), (ii), (iii) sa mesure soutient ou écarte.
+- [ ] banc, nombres reportés ; [ ] corrections confirmées par le banc, rouges puis vertes ; [ ] barrière.
+
+**Commits** : `test: a one-minute cost bench of the refresh cycles`, puis, s'il y a lieu, `perf: …` (un par correction).
+
+##### Tâche M4.4e : n'animer que les navires qui travaillent ou attendent (`cli-specialist`)
+
+Selon la réponse de Dimitri à Q20 ; écrite pour la recommandation (a).
+
+- **Fichiers** : `mods/armadai/frames.js`, `mods/armadai/main.js`, `test/frames.test.js`.
+- `frames.js` (pur) : `export const MOTION = { idle: [], working: ["fade", "bob", "waves"], blocked: ["fade"], done: [] };` et `export function shipMotion(status)` qui rend la liste (`[]` pour un état inconnu).
+- `main.js`, `shipBox` : la boîte `.loop("top")` n'est posée que si `bob` est dans la liste, la seconde image (fondu) n'est posée que si `fade` y est ; sans `fade`, une seule image, la première. Le sillage ne change pas (déjà propre à `working`). L'étincelle du canon ne change pas.
+- Effet attendu (déduit de M4.1) : un panneau sans agent `working` ni `blocked` n'a plus aucun `.loop` et ne coûte que sa part fixe ; avec des agents `working`, le gain dépend de la variante « fondu seul » de l'essai.
+- [ ] tests, rouges ; changement, verts ; barrière.
+
+| Test | Mutation |
+|---|---|
+| `shipMotion` : la table entière, comparée par `deepEqual` pour les 4 états, et `[]` pour `"unknown"` | donner `["fade"]` à `idle` ; rendre `MOTION.working` pour un état inconnu |
+| `content.test.js` (existant) : chaque `.loop` a une période d'`ANIM` | `period: 1200` dans `shipBox` (remplacé par M4.6 : `.loop(` refusé) |
+
+**Commit** : `perf: animate only the ships that work or wait`.
+
+##### Essai de M4.4 (le validator réécrit `trial.sh` et `TRIAL.md` ; sous 10 minutes en tout)
+
+Même montage qu'à l'essai de M4 (10 agents d'essai dont 5 `working`, onglets `trial-*`, les deux agents réels de Dimitri), même règle : une capture par étape, copiée dans le presse-papiers, et les questions de l'étape posées sur cette image, aussitôt ; rien à retenir d'une étape à l'autre.
+
+1. **Planche claire, 3 images refaites** (environ 1 min) : `ship-flag-1`, `ship-flag-2`, `chest`, à côté de `ship-anchor-1` pour l'échelle, puis la même planche en gris. Questions : le fanion a-t-il la taille de celui des autres navires, rouge avec un `!` ? le coffre se lit-il comme un coffre ? en gris, le navire `flag up` se distingue-t-il du navire `at anchor` par sa forme ?
+2. **Flotte** (environ 1,5 min) : capture du panneau. Questions : les lignes s'appellent-elles `trial-anchor`, `trial-sail`, `trial-flag`, `trial-port` ? tous les navires sont-ils dans une même colonne, le navire `under sail` compris ? les vagues sont-elles à gauche du navire `under sail`, sans port et sans déborder ? Puis Dimitri clique la ligne `trial-sail` : le titre de la fenêtre est-il `trial-sail, under sail` (Q4a rejouée) ? Close la ferme-t-il ?
+3. **Mouvement, jugeable** (environ 1,5 min) : la copie d'essai ouvre une **planche de mouvement** (un `main.js` propre à l'essai, comme la planche des images) : quatre lignes, chacune avec **une seule** animation, le navire `working` dessiné à 4 fois sa taille (144 × 96) : « fade », « bob », « waves », « spark ». Une capture, puis une question par ligne, en regardant cette ligne seule 5 secondes : le fondu change-t-il l'image ? le navire monte-t-il et descend-il ? les vagues glissent-elles de gauche à droite ? l'étincelle pulse-t-elle ? Puis : est-ce fluide, sans saccade ?
+4. **Planche sombre** (environ 1 min) : Dimitri passe macOS en sombre ; la planche de l'étape 1 en sombre, puis en gris ; mêmes trois questions.
+5. **CPU, sans intervention** (environ 4 min, `--cpu-only` possible seul) : panneau réel, visible :
+   - animé, 5 passes de 10 s : `OK` si chacune ≤ 15 % (critère 18) ;
+   - réduit, 3 passes : `OK` si chacune ≤ 1 % (Q18) ;
+   - au retour, 1 passe ;
+   - trois variantes de diagnostic, 3 passes chacune, en `OBSERVED:` : « fixe » (les `.loop` retirés, comme à l'essai de M4), « fixe sans lecture Claude » (`CLAUDE_MS` porté à une heure dans la copie d'essai), « fondu seul » (les `.loop` autres que le fondu retirés).
+   Le script imprime à la fin un tableau de 5 lignes (animé, réduit, fixe, fixe sans lecture Claude, fondu seul), à côté des chiffres de l'essai de M4 (19,6 ; 0,5 ; 7,5) et de M4.1 (13,6 ; 0,5 ; 0,9). Ce que chaque écart dit : fixe − fixe sans lecture Claude = coût des transcripts ; animé − fixe = coût de l'animation ; animé − fondu seul = ce que rapporte de retirer des sortes de `.loop`.
+
+Total : environ 5 minutes avec Dimitri, 4 sans lui. Les étapes 2 à 6 de l'essai de M4 qui étaient `OK` (cannons, Hold, Chart, mode panneau ouvert) ne sont pas rejouées : M4.4 ne touche ni leurs données ni leurs textes ; le changement de mode panneau ouvert se revoit en passant à l'étape 4.
+
+**Si l'animé dépasse encore 15 %** : retour à Dimitri avec le tableau de l'étape 5 ; les options suivantes (moins de sortes de `.loop`, animation par la minuterie de 3 s au lieu du natif, ce qui reviendrait sur Q16) se décident sur ces chiffres, pas avant.
+
+
+#### M4.5 : corrections après l'essai de M4.4 (2026-12-08)
+
+Essai de M4.4 sur `d576206` : 104 OK, 5 écarts. CPU visible animé 18,4 % (borne 15) : base 6,1, transcripts 0,6, fondu 11,4, tangage et vagues 0,3. La question du `stat` des transcripts est close (0,6 point). Décisions de Dimitri (journal du lot, 2026-12-08) :
+
+| # | Écart | Décision |
+|---|---|---|
+| 1 | Q1b : « red sails instead of pennant » | `ship-flag` : voile pendante rouge, « ! » blanc |
+| 2 | Q1c : fanions dorés trop petits | tous les fanions retirés ; seul `ship-flag` porte du rouge fort, et un test rougit s'il le perd |
+| 3 | Q2b : navires décalés par la voie des vagues | vagues sous la coque, dans la boîte du navire ; plus de voie ; tout navire au bord gauche du canon |
+| 4 | CPU 18,4 % | fondu retiré : `working = ["bob","waves"]`, `blocked` immobile ; étincelle du canon inchangée |
+| 5 | Q2a : lignes `t7q`… | le nom de l'onglet passe avant le titre du terminal (qui vaut l'id) ; un onglet nommé d'après son programme ne compte pas |
+| 6 | (MANDATE) | les 8 images `-2` inutilisées sont supprimées ; `ship-X-1.svg` devient `ship-X.svg` ; `shipFrames` devient `shipImage` |
+
+Construit par `cli-specialist` (`65cba32`, `956c8d4`, `8a125ea`, `a530156`, `60fad6e`). Première revue `guardian` rejetée : image dessinée, rouge hors voile et bornes des vagues non testés, aller-retour du défilement des vagues (trou à droite), reste de la dérive dans `frames.js`, plan non suivi (ce paragraphe).
+
+Essai court de M4.5 (moins de 10 minutes) : noms des lignes, alignement des navires avec le canon, vagues sous la coque à l'œil, voile rouge à taille réelle, CPU animé visible sous 15 %.
+
+#### M4.6 : corrections après l'essai de M4.5 (2026-12-08)
+
+Essai de M4.5 sur `b43c05c` : 72 OK, 2 écarts. CPU visible animé 20,6 %, sans `.loop` 7,8 %, réduit 0,5 % : Herdr redessine toute la fenêtre tant qu'**un** `.loop` tourne ; le partage de M4.4 (« fondu 11,4 ») était mal lu, retirer le fondu ne gagnait rien. Lignes Claude Code réelles nommées `1` et `1` (onglets numérotés). Décisions de Dimitri (journal, 2026-12-08) : (1) « Mouvement à 3 s » : aucun `.loop` dans le mod, étincelle du canon comprise (lead, même règle) ; un navire `working` alterne deux poses (coque `BOB_PX`, vagues `SLIDE_PX`) à chaque rafraîchissement de 3 s déjà en place, compteur `ticks` dans `main.js`, aucune minuterie de plus ; un test de contenu refuse `.loop(` ; (2) « Préfixer par l'espace » : une ligne nommée d'après son onglet se lit `<space_name> / <tab_name>` ; (3) le test des fanions lit tous les éléments dessinés. Construit par `cli-specialist` (`be963f5`, `c9ccd10`, `4f07a8d`, 210 tests). Spec alignée (note M4.6, critères 15, 18 et 21). Essai très court de M4.6 : CPU visible sous 15 %, mouvement à 3 s jugé à l'œil, noms des lignes réelles.
 
 ---
 
@@ -1716,9 +2009,16 @@ Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le pl
 | M3.1 | herdr-armadai / M3 | adapter-specialist | M2, A1 fusionnée | `feat: ArmadAI layer data…` |
 | M3.2 | herdr-armadai / M3 | cli-specialist | M3.1 | `feat: flows view and ArmadAI badges` |
 | M4.1 | herdr-armadai / M4 (rien de commité) | adapter-specialist | aucune (jouable avant la fusion de M3) | faite le 2026-12-08 ; résultats commités dans armadai (`docs: herdr-mod plan records the M4.1 measurements`) |
-| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 (toutes faites) | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names` |
-| M4.2b | herdr-armadai / M4 | cli-specialist (dessinateur) | M4.2a, Q13 | `feat: pirate images, light and dark` |
+| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 (toutes faites) | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names`, puis (2026-12-08, titre) `test: one plain title as the first child of each SVG` |
+| M4.2b | herdr-armadai / M4 | cli-specialist (dessinateur) | M4.2a (titre compris), Q13, Q19 | `feat: pirate images, light and dark` |
 | M4.3 | herdr-armadai / M4 | cli-specialist | M4.2b, Q12, Q17 | `feat: ship frames and themed labels`, `feat: pirate theme for the panel`, `docs: the look of the mod in the README and the changelog` |
+| M4.4a | herdr-armadai / M4 | adapter-specialist | essai de M4 | `fix: an agent row falls back to its tab name` |
+| M4.4b | herdr-armadai / M4 | cli-specialist (dessinateur) | essai de M4 | `fix: a pennant-sized flag and a closed chest` |
+| M4.4c | herdr-armadai / M4 | cli-specialist | essai de M4 | `fix: the wake fits the ship column, without a port image` |
+| M4.4d | herdr-armadai / M4 | adapter-specialist | essai de M4 | `test: a one-minute cost bench of the refresh cycles`, puis `perf: …` s'il y a lieu |
+| M4.4e | herdr-armadai / M4 | cli-specialist | M4.4c, Q20 | `perf: animate only the ships that work or wait` |
+| M4.6 | herdr-armadai / M4 | cli-specialist | essai de M4.5 | `refactor: no native animation, poses change at each 3 s refresh; …` (et 2 autres) |
+| M4.5 | herdr-armadai / M4 | cli-specialist | essai de M4.4 | `feat: red sail for a ship that needs you, waves under the hull, no pennant and no fade` (et 4 autres) |
 | tag | herdr-armadai | lead | M4 fusionnée | `v0.1.0` |
 
 Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, M3, M4). On suggère à lead de les marquer comme des lots distincts (`herdr-mod-a1`, `herdr-mod-m1`, …), pour que `flow status` les sépare.
@@ -2036,7 +2336,7 @@ Textes nouveaux, **à valider** avant M4.3 (règle du 2026-10-27) :
   > The ships move with Herdr's native animations, which stop when the panel is not shown. They cannot be turned off in this version: no reduced-motion setting that a mod can read was found in Herdr's documentation, and the mod has no settings. Each ship keeps its state word and a still first image that tells its state apart.
 - c. CHANGELOG, une ligne ajoutée à `Added` :
   > - Pirate look: each agent is a ship drawn after its state (`at anchor`, `under sail`, `flag up`, `in port`), a long command is a cannon whose fuse is lit or out, the context and the cost show as a gauge and loot, and the flows as a chart; light and dark images follow Herdr's appearance and move with its native animations.
-- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `the Chart section (flows) lists …` à la place de `the Flows section lists …`. Le reste de chaque ligne est inchangé. Cette forme adapte le d validé, parce que la ligne de couche a changé après la réponse de Dimitri : elle est à revalider par lui avant M4.3.
+- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `the Chart section (flows) lists …` à la place de `the Flows section lists …`. Le reste de chaque ligne est inchangé. Cette forme adapte le d validé, parce que la ligne de couche a changé après la réponse de Dimitri : revalidée par Dimitri le 2026-12-08, « Telles quelles (Recommandé) » [texte validé].
 
 Recommandation : les quatre tels quels.
 
@@ -2108,3 +2408,46 @@ Décision de Dimitri, 2026-12-08 : « 1 % au plus (Recommandé) ». Herdr rédui
 | b. mots de Herdr | `working 3m 05s · idle 40s` | inchangé ; deux vocabulaires dans le même panneau |
 
 Recommandation : **a**, pour qu'un état ait un seul nom à l'écran ; les mots sont déjà validés.
+
+**Q19 (2026-12-08, tranchée). Les titres des images.** Décision de Dimitri, 2026-12-08 : « 2e image distinguée » (option b). La seconde image de chaque état porte `<titre de l'état>, second frame` ; les 16 titres, les mêmes en `light/` et en `dark/`, sont dans la table de M4.2b, **[texte validé]**. Le plus long, `Ship with flag up, needs you, second frame`, fait 42 caractères : lead a porté la borne du titre de 40 à 48 sous mandat (M4.2a, « Titre » ; cas 48 accepté, 49 refusé). La proposition d'origine suit. Contexte : `mise exec -- npx biome ci .` refuse les 32 images (`lint/a11y/noSvgWithoutTitle` : le préréglage recommandé veut un `<title>` dans chaque SVG). Décision de Dimitri, 2026-12-08 : « Autoriser un titre » (options écartées : couper la règle pour les images ; sortir les dossiers de Biome). La forme du titre est en M4.2a, point 2, « Titre ». Un titre est un texte que voit un lecteur d'écran (et quiconque ouvre le fichier) : son texte passe par Dimitri (règle du 2026-10-27, Q12).
+
+Proposition, en anglais, sur les mots d'état validés (Q12), dans la forme de M4.2a (lettres, espaces, `, `, `-` ; 40 caractères au plus à la proposition, 48 depuis la décision) ; **le même titre en `light/` et en `dark/`** (c'est la même image, seul le fond change) :
+
+| Fichier(s) | Titre |
+|---|---|
+| `ship-anchor-1.svg`, `ship-anchor-2.svg` | `Ship at anchor` |
+| `ship-sail-1.svg`, `ship-sail-2.svg` | `Ship under sail` |
+| `ship-flag-1.svg`, `ship-flag-2.svg` | `Ship with flag up, needs you` |
+| `ship-port-1.svg`, `ship-port-2.svg` | `Ship in port` |
+| `waves.svg` | `Waves` |
+| `cannon.svg` | `Cannon` |
+| `spark.svg` | `Fuse lit` |
+| `gauge.svg` | `Context gauge` |
+| `chest.svg` (proposé sous le nom `loot.svg`, renommé le 2026-12-08, voir M4.2b) | `Loot` |
+| `chart.svg` | `Chart` |
+| `chart-mark.svg` | `Mark on the chart` |
+| `port.svg` | `Port` |
+
+Aucun ne contient un nom interdit ni un mot que les règles du dossier refusent (`run`, `hc`, `exec`, `self`, `timer`, `armadai`…).
+
+| Option | Ce qu'on obtient | Coût |
+|---|---|---|
+| a. **les 12 titres ci-dessus**, la seconde image d'un état portant le titre de la première | un nom par état, le même qu'à l'écran | aucun ; deux fichiers d'un état ont le même titre, ce qui est juste : le fondu les superpose en une seule image |
+| b. les mêmes, la seconde image distinguée (`Ship at anchor, second frame`) | 16 titres distincts | 4 textes de plus à valider ; rien de visible n'en profite, le panneau n'affiche pas les titres (`image()`) |
+| c. des titres qui décrivent le dessin (`Ship with furled sails, anchor down`) | une description pour qui ne voit pas l'image | un second vocabulaire à côté des mots d'état ; textes plus longs, proches de la borne de 40 |
+
+Recommandation : **a**. Les titres ne sont lus que hors du panneau ; reprendre les mots déjà validés évite un second vocabulaire.
+
+Le README ne change pas pour les titres (M4.3, `README.md`).
+
+**Mise à jour du 2026-12-08 (M4.4c)** : `port.svg` est retiré, et sa ligne `Port` avec lui ; la table compte 15 titres. Aucun titre validé ne change.
+
+**Q20 (2026-12-08, répondue : a, « Seulement ceux actifs »). Quels navires s'animent.** Après l'essai de M4 : 19,6 % animé pour une borne de 15 %, dont 12,1 points d'animation et 7,5 % de part fixe (M4.4, « Lecture des mesures »). Dimitri : réduire l'animation pour tenir 15 %, borne inchangée. M4.1 a mesuré que le coût natif est par image redessinée, presque pas par ligne : tant qu'un `.loop` tourne, Herdr redessine.
+
+| Option | Ce qu'on voit | Coût |
+|---|---|---|
+| a. **`working` : fondu, tangage, vagues ; `blocked` : fondu ; `idle` et `done` : image fixe** | ce qui travaille bouge, ce qui attend clignote, le reste est calme | sans agent `working` ni `blocked`, aucune animation et la part fixe seule ; avec des agents `working`, gain incertain (déduit), mesuré par la variante « fondu seul » |
+| b. tangage retiré partout, le reste inchangé | tous les navires fondent, aucun ne tangue | gain probablement faible tant qu'un fondu tourne (déduit de M4.1) |
+| c. aucune réduction d'animation maintenant, seulement la part fixe (M4.4d) | inchangé | si la part fixe revient vers 1 %, l'animé revient vers 13-14 % (M4.1 : 13,6 %) ; marge étroite |
+
+Recommandation : **a**, avec M4.4d dans tous les cas. Les deux leviers s'ajoutent : (a) coupe l'animation quand rien ne travaille, M4.4d ramène la part fixe. L'essai de M4.4 mesure ce que chacun rapporte ; s'il reste au-dessus de 15 %, retour à Dimitri avec ces chiffres.
