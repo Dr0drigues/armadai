@@ -1407,7 +1407,7 @@ export function commandJob(row, byAgent);       // byAgent.has(row.parent) ? job
 | `const { read: r } = io;` dans `main.js` | `read taken out of an object` |
 | `io.read(…)` glissé dans `armadai-flows.js` | `read member access` |
 
-**Formes de contournement laissées ouvertes**, sous mandat (2026-12-07) : la déstructuration dans les paramètres d'une fonction de la couche et l'accès par crochets (`io["read"]`) ne sont pas refusés. C'est cohérent avec la portée que le README donne au test (« it guards against an accidental drift, not against a hostile change ») ; ce n'est pas une garde contre un changement hostile.
+**Formes de contournement laissées ouvertes**, sous mandat (2026-12-07) : la déstructuration dans les paramètres d'une fonction, dans la couche comme hors d'elle (`{ read: x }` dans les paramètres d'une fonction de `sessions.js`, relevé par la validation de M3), et l'accès par crochets (`io["read"]`) ne sont pas refusés. C'est cohérent avec la portée que le README donne au test (« it guards against an accidental drift, not against a hostile change ») ; ce n'est pas une garde contre un changement hostile.
 
 **README, « ArmadAI layer »** : **[texte validé]**, 2026-12-07, recopié de `90c8173` :
 
@@ -1425,8 +1425,9 @@ Fin de la phrase de « What it reads and runs », **[texte validé]**, 2026-12-0
 
 **Commit** : `feat: flows view and ArmadAI badges`.
 
-**Essai de M3** (`trial.sh` + `TRIAL.md`, copie `mods/trial-armadai/`, éléments `trial-*`). Contraintes :
+**Essai de M3** (`trial.sh` + `TRIAL.md`, copie `mods/trial-m3/`, éléments `trial-*`). Contraintes :
 - **Moins de 10 minutes au total** (Dimitri, 2026-12-07 : « Tes tests sont trop long »).
+- **Une capture par étape**, avec ses questions posées tout de suite (Dimitri, 2026-12-08 : « ça copies un screenshot par étape et les questions spécifiques données par image plutôt […] ça évite de me demander de retenir ») ; aucune phase « regarde, puis réponds de mémoire ». Cette règle vaut aussi pour la sonde de M4.1 et l'essai de M4.
 - **Le faux `armadai` est appelé par un chemin absolu**, que `trial.sh` réécrit dans la copie d'essai (dans la forme `EXEC_ARMADAI` de la copie seulement). Raison : `exec` de Herdr prend l'environnement réel de l'utilisateur (AGENTS.md l. 1444 : « `exec(cmd, args, { cwd, on, timeout })` (the user's real environment; […]) »), et une app lancée par le Finder charge le `PATH` du shell de connexion (AGENTS.md l. 1024 : « Finder launches load the login shell's PATH, with the usual install folders as a fallback. ») : un `PATH` posé par le script n'atteint pas le mod.
 
 Ce que l'essai observe (liste du reviewer de la branche) :
