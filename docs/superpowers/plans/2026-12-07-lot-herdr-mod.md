@@ -9,7 +9,7 @@ Deux dépôts :
 Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au besoin de départ. M4 habille ce que M1 à M3 affichent ; le tag `v0.1.0` se pose après la fusion de M4 (spec §1 et §4.6).
 
 **État (2026-12-08, M4 construite).**
-- **M4.2a, M4.2b et M4.3** : faites, sur la branche `feature/m4-theme` de herdr-armadai, tête `41339e7`, 186 tests, plus un commit de test qui fixe les titres des images (M4.3, table des tests). La revue de branche a rejeté le plan seul (le code est bon) : corrigé ici.
+- **M4.2a, M4.2b et M4.3** : faites, sur la branche `feature/m4-theme` de herdr-armadai, tête `e7b15a0`, 189 tests, commit de test qui fixe les titres des images compris (M4.3, table des tests). La revue de branche a rejeté le plan seul (le code est bon) : corrigé ici.
 - **Prochaines étapes** : nouvelle revue de branche, validator, puis l'essai de M4 (fin de M4.3).
 
 **État antérieur (2026-12-08, M4.1 mesurée).**
