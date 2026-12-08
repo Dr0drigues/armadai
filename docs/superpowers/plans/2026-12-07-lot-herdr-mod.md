@@ -1471,8 +1471,8 @@ Règles propres à M4, en plus de la section 1 :
 | 5 | **Tangage** : `.loop("top", {from: 0, to: 2, period: 2400})` et `.loop("left", …)` sur une image dans une ligne : bouge-t-elle sans décaler ses voisines ? Faut-il un positionnement absolu ? | la mise en page d'une ligne de la flotte |
 | 6 | **Mode** : valeur de `settings()?.dark` (affichée), puis Dimitri change le mode de Herdr : la valeur et l'image affichée changent-elles sans recharger ? `themes()` donne-t-il `light` du thème courant ? | la lecture du mode dans `render` ; si `settings()` n'a pas `dark`, repli par `themes()`, consigné |
 | 7 | **`svglint` 4.2.1** (hors Herdr, dans le dossier jetable, `npm install --no-save svglint@4.2.1`) : peut-il exprimer chaque point de la liste fermée de M4.2a (éléments, attributs par élément, valeurs, `url(#id)` seul, refus des commentaires, `<!DOCTYPE>`, instructions de traitement, entités) et refuser un XML mal formé (balise non fermée, balises croisées) ? Combien de paquets ajoute-t-il au lock (`npm ls --all --parseable` compté) ? | Q15 : `svglint` en devDependency, ou le petit vérificateur strict ; aucun paquet n'entre au lock avant la réponse de Dimitri |
-| 8 | **CPU** : `/bin/ps -o %cpu= -p <pid de Herdr>` chaque seconde pendant 60 s, panneau visible, pour 1, 5 et 10 lignes, dans trois cas : images fixes, animation native (fondu + tangage par ligne), et minuterie de référence (`cx.timer.every(500)` qui échange les images, **sonde seulement**, jamais adoptée) ; 5 passes par cas ; moyenne et maximum | la borne du critère 18, que Dimitri fixe sur cette mesure (Q16, après M4.1) |
-| 9 | Fenêtre de Herdr réduite pendant 20 s : le CPU des cas « natif » retombe-t-il au niveau des images fixes ? | la phrase « stop when not shown » vérifiée |
+| 8 | **CPU** : `/bin/ps -o %cpu= -p <pid de Herdr>` chaque seconde, panneau visible, pour 1, 5 et 10 lignes, dans trois cas : images fixes, animation native (fondu + tangage par ligne), et minuterie de référence (`cx.timer.every(500)` qui échange les images, **sonde seulement**, jamais adoptée) ; 2 passes de 10 s par cas (version courte : Dimitri, 2026-12-08, « Version courte (Recommandé) », après « Tes tests sont trop long » ; on rallonge seulement si les passes diffèrent de plus d'environ 30 %, `--passes` et `--pass-secs` restent des options) ; moyenne et maximum | la borne du critère 18, que Dimitri fixe sur cette mesure (Q16, après M4.1) |
+| 9 | Fenêtre de Herdr réduite 10 s en animation native puis 10 s en images fixes (version courte, même décision) : le CPU des cas « natif » retombe-t-il au niveau des images fixes ? | la phrase « stop when not shown » vérifiée |
 
 Le spécialiste trouve le pid de Herdr par `/bin/ps -axo pid=,comm=` et le nomme dans `TRIAL.md` ; il ne devine pas le nom du processus.
 
@@ -1650,7 +1650,7 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
 6. Dimitri change le mode de Herdr : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
-8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne fixée après M4.1 (critère 18, `OBSERVED:`).
+8. CPU avec 10 agents, avec et sans animation, 2 passes de 10 s (comme la mesure de M4.1), comparé à la borne fixée après M4.1 (critère 18, `OBSERVED:`).
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
