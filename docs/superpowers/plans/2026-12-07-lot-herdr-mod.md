@@ -1957,6 +1957,10 @@ Construit par `cli-specialist` (`65cba32`, `956c8d4`, `8a125ea`, `a530156`, `60f
 
 Essai court de M4.5 (moins de 10 minutes) : noms des lignes, alignement des navires avec le canon, vagues sous la coque à l'œil, voile rouge à taille réelle, CPU animé visible sous 15 %.
 
+#### M4.6 : corrections après l'essai de M4.5 (2026-12-08)
+
+Essai de M4.5 sur `b43c05c` : 72 OK, 2 écarts. CPU visible animé 20,6 %, sans `.loop` 7,8 %, réduit 0,5 % : Herdr redessine toute la fenêtre tant qu'**un** `.loop` tourne ; le partage de M4.4 (« fondu 11,4 ») était mal lu, retirer le fondu ne gagnait rien. Lignes Claude Code réelles nommées `1` et `1` (onglets numérotés). Décisions de Dimitri (journal, 2026-12-08) : (1) « Mouvement à 3 s » : aucun `.loop` dans le mod, étincelle du canon comprise (lead, même règle) ; un navire `working` alterne deux poses (coque `BOB_PX`, vagues `SLIDE_PX`) à chaque rafraîchissement de 3 s déjà en place, compteur `ticks` dans `main.js`, aucune minuterie de plus ; un test de contenu refuse `.loop(` ; (2) « Préfixer par l'espace » : une ligne nommée d'après son onglet se lit `<space_name> / <tab_name>` ; (3) le test des fanions lit tous les éléments dessinés. Construit par `cli-specialist` (`be963f5`, `c9ccd10`, `4f07a8d`, 210 tests). Spec alignée (note M4.6, critères 15, 18 et 21). Essai très court de M4.6 : CPU visible sous 15 %, mouvement à 3 s jugé à l'œil, noms des lignes réelles.
+
 ---
 
 ## 6. Conceptions qui dépendent de A1.1
@@ -2012,6 +2016,7 @@ Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le pl
 | M4.4c | herdr-armadai / M4 | cli-specialist | essai de M4 | `fix: the wake fits the ship column, without a port image` |
 | M4.4d | herdr-armadai / M4 | adapter-specialist | essai de M4 | `test: a one-minute cost bench of the refresh cycles`, puis `perf: …` s'il y a lieu |
 | M4.4e | herdr-armadai / M4 | cli-specialist | M4.4c, Q20 | `perf: animate only the ships that work or wait` |
+| M4.6 | herdr-armadai / M4 | cli-specialist | essai de M4.5 | `refactor: no native animation, poses change at each 3 s refresh; …` (et 2 autres) |
 | M4.5 | herdr-armadai / M4 | cli-specialist | essai de M4.4 | `feat: red sail for a ship that needs you, waves under the hull, no pennant and no fade` (et 4 autres) |
 | tag | herdr-armadai | lead | M4 fusionnée | `v0.1.0` |
 
