@@ -2115,7 +2115,7 @@ Textes nouveaux, **à valider** avant M4.3 (règle du 2026-10-27) :
   > The ships move with Herdr's native animations, which stop when the panel is not shown. They cannot be turned off in this version: no reduced-motion setting that a mod can read was found in Herdr's documentation, and the mod has no settings. Each ship keeps its state word and a still first image that tells its state apart.
 - c. CHANGELOG, une ligne ajoutée à `Added` :
   > - Pirate look: each agent is a ship drawn after its state (`at anchor`, `under sail`, `flag up`, `in port`), a long command is a cannon whose fuse is lit or out, the context and the cost show as a gauge and loot, and the flows as a chart; light and dark images follow Herdr's appearance and move with its native animations.
-- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `the Chart section (flows) lists …` à la place de `the Flows section lists …`. Le reste de chaque ligne est inchangé. Cette forme adapte le d validé, parce que la ligne de couche a changé après la réponse de Dimitri : elle est à revalider par lui avant M4.3.
+- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `the Chart section (flows) lists …` à la place de `the Flows section lists …`. Le reste de chaque ligne est inchangé. Cette forme adapte le d validé, parce que la ligne de couche a changé après la réponse de Dimitri : revalidée par Dimitri le 2026-12-08, « Telles quelles (Recommandé) » [texte validé].
 
 Recommandation : les quatre tels quels.
 
