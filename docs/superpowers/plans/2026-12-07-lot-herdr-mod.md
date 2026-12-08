@@ -1514,10 +1514,10 @@ Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/c
 - **Titre** (ajouté le 2026-12-08 ; décision de Dimitri, « Autoriser un titre », après que `npx biome ci .` a refusé les 32 images par `lint/a11y/noSvgWithoutTitle` ; options écartées : couper la règle pour les images, sortir les dossiers de Biome). Forme étroite, pour garder ce que la règle « aucun texte » protégeait :
   - **où** : chaque `.svg` du dossier du mod (racine, `light/`, `dark/`) porte un `title`, et un seul, **premier enfant** de `<svg>` : entre `<svg …>` et `<title>`, des espaces seulement. Un `title` ailleurs (second `title`, dans un `g`, après une forme) est refusé ; un fichier sans `title` premier enfant aussi. « Exactement un » découle de « seulement comme premier enfant » plus « obligatoire » ;
   - **écriture** : exactement `<title>texte</title>` : aucun attribut, jamais auto-fermé (`<title/>`), aucun élément dedans ;
-  - **texte** : `^[A-Za-z]+(?:(?:, | |-)[A-Za-z]+)*$`, de 1 à 40 caractères : des mots de lettres ASCII séparés par une espace, `, ` ou `-`. Donc ni chiffre, ni `/`, `:`, `.`, `'`, `#`, `(`, `&`, `<`, `>`, ni espace en tête, en fin ou doublée, ni caractère hors ASCII, ni titre vide (Biome refuse aussi un titre vide) ;
+  - **texte** : `^[A-Za-z]+(?:(?:, | |-)[A-Za-z]+)*$`, de 1 à 48 caractères (40 au départ ; porté à 48 par lead sous mandat le 2026-12-08, pour le titre de 42 caractères de Q19) : des mots de lettres ASCII séparés par une espace, `, ` ou `-`. Donc ni chiffre, ni `/`, `:`, `.`, `'`, `#`, `(`, `&`, `<`, `>`, ni espace en tête, en fin ou doublée, ni caractère hors ASCII, ni titre vide (Biome refuse aussi un titre vide) ;
   - **`role` et `aria-*`** restent refusés, comme tout attribut hors liste, sur `svg`, sur `title` et ailleurs : le titre est la seule voie ouverte ;
   - pourquoi cette forme : sans `/`, `:`, `.` ni chiffre, un titre ne peut porter ni chemin de machine, ni URL, ni `data:`, ni nom de fichier, ni version ou date d'éditeur. Les noms interdits sont cherchés dans tout le texte du fichier, titre compris (point 5, déjà vrai : `nameListViolations` lit le fichier entier). Les mots que les règles du dossier refusent dans tout fichier, par exemple `run`, `hc`, `exec`, `self`, `eval`, `fetch`, `timer`, `armadai`, le sont aussi dans un titre, avec leur propre message : les titres de Q19 les évitent ;
-  - texte de chaque titre : §9, Q19 (à valider par Dimitri ; le même titre en `light/` et en `dark/`).
+  - texte de chaque titre : §9, Q19 (tranchée le 2026-12-08 ; 16 titres, le même en `light/` et en `dark/` ; table en M4.2b).
 
 Extrait de la documentation de Biome, lu le 2026-12-08 par l'architecte (https://biomejs.dev/linter/rules/no-svg-without-title/, lu au travers de l'outil de lecture de page, qui résume : les phrases ci-dessous sont celles qu'il a citées entre guillemets) : la règle « accepts a non-empty `<title>` as the first child » ; avec un rôle d'image, « an `aria-label` attribute, or an `aria-labelledby` value that matches a child element's `id` » ; « Decorative SVGs marked with `aria-hidden="true"` or `role="presentation"` are ignored ». Exemple refusé par la page : un `<title>` dans un `<g>` après deux `<rect />`. La page ne dit pas si elle vise les fichiers `.svg` seuls ; c'est mesuré par lead (`npx biome ci .` refuse les 32 fichiers). **À mesurer par le constructeur de M4.2b** : `mise exec -- npx biome ci .` rend 0 avec les titres.
 
@@ -1531,7 +1531,7 @@ flowchart LR
   FORM -->|"non"| R2["refus : title with attributes or self-closing"]
   FORM -->|"oui"| TXT["lecture collante : texte puis </title>"]
   TXT -->|"autre chose qu'un texte puis </title>"| R3["refus : title not closed right after its text"]
-  TXT -->|"texte hors forme, ou > 40"| R4["refus : title text outside its form"]
+  TXT -->|"texte hors forme, ou > 48"| R4["refus : title text outside its form"]
   TXT -->|"ok"| NEXT["suite : la règle « aucun texte » vaut pour tout le reste"]
   END["fin du fichier"] -->|"aucun title premier enfant"| R5["refus : no title as the first child of svg"]
 ```
@@ -1579,17 +1579,17 @@ Le vérificateur se teste aussi en positif : un SVG qui utilise chaque élément
 | `<title>Ship<rect/></title>` | `<title> not closed right after its text` |
 | `<title></title>` ; ` Ship` ; `Ship ` ; `Ship  at` | `title text outside its form` |
 | `/Users/x/ship.svg` ; `https x` avec `:` ; `data:image` ; `ship.svg` ; `Ship 2` ; `Ship v1` avec un chiffre ; `Ship's` ; `Ship (old)` ; `Navire à l'ancre` (hors ASCII) | `title text outside its form` |
-| un titre de 41 lettres | `title text outside its form` |
+| un titre de 49 caractères | `title text outside its form` |
 | `role="img"`, `aria-label="Ship"`, `aria-hidden="true"` sur `svg` ; `id="t"` sur `title` | `attribute … not in the list` (ou `<title> with attributes…`), message existant |
 | `<desc>Ship</desc>` | `element <desc> not in the list` |
 | `<rect/>x` (texte hors du titre, le titre étant présent) | `text between tags`, inchangé |
 | `<title>Black Pearl at anchor</title>` | `forbidden name "black pearl"` (`nameListViolations`, point 5) |
 
-Acceptés : `<title>Ship at anchor</title>` premier enfant ; le même avec un saut de ligne entre `<svg …>` et `<title>` ; un titre avec `, ` et `-` (`Ship, flag up-high`) ; un titre de 40 lettres exactement ; et, pour le point 4, `themeViolations("light/a.svg", <svg avec <title>Ship at anchor</title>>)` rend `[]`.
+Acceptés : `<title>Ship at anchor</title>` premier enfant ; le même avec un saut de ligne entre `<svg …>` et `<title>` ; un titre avec `, ` et `-` (`Ship, flag up-high`) ; un titre de 48 caractères exactement ; le plus long titre réel, `Ship with flag up, needs you, second frame` (42) ; et, pour le point 4, `themeViolations("light/a.svg", <svg avec <title>Ship at anchor</title>>)` rend `[]`.
 
 Fixtures existantes : chaque SVG de fixture qui doit passer (`TRIVIAL` de `content.test.js`, le SVG positif « chaque élément et attribut » de `svg.test.js`, …) reçoit un titre ; les listes exactes attendues qui changent (par exemple « the rules read the .svg files of light/ and dark/ as well as the root », où `icon.svg` vaut `<g/>`) sont mises à jour ligne à ligne, et chaque ligne ajoutée est nommée dans le rapport. Le positif « chaque élément » ajoute `title`.
 
-Mutations du vérificateur, chacune doit rougir un cas nommé : retirer le contrôle « premier enfant » (rouge : `rect` puis `title`, deux `title`) ; rendre le titre facultatif (rouge : aucun `title`) ; élargir le texte à `[^<>&]*` (rouge : chemin, `:`, chiffre) ; retirer la borne de 40 (rouge : 41 lettres) ; ajouter `role` aux attributs connus (rouge : `role="img"`) ; laisser la branche `title` avaler tout texte jusqu'à `</title>` quel qu'il soit (rouge : `<title>Ship<rect/></title>`) ; faire lire à la règle des textes thématisés tout le texte d'un fichier au lieu de ses seuls littéraux (rouge : le positif `themeViolations` avec `Ship at anchor`).
+Mutations du vérificateur, chacune doit rougir un cas nommé : retirer le contrôle « premier enfant » (rouge : `rect` puis `title`, deux `title`) ; rendre le titre facultatif (rouge : aucun `title`) ; élargir le texte à `[^<>&]*` (rouge : chemin, `:`, chiffre) ; retirer la borne de 48 (rouge : 49 caractères) ; la ramener à 40 (rouge : le titre de 42) ; ajouter `role` aux attributs connus (rouge : `role="img"`) ; laisser la branche `title` avaler tout texte jusqu'à `</title>` quel qu'il soit (rouge : `<title>Ship<rect/></title>`) ; faire lire à la règle des textes thématisés tout le texte d'un fichier au lieu de ses seuls littéraux (rouge : le positif `themeViolations` avec `Ship at anchor`).
 
 **Commit** (en plus des deux de M4.2a, sur la même branche) : `test: one plain title as the first child of each SVG`.
 
@@ -1621,7 +1621,27 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 - Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier. Seule exception : le `<title>` de chaque image, premier enfant de `<svg>`, au texte exact de Q19 (forme en M4.2a, point 2, « Titre »).
 
 **Reprise du 2026-12-08 (titres).** Les 32 dessins existent déjà (non commités, branche `feature/m4-theme` de herdr-armadai). Après le commit du titre dans le vérificateur (M4.2a) et la réponse de Dimitri à Q19, le `cli-specialist` :
-- ajoute à chaque fichier le titre de Q19, premier enfant de `<svg>`, identique en `light/` et `dark/` (dans son générateur, c'est la fonction qui écrit la balise `<svg …>` qui le pose, avec le titre propre au nom du fichier) ;
+- ajoute à chaque fichier son titre, premier enfant de `<svg>`, identique en `light/` et `dark/` (dans son générateur, c'est la fonction qui écrit la balise `<svg …>` qui le pose, avec le titre propre au nom du fichier). Titres **[texte validé]**, Q19 (Dimitri, 2026-12-08, « 2e image distinguée ») :
+
+  | Fichier | Titre |
+  |---|---|
+  | `ship-anchor-1.svg` | `Ship at anchor` |
+  | `ship-anchor-2.svg` | `Ship at anchor, second frame` |
+  | `ship-sail-1.svg` | `Ship under sail` |
+  | `ship-sail-2.svg` | `Ship under sail, second frame` |
+  | `ship-flag-1.svg` | `Ship with flag up, needs you` |
+  | `ship-flag-2.svg` | `Ship with flag up, needs you, second frame` |
+  | `ship-port-1.svg` | `Ship in port` |
+  | `ship-port-2.svg` | `Ship in port, second frame` |
+  | `waves.svg` | `Waves` |
+  | `cannon.svg` | `Cannon` |
+  | `spark.svg` | `Fuse lit` |
+  | `gauge.svg` | `Context gauge` |
+  | `loot.svg` | `Loot` |
+  | `chart.svg` | `Chart` |
+  | `chart-mark.svg` | `Mark on the chart` |
+  | `port.svg` | `Port` |
+
 - ne change aucun dessin ;
 - lance `node --test` (vert, dont « the mod folder has no violation » et les noms interdits) et `mise exec -- npx biome ci .` (code 0, sortie vue, à reporter : c'est la mesure de l'extrait de Biome) ;
 - mutation : retire le titre d'un fichier du vrai mod, constate le rouge de « the mod folder has no violation » avec la ligne `no <title> as the first child of <svg>`, restaure ;
@@ -2168,9 +2188,9 @@ Décision de Dimitri, 2026-12-08 : « 1 % au plus (Recommandé) ». Herdr rédui
 
 Recommandation : **a**, pour qu'un état ait un seul nom à l'écran ; les mots sont déjà validés.
 
-**Q19 (2026-12-08, ouverte). Les titres des images.** Contexte : `mise exec -- npx biome ci .` refuse les 32 images (`lint/a11y/noSvgWithoutTitle` : le préréglage recommandé veut un `<title>` dans chaque SVG). Décision de Dimitri, 2026-12-08 : « Autoriser un titre » (options écartées : couper la règle pour les images ; sortir les dossiers de Biome). La forme du titre est en M4.2a, point 2, « Titre ». Un titre est un texte que voit un lecteur d'écran (et quiconque ouvre le fichier) : son texte passe par Dimitri (règle du 2026-10-27, Q12).
+**Q19 (2026-12-08, tranchée). Les titres des images.** Décision de Dimitri, 2026-12-08 : « 2e image distinguée » (option b). La seconde image de chaque état porte `<titre de l'état>, second frame` ; les 16 titres, les mêmes en `light/` et en `dark/`, sont dans la table de M4.2b, **[texte validé]**. Le plus long, `Ship with flag up, needs you, second frame`, fait 42 caractères : lead a porté la borne du titre de 40 à 48 sous mandat (M4.2a, « Titre » ; cas 48 accepté, 49 refusé). La proposition d'origine suit. Contexte : `mise exec -- npx biome ci .` refuse les 32 images (`lint/a11y/noSvgWithoutTitle` : le préréglage recommandé veut un `<title>` dans chaque SVG). Décision de Dimitri, 2026-12-08 : « Autoriser un titre » (options écartées : couper la règle pour les images ; sortir les dossiers de Biome). La forme du titre est en M4.2a, point 2, « Titre ». Un titre est un texte que voit un lecteur d'écran (et quiconque ouvre le fichier) : son texte passe par Dimitri (règle du 2026-10-27, Q12).
 
-Proposition, en anglais, sur les mots d'état validés (Q12), dans la forme de M4.2a (lettres, espaces, `, `, `-` ; 40 caractères au plus) ; **le même titre en `light/` et en `dark/`** (c'est la même image, seul le fond change) :
+Proposition, en anglais, sur les mots d'état validés (Q12), dans la forme de M4.2a (lettres, espaces, `, `, `-` ; 40 caractères au plus à la proposition, 48 depuis la décision) ; **le même titre en `light/` et en `dark/`** (c'est la même image, seul le fond change) :
 
 | Fichier(s) | Titre |
 |---|---|
