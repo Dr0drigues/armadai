@@ -8,11 +8,12 @@ Deux dépôts :
 
 Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au besoin de départ. M4 habille ce que M1 à M3 affichent ; le tag `v0.1.0` se pose après la fusion de M4 (spec §1 et §4.6).
 
-**État (2026-12-08, essai de M4 échoué, M4.4 planifiée).**
+**État (2026-12-08, essai de M4.4 joué, M4.5 construite).**
 - **Essai de M4** (Dimitri, 2026-12-08, sur `e7b15a0`) : six points en échec (pavillon trop grand, coffre illisible, ligne `working` mal alignée, CPU à 19,6 % pour 15 %, noms d'agents remplacés par l'adresse du terminal, mouvement non jugeable). Validation rejetée, retour au plan.
 - **M4.4** (section 5, après « Fin de M4 ») : cinq tâches de correction, M4.4a à M4.4e, et l'essai de M4.4 (moins de 10 minutes). **À refaire** : M4.4a (nouveau), M4.4b (reprend 6 des 32 images de M4.2b), M4.4c (reprend la voie de M4.3 et retire `port.svg`), M4.4d (nouveau), M4.4e (reprend `shipBox` de M4.3). M4.2a, et le reste de M4.2b et de M4.3, ne sont pas à refaire.
 - **Q20 répondue (2026-12-08)** : (a), seuls les navires actifs s'animent.
-- **Prochaines étapes** : M4.4a à M4.4e (flow `task`), revue de branche, validator, essai de M4.4.
+- **Essai de M4.4** (Dimitri, 2026-12-08, sur `d576206`) : 104 OK, 5 écarts ; corrigés par **M4.5** (section 5, après l'essai de M4.4).
+- **Prochaines étapes** : M4.5 (revue `guardian`), revue de branche, validator, essai court de M4.5.
 
 **État antérieur (2026-12-08, M4 construite).**
 - **M4.2a, M4.2b et M4.3** : faites, sur la branche `feature/m4-theme` de herdr-armadai, tête `e7b15a0`, 189 tests, commit de test qui fixe les titres des images compris (M4.3, table des tests). La revue de branche a rejeté le plan seul (le code est bon) : corrigé ici.
@@ -538,7 +539,7 @@ Le navire d'un agent selon son état (première image fixe à gauche, seconde en
 ```mermaid
 stateDiagram-v2
   idle: idle = at anchor (ship-anchor-1/2)
-  working: working = under sail (ship-sail-1/2, sillage de vagues derrière le navire, sans port depuis M4.4c, .loop left, trailWidth)
+  working: working = under sail (ship-sail, vagues sous la coque depuis M4.5, .loop left, tangage)
   blocked: blocked = flag up, needs you (ship-flag-1/2)
   done: done = in port (ship-port-1/2)
   [*] --> idle
@@ -550,9 +551,9 @@ stateDiagram-v2
   working --> idle
 ```
 
-Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état. **Avant M4.4e** (Q20 depuis : seuls `working` et `blocked` bougent), tout navire, quel que soit son état, avait le fondu entre ses deux images et le tangage (`.loop("top")`, `shipBox` de `main.js`) ; seul le sillage est propre à `working`.
+Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état. **Avant M4.4e** (Q20 depuis : seuls `working` et `blocked` bougent), tout navire, quel que soit son état, avait le fondu entre ses deux images et le tangage (`.loop("top")`, `shipBox` de `main.js`) ; seul le sillage est propre à `working`. **Remplacé par M4.5** : plus de fondu ; `working` tangue avec ses vagues, les autres états sont immobiles.
 
-**Changé par M4.4 (2026-12-08)** : plus de `port.svg` ; le sillage est à gauche du navire, dans une voie où le navire ne bouge plus (M4.4c) ; selon Q20, seuls les navires `working` (fondu, tangage, vagues) et `blocked` (fondu) s'animent (M4.4e).
+**Changé par M4.4 (2026-12-08)** : plus de `port.svg` ; le sillage est à gauche du navire, dans une voie où le navire ne bouge plus (M4.4c) ; selon Q20, seuls les navires `working` (fondu, tangage, vagues) et `blocked` (fondu) s'animent (M4.4e). **Remplacé par M4.5** : plus de voie ni de fondu, vagues sous la coque, une image par navire.
 
 ---
 
@@ -1667,7 +1668,7 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 | `ship-sail-1.svg`, `ship-sail-2.svg` | `working`, sous voiles |
 | `ship-flag-1.svg`, `ship-flag-2.svg` | `blocked`, pavillon haut |
 | `ship-port-1.svg`, `ship-port-2.svg` | `done`, au port |
-| `waves.svg` | sillage d'un navire `working`, derrière le navire (le port est retiré par M4.4c) (`.loop("left")`) ; voir M4.3, « Sillage » |
+| `waves.svg` | vagues d'un navire `working`, sous la coque dans la boîte du navire depuis M4.5 (`.loop("left")`) |
 | `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche (`.loop("opacity")`) tant qu'elle tourne |
 | `gauge.svg` | jauge du contexte (forme en Q13) |
 | `chest.svg` | butin (coût) ; le fichier s'appelle `chest.svg` et non `loot.svg` : le littéral `"loot.svg"` dans un `.js` déclenchait la règle des textes thématisés (`loot` est l'un des 13), Dimitri, 2026-12-08 : « Renommer chest.svg (Recommandé) » ; le titre reste `Loot` |
@@ -1724,7 +1725,7 @@ export const LOOT = "loot";
   - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)`, **jamais `svg()`** (M4.1, B : une seule teinte), avec `.w()` et `.h()` posés tous les deux au rapport du `viewBox` (M4.1, A) ;
   - **tailles** (constantes de `main.js`, choisies par le constructeur) : navire 36 × 24 dans une boîte de 36 × 26 (`SHIP_W`, `SHIP_H + BOB_PX`, `BOB_PX = 2`) ; port 20 ; canon 24 ; étincelle 12, posée à `left(CANNON_PX - SPARK_PX)` dans la boîte du canon ; icônes (jauge, coffre, marque) 14 ;
   - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` se pose sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
-  - **Sillage** (remplacé par M4.4c : plus de port, voie fixe de 56 px) (décidé sous mandat après la revue de M4.3, 2026-12-08) : les vagues ne sont pas sous le navire mais **entre le port et le navire**, parce que navire et vagues sont tous deux opaques (sous le navire, l'un cacherait l'autre). La ligne d'un agent `working` est, dans l'ordre : `port.svg`, puis une boîte `div().relative().flex_none().overflow_hidden()` de largeur `trailWidth(inStateMs)` qui contient `waves.svg` en `.absolute()` avec `.loop("left", {…, period: ANIM.waves})`, puis la boîte du navire. `trailWidth = max(TRAIL_MIN_PX = 12, drift)` : 12 px dès le premier rendu (les vagues se voient tout de suite, jamais une boîte de 0 px), puis la dérive, jusqu'à 20 px (`DRIFT_MAX_PX`) après `DRIFT_FULL_MS` (10 min). Un agent qui n'est pas `working` n'a ni port dessiné (une place vide de 20 px) ni sillage ; la largeur de la ligne est fixe (`PORT_PX + DRIFT_MAX_PX + SHIP_W`) ;
+  - **Sillage** (remplacé par M4.4c, puis par M4.5 : vagues sous la coque, plus de voie) (décidé sous mandat après la revue de M4.3, 2026-12-08) : les vagues ne sont pas sous le navire mais **entre le port et le navire**, parce que navire et vagues sont tous deux opaques (sous le navire, l'un cacherait l'autre). La ligne d'un agent `working` est, dans l'ordre : `port.svg`, puis une boîte `div().relative().flex_none().overflow_hidden()` de largeur `trailWidth(inStateMs)` qui contient `waves.svg` en `.absolute()` avec `.loop("left", {…, period: ANIM.waves})`, puis la boîte du navire. `trailWidth = max(TRAIL_MIN_PX = 12, drift)` : 12 px dès le premier rendu (les vagues se voient tout de suite, jamais une boîte de 0 px), puis la dérive, jusqu'à 20 px (`DRIFT_MAX_PX`) après `DRIFT_FULL_MS` (10 min). Un agent qui n'est pas `working` n'a ni port dessiné (une place vide de 20 px) ni sillage ; la largeur de la ligne est fixe (`PORT_PX + DRIFT_MAX_PX + SHIP_W`) ;
   - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16). Le sillage est une **quatrième** animation au-delà de ce que M4.1 a mesuré (fondu et tangage seulement) : son coût se mesure au point 8 de l'essai ;
   - **Fleet** : par agent, le navire, le mot d'état, le sillage (largeur `trailWidth(inStateMs)`, depuis `port.svg`, retiré par M4.4c), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
   - **Cannons** : le canon, l'étincelle tant que la commande tourne, `fuse lit` ou `fuse out`, durée, code de sortie, dernières lignes (inchangées) ;
@@ -1938,6 +1939,24 @@ Total : environ 5 minutes avec Dimitri, 4 sans lui. Les étapes 2 à 6 de l'essa
 
 **Si l'animé dépasse encore 15 %** : retour à Dimitri avec le tableau de l'étape 5 ; les options suivantes (moins de sortes de `.loop`, animation par la minuterie de 3 s au lieu du natif, ce qui reviendrait sur Q16) se décident sur ces chiffres, pas avant.
 
+
+#### M4.5 : corrections après l'essai de M4.4 (2026-12-08)
+
+Essai de M4.4 sur `d576206` : 104 OK, 5 écarts. CPU visible animé 18,4 % (borne 15) : base 6,1, transcripts 0,6, fondu 11,4, tangage et vagues 0,3. La question du `stat` des transcripts est close (0,6 point). Décisions de Dimitri (journal du lot, 2026-12-08) :
+
+| # | Écart | Décision |
+|---|---|---|
+| 1 | Q1b : « red sails instead of pennant » | `ship-flag` : voile pendante rouge, « ! » blanc |
+| 2 | Q1c : fanions dorés trop petits | tous les fanions retirés ; seul `ship-flag` porte du rouge fort, et un test rougit s'il le perd |
+| 3 | Q2b : navires décalés par la voie des vagues | vagues sous la coque, dans la boîte du navire ; plus de voie ; tout navire au bord gauche du canon |
+| 4 | CPU 18,4 % | fondu retiré : `working = ["bob","waves"]`, `blocked` immobile ; étincelle du canon inchangée |
+| 5 | Q2a : lignes `t7q`… | le nom de l'onglet passe avant le titre du terminal (qui vaut l'id) ; un onglet nommé d'après son programme ne compte pas |
+| 6 | (MANDATE) | les 8 images `-2` inutilisées sont supprimées ; `ship-X-1.svg` devient `ship-X.svg` ; `shipFrames` devient `shipImage` |
+
+Construit par `cli-specialist` (`65cba32`, `956c8d4`, `8a125ea`, `a530156`, `60fad6e`). Première revue `guardian` rejetée : image dessinée, rouge hors voile et bornes des vagues non testés, aller-retour du défilement des vagues (trou à droite), reste de la dérive dans `frames.js`, plan non suivi (ce paragraphe).
+
+Essai court de M4.5 (moins de 10 minutes) : noms des lignes, alignement des navires avec le canon, vagues sous la coque à l'œil, voile rouge à taille réelle, CPU animé visible sous 15 %.
+
 ---
 
 ## 6. Conceptions qui dépendent de A1.1
@@ -1993,6 +2012,7 @@ Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le pl
 | M4.4c | herdr-armadai / M4 | cli-specialist | essai de M4 | `fix: the wake fits the ship column, without a port image` |
 | M4.4d | herdr-armadai / M4 | adapter-specialist | essai de M4 | `test: a one-minute cost bench of the refresh cycles`, puis `perf: …` s'il y a lieu |
 | M4.4e | herdr-armadai / M4 | cli-specialist | M4.4c, Q20 | `perf: animate only the ships that work or wait` |
+| M4.5 | herdr-armadai / M4 | cli-specialist | essai de M4.4 | `feat: red sail for a ship that needs you, waves under the hull, no pennant and no fade` (et 4 autres) |
 | tag | herdr-armadai | lead | M4 fusionnée | `v0.1.0` |
 
 Revue et validation : `reviewer` puis `validator`, une fois par PR (A1, M1, M2, M3, M4). On suggère à lead de les marquer comme des lots distincts (`herdr-mod-a1`, `herdr-mod-m1`, …), pour que `flow status` les sépare.
