@@ -1652,7 +1652,7 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
   | `chest.svg` | `Loot` |
   | `chart.svg` | `Chart` |
   | `chart-mark.svg` | `Mark on the chart` |
-  | `port.svg` | `Port` |
+  | `port.svg` | `Port` (retiré par M4.4c) |
 
 - ne change aucun dessin ;
 - lance `node --test` (vert, dont « the mod folder has no violation » et les noms interdits) et `mise exec -- npx biome ci .` (code 0, sortie vue, à reporter : c'est la mesure de l'extrait de Biome) ;
@@ -1692,7 +1692,7 @@ export function shipFrames(status, dark);      // -> [first, second] | null
 /** The cannon and its spark while the command runs; the spark is absent once it is finished. */
 export function fuseFrames(running, dark);     // -> { cannon, spark: string|null }
 export function asset(name, dark);             // `${dark ? "dark" : "light"}/${name}`
-export const ICONS = { gauge: "gauge.svg", chest: "chest.svg", waves: "waves.svg", port: "port.svg" };
+export const ICONS = { gauge: "gauge.svg", chest: "chest.svg", waves: "waves.svg", port: "port.svg" };  // port retiré par M4.4c
 export const DRIFT_MAX_PX = 20;
 export const DRIFT_FULL_MS = 600000;           // 10 min
 export const TRAIL_MIN_PX = 12;
@@ -1724,9 +1724,9 @@ export const LOOT = "loot";
   - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)`, **jamais `svg()`** (M4.1, B : une seule teinte), avec `.w()` et `.h()` posés tous les deux au rapport du `viewBox` (M4.1, A) ;
   - **tailles** (constantes de `main.js`, choisies par le constructeur) : navire 36 × 24 dans une boîte de 36 × 26 (`SHIP_W`, `SHIP_H + BOB_PX`, `BOB_PX = 2`) ; port 20 ; canon 24 ; étincelle 12, posée à `left(CANNON_PX - SPARK_PX)` dans la boîte du canon ; icônes (jauge, coffre, marque) 14 ;
   - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` se pose sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
-  - **Sillage** (décidé sous mandat après la revue de M4.3, 2026-12-08) : les vagues ne sont pas sous le navire mais **entre le port et le navire**, parce que navire et vagues sont tous deux opaques (sous le navire, l'un cacherait l'autre). La ligne d'un agent `working` est, dans l'ordre : `port.svg`, puis une boîte `div().relative().flex_none().overflow_hidden()` de largeur `trailWidth(inStateMs)` qui contient `waves.svg` en `.absolute()` avec `.loop("left", {…, period: ANIM.waves})`, puis la boîte du navire. `trailWidth = max(TRAIL_MIN_PX = 12, drift)` : 12 px dès le premier rendu (les vagues se voient tout de suite, jamais une boîte de 0 px), puis la dérive, jusqu'à 20 px (`DRIFT_MAX_PX`) après `DRIFT_FULL_MS` (10 min). Un agent qui n'est pas `working` n'a ni port dessiné (une place vide de 20 px) ni sillage ; la largeur de la ligne est fixe (`PORT_PX + DRIFT_MAX_PX + SHIP_W`) ;
+  - **Sillage** (remplacé par M4.4c : plus de port, voie fixe de 56 px) (décidé sous mandat après la revue de M4.3, 2026-12-08) : les vagues ne sont pas sous le navire mais **entre le port et le navire**, parce que navire et vagues sont tous deux opaques (sous le navire, l'un cacherait l'autre). La ligne d'un agent `working` est, dans l'ordre : `port.svg`, puis une boîte `div().relative().flex_none().overflow_hidden()` de largeur `trailWidth(inStateMs)` qui contient `waves.svg` en `.absolute()` avec `.loop("left", {…, period: ANIM.waves})`, puis la boîte du navire. `trailWidth = max(TRAIL_MIN_PX = 12, drift)` : 12 px dès le premier rendu (les vagues se voient tout de suite, jamais une boîte de 0 px), puis la dérive, jusqu'à 20 px (`DRIFT_MAX_PX`) après `DRIFT_FULL_MS` (10 min). Un agent qui n'est pas `working` n'a ni port dessiné (une place vide de 20 px) ni sillage ; la largeur de la ligne est fixe (`PORT_PX + DRIFT_MAX_PX + SHIP_W`) ;
   - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16). Le sillage est une **quatrième** animation au-delà de ce que M4.1 a mesuré (fondu et tangage seulement) : son coût se mesure au point 8 de l'essai ;
-  - **Fleet** : par agent, le navire, le mot d'état, le sillage (largeur `trailWidth(inStateMs)`, depuis `port.svg`), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
+  - **Fleet** : par agent, le navire, le mot d'état, le sillage (largeur `trailWidth(inStateMs)`, depuis `port.svg`, retiré par M4.4c), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
   - **Cannons** : le canon, l'étincelle tant que la commande tourne, `fuse lit` ou `fuse out`, durée, code de sortie, dernières lignes (inchangées) ;
   - **Hold** : jauge et `context <n>`, butin et `loot $<n.nn>`, temps par état, ligne de limite ;
   - **Chart** (couche) : la carte, puis les runs et étapes de M3.2 ; l'étape courante est marquée en remplaçant le préfixe `"● "` de sa ligne d'étape par l'image `chart-mark.svg` (`chartFrames(dark).mark`). Le `●` est le signe de l'étape en cours dans le texte que rend la couche ; la projection du contrat n'a pas de champ `mark`, seulement `step`, `agent`, `sign` et `state` ;
@@ -1865,6 +1865,10 @@ Ce qu'il faut regarder : après, le navire est au même endroit sur toutes les l
 | `svg-rules.js` : liste fermée d'éléments | ajouter un `<text>!</text>` dans `light/ship-flag-1.svg` : rouge |
 
 **Commit** : `fix: a pennant-sized flag and a closed chest`.
+
+##### Suite de M4.4b : seul le pavillon est rouge (M4.4b2, 2026-12-08)
+
+Dimitri, après la planche de M4.4b (« Seul ce fanion en rouge ») : tous les navires avaient déjà un fanion rouge. Les fanions de `ship-anchor`, `ship-sail` et `ship-port` (clair et sombre, 12 fichiers) passent à l'or de la maison (`#e0a21c` clair, `#f5b83d` sombre) ; le point rouge de la voile de `ship-sail` passe au brun. Test `redViolations()` (`test/content.test.js`) : le rouge de `needs you` n'apparaît que dans `ship-flag-*`. Fait en `612b3f4` (`fix: only the flag-up pennant is red`), approuvé par `guardian`. Points laissés à l'essai : contraste de l'or sur le ciel clair (2,0 pour 1) ; un rouge voisin (`#d93a41`) ou court (`#d34`) passerait le test. L'essai de M4.4 montre les 8 navires, pas seulement les 3 images de M4.4b.
 
 ##### Tâche M4.4c : le sillage tient dans la colonne des navires, sans image de port (`cli-specialist`)
 
