@@ -528,7 +528,7 @@ flowchart LR
 ```
 
 Ce qu'il faut regarder :
-- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop` seul, aux périodes d'`ANIM` : fondu, tangage, vagues, étincelle), que Herdr arrête quand l'élément n'est pas dessiné.
+- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop` seul, aux périodes d'`ANIM` : fondu, tangage, vagues, étincelle), que Herdr arrête quand l'élément n'est pas dessiné. **Remplacé par M4.6** : aucun `.loop` ni `ANIM` dans le mod ; poses au rafraîchissement de 3 s ; le test de contenu refuse `.loop(`.
 - **Le chemin d'image se construit dans `main.js`**, à partir de `MOD_NAME` : la copie d'essai `trial-armadai` montre donc ses propres images.
 - **La carte au trésor reste dans la couche** (`armadai-chart.js`) ; navires, jauge, butin et canon sont dans le cœur (`frames.js`).
 - **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 a vu la valeur suivre macOS (`false`, puis `true`) ; elle n'a pas vu le re-rendu d'une vue restée ouverte (chaque capture rouvrait l'overlay) : c'est le point 6 de l'essai de M4.
@@ -1464,7 +1464,7 @@ Une PR, branche `feature/m4-theme`, tirée de `master` **après la fusion de M3*
 
 Règles propres à M4, en plus de la section 1 :
 - **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
-- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues ; ni `.spin`, ni `.transition`, ni `.frames` (le test de contenu les refuse, M4.3). Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
+- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues ; ni `.spin`, ni `.transition`, ni `.frames` (le test de contenu les refuse, M4.3). Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16). **Remplacé par M4.6** : aucun `.loop` ni `ANIM` dans le mod ; poses au rafraîchissement de 3 s ; le test de contenu refuse `.loop(`.
 - **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; 1 % au plus Herdr réduit (Q18). Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
 - **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier. Un seul texte admis : le `<title>` de chaque image (M4.2a, point 2, « Titre » ; Dimitri, 2026-12-08, « Autoriser un titre »).
 - **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14). Les titres des images sont des textes nouveaux : §9, Q19.
@@ -1746,7 +1746,7 @@ export const LOOT = "loot";
 | `fuseFrames(false, …)` n'a pas d'étincelle ; `fuseFrames(true, …)` en a une ; chaque fichier cité par `fuseFrames`, `asset`, `chartFrames` existe | inverser `running` |
 | `drift` : `0` à 0 ms et pour `null` ; la moitié de `DRIFT_MAX_PX` à la moitié de `DRIFT_FULL_MS` ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double | retirer la borne `Math.min` |
 | `trailWidth` : `TRAIL_MIN_PX` (au moins 8, moins que `DRIFT_MAX_PX`) à 0 ms, pour `null` et à 30 s ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double ; chaque fichier d'`ICONS` existe dans les deux modes | retirer le `Math.max` (0 px au départ) |
-| `content.test.js`, règles ajoutées en M4.3 : aucun appel `svg(` dans un `.js` du mod (« svg() is refused in a mod script, image() is not ») ; chaque période de `.loop` vaut `ANIM.fade`, `ANIM.bob`, `ANIM.waves` ou `ANIM.spark` (« a loop period must be an ANIM key ») ; l'expression d'import admise par `nameViolations` couvre `./armadai-chart.js` (`armadai-(?:detect\|flows\|lines\|chart)`) | `svg("…")` dans `main.js` ; `period: 1200` dans `main.js` |
+| `content.test.js`, règles ajoutées en M4.3 : aucun appel `svg(` dans un `.js` du mod (« svg() is refused in a mod script, image() is not ») ; chaque période de `.loop` vaut `ANIM.fade`, `ANIM.bob`, `ANIM.waves` ou `ANIM.spark` (« a loop period must be an ANIM key ») ; l'expression d'import admise par `nameViolations` couvre `./armadai-chart.js` (`armadai-(?:detect\|flows\|lines\|chart)`) | `svg("…")` dans `main.js` ; `period: 1200` dans `main.js` (remplacé par M4.6 : `.loop(` refusé) |
 | `content.test.js`, règle ajoutée sous mandat après la revue de branche de M4 (2026-12-08) : `.spin(`, `.transition(` et `.frames(` sont refusés dans tout `.js` du mod, pour que les animations soient celles d'`ANIM` et pas d'autres (borne de CPU, Q16) | `.spin(900)` sur l'image du canon dans `main.js` ; le même avec `.transition(` puis `.frames(` |
 | titres des images, ajouté sous mandat après la revue de branche de M4 (2026-12-08, commit de test seul) : le `<title>` de chacun des 16 fichiers est égal, en entier, à celui de la table de M4.2b (Q19), et identique en `light/` et en `dark/` | changer `Ship in port` en `Ship at port` dans `dark/ship-port-1.svg` seul ; échanger les titres de `ship-anchor-2.svg` et `ship-sail-2.svg` |
 | chaque période d'`ANIM` vaut au moins 100 ms (minimum de Herdr, extrait 2.8) | `fade: 50` |
@@ -1916,7 +1916,7 @@ Selon la réponse de Dimitri à Q20 ; écrite pour la recommandation (a).
 | Test | Mutation |
 |---|---|
 | `shipMotion` : la table entière, comparée par `deepEqual` pour les 4 états, et `[]` pour `"unknown"` | donner `["fade"]` à `idle` ; rendre `MOTION.working` pour un état inconnu |
-| `content.test.js` (existant) : chaque `.loop` a une période d'`ANIM` | `period: 1200` dans `shipBox` |
+| `content.test.js` (existant) : chaque `.loop` a une période d'`ANIM` | `period: 1200` dans `shipBox` (remplacé par M4.6 : `.loop(` refusé) |
 
 **Commit** : `perf: animate only the ships that work or wait`.
 
