@@ -1489,7 +1489,7 @@ Le spécialiste trouve le pid de Herdr par `/bin/ps -axo pid=,comm=` et le nomme
 
 #### Tâche M4.2a : test de contenu, images et règles de M4 (`adapter-specialist`)
 
-Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, et un module de test nouveau `test/svg.test.js`, le **vérificateur maison** (Q15, Dimitri, 2026-12-08, « Vérificateur maison ») : aucun paquet nouveau au lock, `svglint` n'entre pas.
+Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, un module nouveau `test/svg-rules.js`, le **vérificateur maison** (hors d'un fichier `*.test.js` : importer un fichier de test rejoue ses tests), et ses cas dans `test/svg.test.js` (Q15, Dimitri, 2026-12-08, « Vérificateur maison ») : aucun paquet nouveau au lock, `svglint` n'entre pas.
 
 **1. Entrées du dossier du mod** (`entryViolations`, change). Aujourd'hui elle n'admet que des fichiers simples `.js`, `.json` ou `.svg` à la racine du mod. Elle admet désormais exactement :
 - à la racine : des fichiers simples `.js`, `.json`, `.svg`, non cachés (inchangé) ;
@@ -1506,7 +1506,7 @@ Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/c
 | un sous-dossier `light/x/` | refusé |
 | un `.hidden.svg` dans `light/` | refusé |
 | `ship-sail-1.svg` dans `light/` seulement | nom sans sa paire, nommé |
-| `readEntries` qui ne descend plus dans `light/` | le test « les dossiers sont lus » rougit (il exige au moins un fichier dans chacun après M4.2b) |
+| `readEntries` qui ne descend plus dans `light/` | le test « les dossiers sont lus » rougit (sur un dossier jetable en M4.2a ; l'assertion « au moins un fichier dans `light/` et dans `dark/` du vrai mod » est ajoutée par M4.2b, voir là) |
 
 **2. Contenu d'un SVG** (`svgViolations(name, text)`, nouveau, appliqué à chaque `.svg` du dossier, racine comprise). Liste fermée (décision de Dimitri, 2026-12-07) :
 - **Forme** : le fichier commence par `<svg ` et n'est fait que de balises et d'espaces : aucun texte entre les balises, aucun commentaire `<!--`, aucune `<!DOCTYPE`, aucune instruction `<?`, aucune section `<![CDATA[`, aucune entité `&`. Chaque balise ouverte est fermée dans l'ordre (pile), ou auto-fermée. 8192 octets au plus.
@@ -1556,7 +1556,7 @@ Les mots génériques du thème (`pirate`, `ship`, `anchor`, `flag`, `treasure`,
 
 #### Tâche M4.2b : les images (`cli-specialist`, le dessinateur)
 
-Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la liste fermée de M4.2a. Il lance `node --test` à chaque fichier. Il ne touche à aucun fichier JS.
+Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la liste fermée de M4.2a. Il lance `node --test` à chaque fichier. Il ne touche à aucun fichier JS du mod. Seule exception, dans les tests : il ajoute à `test/content.test.js` l'assertion « au moins un fichier dans `light/` et dans `dark/` du vrai mod », reportée de M4.2a (revue de M4.2a, 2026-12-08).
 
 **Brief du dessinateur** (à lui remettre tel quel) :
 - Tu dessines de zéro. Tu ne regardes, ne décalques et ne t'inspires d'aucune image existante : ni le mod de référence de Herdr que la spec cite, ni l'œuvre d'un artiste, ni un film, un jeu, un livre illustré ou une marque. Tu ne cherches pas d'images en ligne. Tu n'ouvres pas le dépôt du mod de référence. Tu n'emploies aucun nom de la liste de M4.2a.
