@@ -8,10 +8,14 @@ Deux dépôts :
 
 Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au besoin de départ. M4 habille ce que M1 à M3 affichent ; le tag `v0.1.0` se pose après la fusion de M4 (spec §1 et §4.6).
 
-**État (2026-12-08, M4.1 mesurée).**
+**État (2026-12-08, M4 construite).**
+- **M4.2a, M4.2b et M4.3** : faites, sur la branche `feature/m4-theme` de herdr-armadai, tête `41339e7`, 186 tests, plus un commit de test qui fixe les titres des images (M4.3, table des tests). La revue de branche a rejeté le plan seul (le code est bon) : corrigé ici.
+- **Prochaines étapes** : nouvelle revue de branche, validator, puis l'essai de M4 (fin de M4.3).
+
+**État antérieur (2026-12-08, M4.1 mesurée).**
 - **M3** : fusionnée (herdr-armadai PR #3, squash `2e46ce5`, essai de Dimitri 52 OK, 0 DIFFERENT ; journal, 2026-12-08 09:15).
 - **M4.1** : jouée par Dimitri le 2026-12-08 (Herdr 0.1.20), en deux passes (la seconde en `--cpu-only` après un redémarrage de Herdr). Résultats en §8.4 ; décisions Q15 et Q16 en §9. Ce qu'elles changent : M4.2a (vérificateur maison), M4.2b (deux images de même silhouette), M4.3 (boîte relative du navire, mode par `settings()?.dark`), essai de M4 (points 4 et 8). Le journal du lot a été relu pour cette mise à jour (15 dernières entrées, par Explore).
-- **Prochaine étape** : M4.2a, sur une branche `feature/m4-pirate` tirée de `master` de herdr-armadai (M3 y est fusionnée).
+- **Prochaine étape** (alors) : M4.2a, sur une branche `feature/m4-theme` tirée de `master` de herdr-armadai (M3 y est fusionnée).
 
 **État (2026-12-07, M4 ajouté).**
 - **M1** et **M2** : fusionnées.
@@ -512,12 +516,12 @@ flowchart LR
   FR -->|"'light/ship-sail-1.svg', ..."| MAIN
   CH -->|"'dark/chart.svg', ..."| MAIN
   MAIN -->|"image('mods/' + MOD_NAME + '/' + fichier)"| IMG["light/*.svg, dark/*.svg (dossier du mod)"]
-  MAIN -->|".loop opacity / left / top, .spin"| ANIM["animation native de Herdr (arrêtée quand non dessinée)"]
+  MAIN -->|".loop opacity / left / top, périodes d'ANIM"| ANIM["animation native de Herdr (arrêtée quand non dessinée)"]
   L["labels.js : at anchor, under sail, flag up, in port, ..."] -->|mot d'état| MAIN
 ```
 
 Ce qu'il faut regarder :
-- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop`, `.spin`), que Herdr arrête quand l'élément n'est pas dessiné.
+- **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop` seul, aux périodes d'`ANIM` : fondu, tangage, vagues, étincelle), que Herdr arrête quand l'élément n'est pas dessiné.
 - **Le chemin d'image se construit dans `main.js`**, à partir de `MOD_NAME` : la copie d'essai `trial-armadai` montre donc ses propres images.
 - **La carte au trésor reste dans la couche** (`armadai-chart.js`) ; navires, jauge, butin et canon sont dans le cœur (`frames.js`).
 - **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 a vu la valeur suivre macOS (`false`, puis `true`) ; elle n'a pas vu le re-rendu d'une vue restée ouverte (chaque capture rouvrait l'overlay) : c'est le point 6 de l'essai de M4.
@@ -527,9 +531,9 @@ Le navire d'un agent selon son état (première image fixe à gauche, seconde en
 
 ```mermaid
 stateDiagram-v2
-  idle: idle = at anchor (ship-anchor-1/2, tangage .loop top)
+  idle: idle = at anchor (ship-anchor-1/2)
   working: working = under sail (ship-sail-1/2, sillage de vagues entre port et navire, .loop left, trailWidth)
-  blocked: blocked = flag up, needs you (ship-flag-1/2, fondu du pavillon)
+  blocked: blocked = flag up, needs you (ship-flag-1/2)
   done: done = in port (ship-port-1/2)
   [*] --> idle
   idle --> working
@@ -540,7 +544,7 @@ stateDiagram-v2
   working --> idle
 ```
 
-Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état.
+Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état. **Tout navire**, quel que soit son état, a le fondu entre ses deux images et le tangage (`.loop("top")`, `shipBox` de `main.js`) ; seul le sillage est propre à `working`.
 
 ---
 
@@ -1447,11 +1451,11 @@ Ce que l'essai observe (liste du reviewer de la branche) :
 
 ### M4 : thème pirate (spec §4.8, critères 11 à 20)
 
-Une PR, branche `feature/m4-pirate`, tirée de `master` **après la fusion de M3** (M4.2a touche le même test de contenu que M3.2, et M4.3 habille la vue Flows). Seule M4.1 se joue avant, car elle ne commite rien.
+Une PR, branche `feature/m4-theme`, tirée de `master` **après la fusion de M3** (M4.2a touche le même test de contenu que M3.2, et M4.3 habille la vue Flows). Seule M4.1 se joue avant, car elle ne commite rien.
 
 Règles propres à M4, en plus de la section 1 :
 - **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
-- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
+- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues ; ni `.spin`, ni `.transition`, ni `.frames` (le test de contenu les refuse, M4.3). Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
 - **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; 1 % au plus Herdr réduit (Q18). Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
 - **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier. Un seul texte admis : le `<title>` de chaque image (M4.2a, point 2, « Titre » ; Dimitri, 2026-12-08, « Autoriser un titre »).
 - **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14). Les titres des images sont des textes nouveaux : §9, Q19.
@@ -1734,6 +1738,8 @@ export const LOOT = "loot";
 | `drift` : `0` à 0 ms et pour `null` ; la moitié de `DRIFT_MAX_PX` à la moitié de `DRIFT_FULL_MS` ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double | retirer la borne `Math.min` |
 | `trailWidth` : `TRAIL_MIN_PX` (au moins 8, moins que `DRIFT_MAX_PX`) à 0 ms, pour `null` et à 30 s ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double ; chaque fichier d'`ICONS` existe dans les deux modes | retirer le `Math.max` (0 px au départ) |
 | `content.test.js`, règles ajoutées en M4.3 : aucun appel `svg(` dans un `.js` du mod (« svg() is refused in a mod script, image() is not ») ; chaque période de `.loop` vaut `ANIM.fade`, `ANIM.bob`, `ANIM.waves` ou `ANIM.spark` (« a loop period must be an ANIM key ») ; l'expression d'import admise par `nameViolations` couvre `./armadai-chart.js` (`armadai-(?:detect\|flows\|lines\|chart)`) | `svg("…")` dans `main.js` ; `period: 1200` dans `main.js` |
+| `content.test.js`, règle ajoutée sous mandat après la revue de branche de M4 (2026-12-08) : `.spin(`, `.transition(` et `.frames(` sont refusés dans tout `.js` du mod, pour que les animations soient celles d'`ANIM` et pas d'autres (borne de CPU, Q16) | `.spin(900)` sur l'image du canon dans `main.js` ; le même avec `.transition(` puis `.frames(` |
+| titres des images, ajouté sous mandat après la revue de branche de M4 (2026-12-08, commit de test seul) : le `<title>` de chacun des 16 fichiers est égal, en entier, à celui de la table de M4.2b (Q19), et identique en `light/` et en `dark/` | changer `Ship in port` en `Ship at port` dans `dark/ship-port-1.svg` seul ; échanger les titres de `ship-anchor-2.svg` et `ship-sail-2.svg` |
 | chaque période d'`ANIM` vaut au moins 100 ms (minimum de Herdr, extrait 2.8) | `fade: 50` |
 | `labels.test.js` : les 13 textes comparés en entier (`STATE_WORDS`, `SECTIONS`, `NEEDS_YOU`, `FUSE_LIT`, `FUSE_OUT`, `CONTEXT`, `LOOT`), et distincts deux à deux (un `Set` de 13) (critère 20) | changer `under sail` en `sailing` ; donner à `Hold` la valeur `Cannons` |
 | `commandState` : `fuse lit`, `fuse out (exit 3)`, `fuse out` sur trois lignes distinctes | rendre `running` |
@@ -1750,9 +1756,20 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 3. Toutes les données de M1 à M3 restent visibles (critère 14) : temps dans l'état, modèle, contexte, coût, commande, durée, flow.
 4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15). Les vagues forment un sillage **entre le port et chaque navire `working`**, visible dès son premier rendu (12 px), et bougent **de gauche à droite** : `.loop("left")` n'a pas été confirmé en clair à M4.1 (E4 rapporté « up/down », les captures montrent un petit déplacement horizontal), une capture par moment et une question l'établissent.
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
-6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
+6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16). Il regarde les navires, **et aussi le canon, la jauge, le coffre et la carte**.
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
 8. CPU avec 10 agents, avec et sans animation, 5 passes. Les passes animées comptent **des agents `working`, donc leur sillage** : le sillage est une quatrième animation que M4.1 n'a pas mesurée (fondu et tangage seulement), et le script dit combien des 10 agents sont `working` dans sa sortie. Mesure comparée à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
+
+9. **Canon et mèche** : une commande longue `trial-*` lancée par `hc run` se voit en cours (`fuse lit`, l'étincelle qui pulse), puis finie (`fuse out (exit <n>)`, plus d'étincelle). Ce point montre `cannon.svg` et `spark.svg`.
+10. **Jauge et coffre** : ils ne s'affichent que pour une session Claude Code reconnue ; un agent `trial-*` à configuration jetable montre « no session found ». L'essai regarde donc un des agents réels de Dimitri, comme à l'essai de M2 (« Tes agents réels (Recommandé) »), et `TRIAL.md` dit que `gauge.svg` et `chest.svg` se valident ainsi.
+11. **Carte et sa ✕** : un projet jetable avec `herdr: true`, une session et une étape en cours `●`, comme à l'essai de M3 (un faux `armadai` appelé par un chemin absolu dans la copie d'essai). Dimitri vérifie que `chart-mark.svg` remplace le `●` de l'étape en cours, et voit `chart.svg`.
+12. **Lignes thématisées** : `needs you` sous un agent `flag up` ; le titre de la fenêtre d'un agent (`<nom>, under sail`) ; la ligne de Hold en mots thématisés (`context <n>`, `loot $<n.nn>`).
+
+**Forme de l'essai** (Dimitri, 2026-12-08 : une capture par étape, ses questions posées aussitôt) : `trial.sh` avance étape par étape ; à chaque étape, il dit quoi regarder, Dimitri prend une capture et répond aux questions de l'étape avant la suivante. Les points 1 à 12 se regroupent en étapes pour tenir **sous 10 minutes** en tout ; la mesure de CPU (point 8) tourne sans intervention.
+
+**Leçons de l'essai de M3**, à reprendre dans `trial.sh` :
+- un `CLAUDE_CONFIG_DIR` jetable doit contenir `.claude.json` avec `{"hasCompletedOnboarding":true,"theme":"dark"}`, sinon Herdr ne classe jamais l'agent ;
+- la hauteur de l'overlay peut couper les sections du bas (Hold, Chart) : `TRIAL.md` dit de l'agrandir, ou l'étape le vérifie avant la capture.
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
