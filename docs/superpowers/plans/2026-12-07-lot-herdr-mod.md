@@ -74,7 +74,7 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
 | §4.8 « jauge ronde » du contexte | Le non-objectif « pas de pourcentage de remplissage du contexte » tient : la jauge ne se remplit pas d'une fraction inventée. Forme retenue : question Q13 pour Dimitri. | spec §2, non-objectifs |
 | Critère 13 « quatre jeux de silhouettes différents » | Un test sur des fichiers ne voit pas une forme. Il prouve que les contenus diffèrent (empreintes sha256 distinctes deux à deux, par mode). La forme se juge à l'essai (critère 14). | cadre M4 §2 |
 | Critère 17 « capture en niveaux de gris que le script produit » | Pas de capture : Dimitri juge à l'œil, à l'essai, en passant son écran en niveaux de gris (réglage d'accessibilité de macOS) ou en regardant la première image fixe. | Dimitri, 2026-12-07 |
-| Critère 18 « borne proposée à fixer à la mesure M4.1 » ; « ne consomme pas notablement plus que sans animation » | **Borne fixée le 2026-12-08** : avec 10 agents, l'animation native coûte au plus **15 % d'un cœur** au processus Herdr, panneau visible ; Herdr réduit, le coût retombe **près de zéro**, au niveau des images fixes (0,5 % mesuré). La mesure M4.1 donne 13,6 % visible pour 10 lignes, contre 0,9 % pour des images fixes : l'animation coûte donc « notablement plus » qu'une liste, et c'est accepté. **La spec est à aligner par `analyst`** (critère 18 et l'anti-objectif « ne doit pas alourdir le panneau au point de coûter plus qu'une liste », §2). | Dimitri, 2026-12-08, Q16 (« Fluide, limite 15 % (Recommandé) ») ; mesure §8.4 |
+| Critère 18 « borne proposée à fixer à la mesure M4.1 » ; « ne consomme pas notablement plus que sans animation » | **Borne fixée le 2026-12-08** : avec 10 agents, l'animation native coûte au plus **15 % d'un cœur** au processus Herdr, panneau visible ; Herdr réduit, le coût retombe **près de zéro : 1 % d'un cœur au plus** (Q18 ; 0,5 % mesuré). La mesure M4.1 donne 13,6 % visible pour 10 lignes, contre 0,9 % pour des images fixes : l'animation coûte donc « notablement plus » qu'une liste, et c'est accepté. **La spec est à aligner par `analyst`** (critère 18 et l'anti-objectif « ne doit pas alourdir le panneau au point de coûter plus qu'une liste », §2). | Dimitri, 2026-12-08, Q16 (« Fluide, limite 15 % (Recommandé) ») ; mesure §8.4 |
 | Critère 19 « liste fixée au plan » | La liste est en M4.2a. Le README ne peut donc pas citer le mod de référence : c'est voulu (rien n'en est repris). | cadre M4 §2 ; Dimitri valide la liste à la relecture du plan |
 | Critère 20 « exactement les 13 textes » | `labels.js` porte d'autres textes (`—`, `no session found in ~/.claude`, `unknown format (…)`, ligne de limite, `Close`) qui restent inchangés. Le test compare en entier les 13 valeurs thématisées et leur emplacement ; il ne prétend pas que `labels.js` n'a que celles-là. | cadre M4 §2 |
 | §6 « réglage de mouvement réduit (aucun trouvé) » | Pas de réglage en 0.1.0 ; le README dit la limite (texte en Q12). Un réglage viendra après 0.1.0. | Dimitri, 2026-12-07 |
@@ -1452,7 +1452,7 @@ Une PR, branche `feature/m4-pirate`, tirée de `master` **après la fusion de M3
 Règles propres à M4, en plus de la section 1 :
 - **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
 - **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
-- **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; près de zéro Herdr réduit. Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
+- **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; 1 % au plus Herdr réduit (Q18). Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
 - **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier.
 - **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14).
 - **Mesures de processus** : `/bin/ps`, jamais `ps`.
@@ -1663,7 +1663,7 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
 6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
-8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OBSERVED:` du coût animé à côté de celui des images fixes réduites (0,5 % à M4.1), la tolérance « près de zéro » restant à chiffrer (§9, Q18). Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
+8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
@@ -2089,7 +2089,7 @@ Recommandation : **b**, sauf si M4.1 montre que `svglint` exprime toute la liste
 - Le réglage de mouvement réduit reste pour après 0.1.0.
 - La spec est à aligner (§8.4, « Écart avec un texte validé »).
 
-**Q18 (ouverte, 2026-12-08). Le « près de zéro » de Herdr caché, en chiffre.** L'essai de M4 a besoin d'un seuil pour rendre `OK` ou `DIFFERENT`. Mesuré à M4.1 : 0,5 % réduit, animé ou fixe ; témoin visible 0,7 %.
+**Q18 (2026-12-08, tranchée). Le « près de zéro » de Herdr caché, en chiffre.** L'essai de M4 a besoin d'un seuil pour rendre `OK` ou `DIFFERENT`. Mesuré à M4.1 : 0,5 % réduit, animé ou fixe ; témoin visible 0,7 %.
 
 | Option | Ce que dit l'essai | Coût |
 |---|---|---|
@@ -2097,6 +2097,8 @@ Recommandation : **b**, sauf si M4.1 montre que `svglint` exprime toute la liste
 | b. pas de chiffre : `OBSERVED:` du coût animé réduit à côté du coût fixe réduit | Dimitri juge à la lecture | rien à fixer ; l'essai ne tranche pas seul |
 
 Recommandation : **a**.
+
+Décision de Dimitri, 2026-12-08 : « 1 % au plus (Recommandé) ». Herdr réduit, l'animation coûte au plus 1 % d'un cœur au processus Herdr ; l'essai de M4 rend `OK` ou `DIFFERENT` seul (point 8).
 
 **Q17. Le temps par état dans Hold.** Aujourd'hui `stateTimes` écrit `working 3m 05s · idle 40s` (texte validé en Q4).
 
