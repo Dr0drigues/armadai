@@ -528,7 +528,7 @@ Le navire d'un agent selon son état (première image fixe à gauche, seconde en
 ```mermaid
 stateDiagram-v2
   idle: idle = at anchor (ship-anchor-1/2, tangage .loop top)
-  working: working = under sail (ship-sail-1/2, vagues .loop left, drift)
+  working: working = under sail (ship-sail-1/2, sillage de vagues entre port et navire, .loop left, trailWidth)
   blocked: blocked = flag up, needs you (ship-flag-1/2, fondu du pavillon)
   done: done = in port (ship-port-1/2)
   [*] --> idle
@@ -1637,7 +1637,7 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
   | `cannon.svg` | `Cannon` |
   | `spark.svg` | `Fuse lit` |
   | `gauge.svg` | `Context gauge` |
-  | `loot.svg` | `Loot` |
+  | `chest.svg` | `Loot` |
   | `chart.svg` | `Chart` |
   | `chart-mark.svg` | `Mark on the chart` |
   | `port.svg` | `Port` |
@@ -1655,11 +1655,11 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 | `ship-sail-1.svg`, `ship-sail-2.svg` | `working`, sous voiles |
 | `ship-flag-1.svg`, `ship-flag-2.svg` | `blocked`, pavillon haut |
 | `ship-port-1.svg`, `ship-port-2.svg` | `done`, au port |
-| `waves.svg` | vagues sous un navire `working` (`.loop("left")`) |
+| `waves.svg` | sillage d'un navire `working`, entre le port et le navire (`.loop("left")`) ; voir M4.3, « Sillage » |
 | `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche (`.loop("opacity")`) tant qu'elle tourne |
 | `gauge.svg` | jauge du contexte (forme en Q13) |
-| `loot.svg` | butin (coût) |
-| `chart.svg`, `chart-mark.svg` | carte au trésor et sa ✕ (couche ArmadAI) |
+| `chest.svg` | butin (coût) ; le fichier s'appelle `chest.svg` et non `loot.svg` : le littéral `"loot.svg"` dans un `.js` déclenchait la règle des textes thématisés (`loot` est l'un des 13), Dimitri, 2026-12-08 : « Renommer chest.svg (Recommandé) » ; le titre reste `Loot` |
+| `chart.svg`, `chart-mark.svg` | carte au trésor et sa ✕ (couche ArmadAI) ; `chart-mark.svg` marque l'étape courante (M4.3, « Chart ») |
 | `port.svg` | le port, point de départ de la dérive d'un navire `working` |
 
 **Tests.** Ceux de M4.2a, verts sur les 32 fichiers ; plus, dans `test/frames.test.js` (écrit en M4.3, voir ce test) les empreintes distinctes.
@@ -1679,9 +1679,15 @@ export const SHIPS = { idle: "anchor", working: "sail", blocked: "flag", done: "
 export function shipFrames(status, dark);      // -> [first, second] | null
 /** The cannon and its spark while the command runs; the spark is absent once it is finished. */
 export function fuseFrames(running, dark);     // -> { cannon, spark: string|null }
-export function asset(name, dark);             // `${dark ? "dark" : "light"}/${name}` (gauge, loot, waves, port)
+export function asset(name, dark);             // `${dark ? "dark" : "light"}/${name}`
+export const ICONS = { gauge: "gauge.svg", chest: "chest.svg", waves: "waves.svg", port: "port.svg" };
+export const DRIFT_MAX_PX = 20;
+export const DRIFT_FULL_MS = 600000;           // 10 min
+export const TRAIL_MIN_PX = 12;
 /** How far from port a working ship has drifted: 0 at 0 ms, DRIFT_MAX_PX from DRIFT_FULL_MS on, null -> 0. */
 export function drift(inStateMs);
+/** The width of the waves between the port and a working ship: max(TRAIL_MIN_PX, drift(inStateMs)). */
+export function trailWidth(inStateMs);
 export const ANIM = { fade: 1600, bob: 2400, waves: 3000, spark: 800 }; // loop periods, ms
 
 // armadai-chart.js (layer, pure)
@@ -1704,12 +1710,14 @@ export const LOOT = "loot";
 - `main.js` :
   - le mode se lit une fois par `render` : `const dark = settings()?.dark === true` ; aucun repli par `themes()` (M4.1, F : les deux lectures concordent dans les deux modes) ; `host.js` ré-exporte `settings` ;
   - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)`, **jamais `svg()`** (M4.1, B : une seule teinte), avec `.w()` et `.h()` posés tous les deux au rapport du `viewBox` (M4.1, A) ;
-  - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` et les vagues `.loop("left", …)` se posent sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
-  - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16) ;
-  - **Fleet** : par agent, le navire, le mot d'état, la dérive (`drift(inStateMs)`, en pixels depuis `port.svg`), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
+  - **tailles** (constantes de `main.js`, choisies par le constructeur) : navire 36 × 24 dans une boîte de 36 × 26 (`SHIP_W`, `SHIP_H + BOB_PX`, `BOB_PX = 2`) ; port 20 ; canon 24 ; étincelle 12, posée à `left(CANNON_PX - SPARK_PX)` dans la boîte du canon ; icônes (jauge, coffre, marque) 14 ;
+  - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` se pose sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
+  - **Sillage** (décidé sous mandat après la revue de M4.3, 2026-12-08) : les vagues ne sont pas sous le navire mais **entre le port et le navire**, parce que navire et vagues sont tous deux opaques (sous le navire, l'un cacherait l'autre). La ligne d'un agent `working` est, dans l'ordre : `port.svg`, puis une boîte `div().relative().flex_none().overflow_hidden()` de largeur `trailWidth(inStateMs)` qui contient `waves.svg` en `.absolute()` avec `.loop("left", {…, period: ANIM.waves})`, puis la boîte du navire. `trailWidth = max(TRAIL_MIN_PX = 12, drift)` : 12 px dès le premier rendu (les vagues se voient tout de suite, jamais une boîte de 0 px), puis la dérive, jusqu'à 20 px (`DRIFT_MAX_PX`) après `DRIFT_FULL_MS` (10 min). Un agent qui n'est pas `working` n'a ni port dessiné (une place vide de 20 px) ni sillage ; la largeur de la ligne est fixe (`PORT_PX + DRIFT_MAX_PX + SHIP_W`) ;
+  - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16). Le sillage est une **quatrième** animation au-delà de ce que M4.1 a mesuré (fondu et tangage seulement) : son coût se mesure au point 8 de l'essai ;
+  - **Fleet** : par agent, le navire, le mot d'état, le sillage (largeur `trailWidth(inStateMs)`, depuis `port.svg`), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
   - **Cannons** : le canon, l'étincelle tant que la commande tourne, `fuse lit` ou `fuse out`, durée, code de sortie, dernières lignes (inchangées) ;
   - **Hold** : jauge et `context <n>`, butin et `loot $<n.nn>`, temps par état, ligne de limite ;
-  - **Chart** (couche) : la carte, puis les runs et étapes de M3.2, la ✕ devant l'étape courante ;
+  - **Chart** (couche) : la carte, puis les runs et étapes de M3.2 ; l'étape courante est marquée en remplaçant le préfixe `"● "` de sa ligne d'étape par l'image `chart-mark.svg` (`chartFrames(dark).mark`). Le `●` est le signe de l'étape en cours dans le texte que rend la couche ; la projection du contrat n'a pas de champ `mark`, seulement `step`, `agent`, `sign` et `state` ;
   - aucune donnée de M1 à M3 ne disparaît (critère 14) ; aucun texte en dur.
 - `README.md` : la section « Look » (texte en Q12, à valider) : dessiné de zéro, sous MIT ; la limite du mouvement réduit ; aucun nom de la liste de M4.2a. **Aucune ligne pour les titres** : le README ne décrit pas le contenu des SVG, les titres ne s'affichent pas dans le panneau (`image()`), et le README ne dit rien du lint ; une phrase de plus serait un texte nouveau à faire valider, sans rien apprendre à l'utilisateur.
 - `CHANGELOG.md` : l'entrée de M4 (Q12, à valider).
@@ -1724,6 +1732,8 @@ export const LOOT = "loot";
 | `shipFrames("unknown", false)` rend `null` | rendre le navire `idle` par défaut |
 | `fuseFrames(false, …)` n'a pas d'étincelle ; `fuseFrames(true, …)` en a une ; chaque fichier cité par `fuseFrames`, `asset`, `chartFrames` existe | inverser `running` |
 | `drift` : `0` à 0 ms et pour `null` ; la moitié de `DRIFT_MAX_PX` à la moitié de `DRIFT_FULL_MS` ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double | retirer la borne `Math.min` |
+| `trailWidth` : `TRAIL_MIN_PX` (au moins 8, moins que `DRIFT_MAX_PX`) à 0 ms, pour `null` et à 30 s ; `DRIFT_MAX_PX` à `DRIFT_FULL_MS` et au double ; chaque fichier d'`ICONS` existe dans les deux modes | retirer le `Math.max` (0 px au départ) |
+| `content.test.js`, règles ajoutées en M4.3 : aucun appel `svg(` dans un `.js` du mod (« svg() is refused in a mod script, image() is not ») ; chaque période de `.loop` vaut `ANIM.fade`, `ANIM.bob`, `ANIM.waves` ou `ANIM.spark` (« a loop period must be an ANIM key ») ; l'expression d'import admise par `nameViolations` couvre `./armadai-chart.js` (`armadai-(?:detect\|flows\|lines\|chart)`) | `svg("…")` dans `main.js` ; `period: 1200` dans `main.js` |
 | chaque période d'`ANIM` vaut au moins 100 ms (minimum de Herdr, extrait 2.8) | `fade: 50` |
 | `labels.test.js` : les 13 textes comparés en entier (`STATE_WORDS`, `SECTIONS`, `NEEDS_YOU`, `FUSE_LIT`, `FUSE_OUT`, `CONTEXT`, `LOOT`), et distincts deux à deux (un `Set` de 13) (critère 20) | changer `under sail` en `sailing` ; donner à `Hold` la valeur `Cannons` |
 | `commandState` : `fuse lit`, `fuse out (exit 3)`, `fuse out` sur trois lignes distinctes | rendre `running` |
@@ -1738,11 +1748,11 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 1. `herdr-app check` rend 0 sur la copie habillée ; liste de `mods/` changée seulement par `trial-armadai/` (critère 11).
 2. Quatre agents d'essai, un par état (`idle`, `working`, `blocked`, `done`) : Dimitri voit le navire de chaque état et son mot (critère 14), puis **valide chaque image une à une** (`OBSERVED:` par fichier, oui ou non).
 3. Toutes les données de M1 à M3 restent visibles (critère 14) : temps dans l'état, modèle, contexte, coût, commande, durée, flow.
-4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15). Les vagues bougent **de gauche à droite** : `.loop("left")` n'a pas été confirmé en clair à M4.1 (E4 rapporté « up/down », les captures montrent un petit déplacement horizontal), une capture par moment et une question l'établissent.
+4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15). Les vagues forment un sillage **entre le port et chaque navire `working`**, visible dès son premier rendu (12 px), et bougent **de gauche à droite** : `.loop("left")` n'a pas été confirmé en clair à M4.1 (E4 rapporté « up/down », les captures montrent un petit déplacement horizontal), une capture par moment et une question l'établissent.
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
 6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
-8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
+8. CPU avec 10 agents, avec et sans animation, 5 passes. Les passes animées comptent **des agents `working`, donc leur sillage** : le sillage est une quatrième animation que M4.1 n'a pas mesurée (fondu et tangage seulement), et le script dit combien des 10 agents sont `working` dans sa sortie. Mesure comparée à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
@@ -2202,7 +2212,7 @@ Proposition, en anglais, sur les mots d'état validés (Q12), dans la forme de M
 | `cannon.svg` | `Cannon` |
 | `spark.svg` | `Fuse lit` |
 | `gauge.svg` | `Context gauge` |
-| `loot.svg` | `Loot` |
+| `chest.svg` (proposé sous le nom `loot.svg`, renommé le 2026-12-08, voir M4.2b) | `Loot` |
 | `chart.svg` | `Chart` |
 | `chart-mark.svg` | `Mark on the chart` |
 | `port.svg` | `Port` |
