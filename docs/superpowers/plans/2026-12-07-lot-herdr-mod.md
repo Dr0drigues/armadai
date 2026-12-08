@@ -1453,8 +1453,8 @@ Règles propres à M4, en plus de la section 1 :
 - **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
 - **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
 - **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; 1 % au plus Herdr réduit (Q18). Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
-- **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier.
-- **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14).
+- **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier. Un seul texte admis : le `<title>` de chaque image (M4.2a, point 2, « Titre » ; Dimitri, 2026-12-08, « Autoriser un titre »).
+- **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14). Les titres des images sont des textes nouveaux : §9, Q19.
 - **Mesures de processus** : `/bin/ps`, jamais `ps`.
 
 #### Tâche M4.1 : mesures dans Herdr (`adapter-specialist`)
@@ -1509,8 +1509,34 @@ Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/c
 | `readEntries` qui ne descend plus dans `light/` | le test « les dossiers sont lus » rougit (sur un dossier jetable en M4.2a ; l'assertion « au moins un fichier dans `light/` et dans `dark/` du vrai mod » est ajoutée par M4.2b, voir là) |
 
 **2. Contenu d'un SVG** (`svgViolations(name, text)`, nouveau, appliqué à chaque `.svg` du dossier, racine comprise). Liste fermée (décision de Dimitri, 2026-12-07) :
-- **Forme** : le fichier commence par `<svg ` et n'est fait que de balises et d'espaces : aucun texte entre les balises, aucun commentaire `<!--`, aucune `<!DOCTYPE`, aucune instruction `<?`, aucune section `<![CDATA[`, aucune entité `&`. Chaque balise ouverte est fermée dans l'ordre (pile), ou auto-fermée. 8192 octets au plus.
-- **Éléments admis** : `svg`, `g`, `defs`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `linearGradient`, `radialGradient`, `stop`. Tout autre est refusé, en particulier `text`, `style`, `use`, `image`, `script`, `foreignObject`, `a`, `metadata`, et tout nom à préfixe (`sodipodi:namedview`).
+- **Forme** : le fichier commence par `<svg ` et n'est fait que de balises et d'espaces : aucun texte entre les balises **sauf le texte du seul `<title>`** (voir « Titre » ci-dessous), aucun commentaire `<!--`, aucune `<!DOCTYPE`, aucune instruction `<?`, aucune section `<![CDATA[`, aucune entité `&`. Chaque balise ouverte est fermée dans l'ordre (pile), ou auto-fermée. 8192 octets au plus.
+- **Éléments admis** : `svg`, `g`, `defs`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `linearGradient`, `radialGradient`, `stop`, et `title` à la seule place décrite ci-dessous. Tout autre est refusé, en particulier `text`, `style`, `use`, `image`, `script`, `foreignObject`, `a`, `metadata`, `desc`, et tout nom à préfixe (`sodipodi:namedview`).
+- **Titre** (ajouté le 2026-12-08 ; décision de Dimitri, « Autoriser un titre », après que `npx biome ci .` a refusé les 32 images par `lint/a11y/noSvgWithoutTitle` ; options écartées : couper la règle pour les images, sortir les dossiers de Biome). Forme étroite, pour garder ce que la règle « aucun texte » protégeait :
+  - **où** : chaque `.svg` du dossier du mod (racine, `light/`, `dark/`) porte un `title`, et un seul, **premier enfant** de `<svg>` : entre `<svg …>` et `<title>`, des espaces seulement. Un `title` ailleurs (second `title`, dans un `g`, après une forme) est refusé ; un fichier sans `title` premier enfant aussi. « Exactement un » découle de « seulement comme premier enfant » plus « obligatoire » ;
+  - **écriture** : exactement `<title>texte</title>` : aucun attribut, jamais auto-fermé (`<title/>`), aucun élément dedans ;
+  - **texte** : `^[A-Za-z]+(?:(?:, | |-)[A-Za-z]+)*$`, de 1 à 40 caractères : des mots de lettres ASCII séparés par une espace, `, ` ou `-`. Donc ni chiffre, ni `/`, `:`, `.`, `'`, `#`, `(`, `&`, `<`, `>`, ni espace en tête, en fin ou doublée, ni caractère hors ASCII, ni titre vide (Biome refuse aussi un titre vide) ;
+  - **`role` et `aria-*`** restent refusés, comme tout attribut hors liste, sur `svg`, sur `title` et ailleurs : le titre est la seule voie ouverte ;
+  - pourquoi cette forme : sans `/`, `:`, `.` ni chiffre, un titre ne peut porter ni chemin de machine, ni URL, ni `data:`, ni nom de fichier, ni version ou date d'éditeur. Les noms interdits sont cherchés dans tout le texte du fichier, titre compris (point 5, déjà vrai : `nameListViolations` lit le fichier entier). Les mots que les règles du dossier refusent dans tout fichier, par exemple `run`, `hc`, `exec`, `self`, `eval`, `fetch`, `timer`, `armadai`, le sont aussi dans un titre, avec leur propre message : les titres de Q19 les évitent ;
+  - texte de chaque titre : §9, Q19 (à valider par Dimitri ; le même titre en `light/` et en `dark/`).
+
+Extrait de la documentation de Biome, lu le 2026-12-08 par l'architecte (https://biomejs.dev/linter/rules/no-svg-without-title/, lu au travers de l'outil de lecture de page, qui résume : les phrases ci-dessous sont celles qu'il a citées entre guillemets) : la règle « accepts a non-empty `<title>` as the first child » ; avec un rôle d'image, « an `aria-label` attribute, or an `aria-labelledby` value that matches a child element's `id` » ; « Decorative SVGs marked with `aria-hidden="true"` or `role="presentation"` are ignored ». Exemple refusé par la page : un `<title>` dans un `<g>` après deux `<rect />`. La page ne dit pas si elle vise les fichiers `.svg` seuls ; c'est mesuré par lead (`npx biome ci .` refuse les 32 fichiers). **À mesurer par le constructeur de M4.2b** : `mise exec -- npx biome ci .` rend 0 avec les titres.
+
+Le titre dans le vérificateur (`svgViolations`) :
+
+```mermaid
+flowchart LR
+  OPEN["balise ouvrante lue"] -->|"el = title"| WHERE{"pile = [svg] et aucun enfant de svg avant ?"}
+  WHERE -->|"non"| R1["refus : title not the first child of svg"]
+  WHERE -->|"oui"| FORM{"sans attribut, pas auto-fermé ?"}
+  FORM -->|"non"| R2["refus : title with attributes or self-closing"]
+  FORM -->|"oui"| TXT["lecture collante : texte puis </title>"]
+  TXT -->|"autre chose qu'un texte puis </title>"| R3["refus : title not closed right after its text"]
+  TXT -->|"texte hors forme, ou > 40"| R4["refus : title text outside its form"]
+  TXT -->|"ok"| NEXT["suite : la règle « aucun texte » vaut pour tout le reste"]
+  END["fin du fichier"] -->|"aucun title premier enfant"| R5["refus : no title as the first child of svg"]
+```
+
+Ce qu'il faut regarder : le texte du titre est consommé par la branche `title` seule ; partout ailleurs, `text between tags` reste refusé tel quel. Messages proposés (préfixés du nom du fichier, comme les autres) : `no <title> as the first child of <svg>`, `<title> not the first child of <svg>`, `<title> with attributes or self-closing`, `<title> not closed right after its text`, `title text outside its form`.
 - **Attributs admis, avec la forme de leur valeur** :
   - `xmlns`, sur `svg` seulement, valeur exacte `http://www.w3.org/2000/svg` (la seule occurrence de `http` admise) ;
   - `viewBox` (quatre nombres), `width`, `height`, `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `fx`, `fy`, `offset`, `stroke-width` : un nombre, éventuellement suivi de `%` ;
@@ -1541,16 +1567,42 @@ Comme aucun texte n'est admis et que chaque valeur a sa forme, `data:`, `@import
 
 Le vérificateur se teste aussi en positif : un SVG qui utilise chaque élément et chaque attribut admis passe. Mutation du vérificateur lui-même : retirer la pile (les balises croisées passent) ou ajouter `text` à la liste doit faire rougir un cas.
 
+**Cas du titre** (ajoutés le 2026-12-08 par l'`adapter-specialist`, dans `test/svg.test.js` ; un fichier par cas, chaque refus comparé en ligne entière, nom du fichier compris) :
+
+| Refusé | Message attendu |
+|---|---|
+| aucun `title` | `no <title> as the first child of <svg>` |
+| `<rect/>` puis `<title>Ship</title>` | `<title> not the first child of <svg>` (et `no <title> as the first child of <svg>`) |
+| deux `title` de suite | `<title> not the first child of <svg>` |
+| `<g><title>Ship</title></g>` premier enfant | `<title> not the first child of <svg>` (et `no <title> …`) |
+| `<title lang="en">Ship</title>` ; `<title/>` | `<title> with attributes or self-closing` |
+| `<title>Ship<rect/></title>` | `<title> not closed right after its text` |
+| `<title></title>` ; ` Ship` ; `Ship ` ; `Ship  at` | `title text outside its form` |
+| `/Users/x/ship.svg` ; `https x` avec `:` ; `data:image` ; `ship.svg` ; `Ship 2` ; `Ship v1` avec un chiffre ; `Ship's` ; `Ship (old)` ; `Navire à l'ancre` (hors ASCII) | `title text outside its form` |
+| un titre de 41 lettres | `title text outside its form` |
+| `role="img"`, `aria-label="Ship"`, `aria-hidden="true"` sur `svg` ; `id="t"` sur `title` | `attribute … not in the list` (ou `<title> with attributes…`), message existant |
+| `<desc>Ship</desc>` | `element <desc> not in the list` |
+| `<rect/>x` (texte hors du titre, le titre étant présent) | `text between tags`, inchangé |
+| `<title>Black Pearl at anchor</title>` | `forbidden name "black pearl"` (`nameListViolations`, point 5) |
+
+Acceptés : `<title>Ship at anchor</title>` premier enfant ; le même avec un saut de ligne entre `<svg …>` et `<title>` ; un titre avec `, ` et `-` (`Ship, flag up-high`) ; un titre de 40 lettres exactement ; et, pour le point 4, `themeViolations("light/a.svg", <svg avec <title>Ship at anchor</title>>)` rend `[]`.
+
+Fixtures existantes : chaque SVG de fixture qui doit passer (`TRIVIAL` de `content.test.js`, le SVG positif « chaque élément et attribut » de `svg.test.js`, …) reçoit un titre ; les listes exactes attendues qui changent (par exemple « the rules read the .svg files of light/ and dark/ as well as the root », où `icon.svg` vaut `<g/>`) sont mises à jour ligne à ligne, et chaque ligne ajoutée est nommée dans le rapport. Le positif « chaque élément » ajoute `title`.
+
+Mutations du vérificateur, chacune doit rougir un cas nommé : retirer le contrôle « premier enfant » (rouge : `rect` puis `title`, deux `title`) ; rendre le titre facultatif (rouge : aucun `title`) ; élargir le texte à `[^<>&]*` (rouge : chemin, `:`, chiffre) ; retirer la borne de 40 (rouge : 41 lettres) ; ajouter `role` aux attributs connus (rouge : `role="img"`) ; laisser la branche `title` avaler tout texte jusqu'à `</title>` quel qu'il soit (rouge : `<title>Ship<rect/></title>`) ; faire lire à la règle des textes thématisés tout le texte d'un fichier au lieu de ses seuls littéraux (rouge : le positif `themeViolations` avec `Ship at anchor`).
+
+**Commit** (en plus des deux de M4.2a, sur la même branche) : `test: one plain title as the first child of each SVG`.
+
 **3. Minuteries** (critère 15). Dans tout le dossier du mod, `cx.timer.every(` n'est admis que dans `main.js` et seulement sous deux formes, `cx.timer.every(REFRESH_MS,` et `cx.timer.every(CLAUDE_MS,` ; `setInterval`, `setTimeout` et toute autre méthode de `cx.timer` sont refusés. `frames.js` et `armadai-chart.js` n'importent rien d'autre que des modules du mod et ne lisent pas l'horloge (`Date`, `performance` refusés dans ces deux fichiers). Mutations : `cx.timer.every(90, (cx) => cx.notify())` dans `main.js` ; le même dans `frames.js` ; `Date.now()` dans `frames.js`. Chacune rougit.
 
-**4. Textes thématisés** (critère 20, partie « seulement dans `labels.js` »). Les 13 textes, écrits comme littéral (`"at anchor"`, `'at anchor'` ou dans un gabarit), sont refusés dans tout fichier autre que `labels.js`. Mutation : `.child("Fleet")` dans `main.js` rougit. Si un fichier porte déjà l'un de ces mots comme littéral pour un autre usage (une clé JSON, par exemple `"context"`), le spécialiste le signale avec la ligne au lieu d'élargir une exception.
+**4. Textes thématisés** (critère 20, partie « seulement dans `labels.js` »). Les 13 textes, écrits comme littéral (`"at anchor"`, `'at anchor'` ou dans un gabarit), sont refusés dans tout fichier autre que `labels.js`. Mutation : `.child("Fleet")` dans `main.js` rougit. Les titres des images (Q19) reprennent des mots thématisés (`Ship at anchor`) : la règle ne lit que les littéraux entre guillemets et laisse les `.svg` de côté, un titre ne la touche donc pas ; le cas positif du titre (point 2) le fixe. Si un fichier porte déjà l'un de ces mots comme littéral pour un autre usage (une clé JSON, par exemple `"context"`), le spécialiste le signale avec la ligne au lieu d'élargir une exception.
 
 **5. Noms interdits** (critère 19). Un test parcourt chaque fichier du dossier du mod (SVG compris), `README.md` et `CHANGELOG.md`, sans tenir compte de la casse, et refuse chaque nom de la liste ci-dessous. Il ne parcourt pas `test/` (le test porte la liste). Liste proposée, **à valider par Dimitri à la relecture du plan** (Q14) :
 - le mod de référence et son auteur : `herdr-middle-earth`, `middle-earth`, `middle earth`, `joaovitorwoliveira` ;
 - le monde de ce mod : `tolkien`, `hobbit`, `mordor`, `gandalf`, `frodo`, `sauron`, `lotr` ;
 - franchises pirates connues : `pirates of the caribbean`, `jack sparrow`, `black pearl`, `davy jones`, `barbossa`, `one piece`, `luffy`, `straw hat`, `monkey island`, `guybrush`, `lechuck`, `sea of thieves`, `captain hook`, `peter pan`, `assassin's creed`, `black sails`.
 
-Les mots génériques du thème (`pirate`, `ship`, `anchor`, `flag`, `treasure`, `jolly roger`) ne sont pas interdits : ce sont des mots communs, pas des noms d'œuvres. Le test ne prouve pas l'originalité, il attrape un nom copié. Mutation : ajouter `Gandalf` à un SVG (dans un `id`, ce que `svgViolations` refuse aussi) ou `Black Pearl` au README ; chacune rougit avec le nom et le fichier.
+Les mots génériques du thème (`pirate`, `ship`, `anchor`, `flag`, `treasure`, `jolly roger`) ne sont pas interdits : ce sont des mots communs, pas des noms d'œuvres. Le test ne prouve pas l'originalité, il attrape un nom copié. Il lit le fichier entier, donc le titre d'une image aussi (cas `Black Pearl at anchor` du point 2). Mutation : ajouter `Gandalf` à un SVG (dans un `id`, ce que `svgViolations` refuse aussi) ou `Black Pearl` au README ; chacune rougit avec le nom et le fichier.
 
 **Commits** : `test: closed list for the SVG files and the light and dark folders`, puis `test: timers, themed labels and forbidden names`.
 
@@ -1566,7 +1618,14 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 - Les deux images d'un état ont **la même silhouette et le même fond** : le fondu pose la seconde par-dessus la première, opacité de 0 à 1 (mesure M4.1, D) ; tout ce que la première dessine hors de la seconde resterait visible au sommet du fondu.
 - Le dessin remplit son `viewBox` : la vue l'affiche dans une boîte de même rapport (3:2 pour un navire, 1:1 pour le reste). Un autre rapport serait réduit avec des bandes vides (mesure M4.1, A).
 - `dark/` reprend les mêmes dessins pour un fond sombre (traits et contours plus clairs) ; `light/` pour un fond clair. Les deux sont lisibles sur `theme().surface` de chaque mode.
-- Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier.
+- Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier. Seule exception : le `<title>` de chaque image, premier enfant de `<svg>`, au texte exact de Q19 (forme en M4.2a, point 2, « Titre »).
+
+**Reprise du 2026-12-08 (titres).** Les 32 dessins existent déjà (non commités, branche `feature/m4-theme` de herdr-armadai). Après le commit du titre dans le vérificateur (M4.2a) et la réponse de Dimitri à Q19, le `cli-specialist` :
+- ajoute à chaque fichier le titre de Q19, premier enfant de `<svg>`, identique en `light/` et `dark/` (dans son générateur, c'est la fonction qui écrit la balise `<svg …>` qui le pose, avec le titre propre au nom du fichier) ;
+- ne change aucun dessin ;
+- lance `node --test` (vert, dont « the mod folder has no violation » et les noms interdits) et `mise exec -- npx biome ci .` (code 0, sortie vue, à reporter : c'est la mesure de l'extrait de Biome) ;
+- mutation : retire le titre d'un fichier du vrai mod, constate le rouge de « the mod folder has no violation » avec la ligne `no <title> as the first child of <svg>`, restaure ;
+- commite `feat: pirate images, light and dark`, sans push.
 
 **Fichiers** (mêmes noms dans `light/` et `dark/`, soit 2 × 16 = 32 fichiers) :
 
@@ -1632,7 +1691,7 @@ export const LOOT = "loot";
   - **Hold** : jauge et `context <n>`, butin et `loot $<n.nn>`, temps par état, ligne de limite ;
   - **Chart** (couche) : la carte, puis les runs et étapes de M3.2, la ✕ devant l'étape courante ;
   - aucune donnée de M1 à M3 ne disparaît (critère 14) ; aucun texte en dur.
-- `README.md` : la section « Look » (texte en Q12, à valider) : dessiné de zéro, sous MIT ; la limite du mouvement réduit ; aucun nom de la liste de M4.2a.
+- `README.md` : la section « Look » (texte en Q12, à valider) : dessiné de zéro, sous MIT ; la limite du mouvement réduit ; aucun nom de la liste de M4.2a. **Aucune ligne pour les titres** : le README ne décrit pas le contenu des SVG, les titres ne s'affichent pas dans le panneau (`image()`), et le README ne dit rien du lint ; une phrase de plus serait un texte nouveau à faire valider, sans rien apprendre à l'utilisateur.
 - `CHANGELOG.md` : l'entrée de M4 (Q12, à valider).
 
 **Tests.**
@@ -1716,8 +1775,8 @@ Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le pl
 | M3.1 | herdr-armadai / M3 | adapter-specialist | M2, A1 fusionnée | `feat: ArmadAI layer data…` |
 | M3.2 | herdr-armadai / M3 | cli-specialist | M3.1 | `feat: flows view and ArmadAI badges` |
 | M4.1 | herdr-armadai / M4 (rien de commité) | adapter-specialist | aucune (jouable avant la fusion de M3) | faite le 2026-12-08 ; résultats commités dans armadai (`docs: herdr-mod plan records the M4.1 measurements`) |
-| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 (toutes faites) | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names` |
-| M4.2b | herdr-armadai / M4 | cli-specialist (dessinateur) | M4.2a, Q13 | `feat: pirate images, light and dark` |
+| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 (toutes faites) | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names`, puis (2026-12-08, titre) `test: one plain title as the first child of each SVG` |
+| M4.2b | herdr-armadai / M4 | cli-specialist (dessinateur) | M4.2a (titre compris), Q13, Q19 | `feat: pirate images, light and dark` |
 | M4.3 | herdr-armadai / M4 | cli-specialist | M4.2b, Q12, Q17 | `feat: ship frames and themed labels`, `feat: pirate theme for the panel`, `docs: the look of the mod in the README and the changelog` |
 | tag | herdr-armadai | lead | M4 fusionnée | `v0.1.0` |
 
@@ -2108,3 +2167,34 @@ Décision de Dimitri, 2026-12-08 : « 1 % au plus (Recommandé) ». Herdr rédui
 | b. mots de Herdr | `working 3m 05s · idle 40s` | inchangé ; deux vocabulaires dans le même panneau |
 
 Recommandation : **a**, pour qu'un état ait un seul nom à l'écran ; les mots sont déjà validés.
+
+**Q19 (2026-12-08, ouverte). Les titres des images.** Contexte : `mise exec -- npx biome ci .` refuse les 32 images (`lint/a11y/noSvgWithoutTitle` : le préréglage recommandé veut un `<title>` dans chaque SVG). Décision de Dimitri, 2026-12-08 : « Autoriser un titre » (options écartées : couper la règle pour les images ; sortir les dossiers de Biome). La forme du titre est en M4.2a, point 2, « Titre ». Un titre est un texte que voit un lecteur d'écran (et quiconque ouvre le fichier) : son texte passe par Dimitri (règle du 2026-10-27, Q12).
+
+Proposition, en anglais, sur les mots d'état validés (Q12), dans la forme de M4.2a (lettres, espaces, `, `, `-` ; 40 caractères au plus) ; **le même titre en `light/` et en `dark/`** (c'est la même image, seul le fond change) :
+
+| Fichier(s) | Titre |
+|---|---|
+| `ship-anchor-1.svg`, `ship-anchor-2.svg` | `Ship at anchor` |
+| `ship-sail-1.svg`, `ship-sail-2.svg` | `Ship under sail` |
+| `ship-flag-1.svg`, `ship-flag-2.svg` | `Ship with flag up, needs you` |
+| `ship-port-1.svg`, `ship-port-2.svg` | `Ship in port` |
+| `waves.svg` | `Waves` |
+| `cannon.svg` | `Cannon` |
+| `spark.svg` | `Fuse lit` |
+| `gauge.svg` | `Context gauge` |
+| `loot.svg` | `Loot` |
+| `chart.svg` | `Chart` |
+| `chart-mark.svg` | `Mark on the chart` |
+| `port.svg` | `Port` |
+
+Aucun ne contient un nom interdit ni un mot que les règles du dossier refusent (`run`, `hc`, `exec`, `self`, `timer`, `armadai`…).
+
+| Option | Ce qu'on obtient | Coût |
+|---|---|---|
+| a. **les 12 titres ci-dessus**, la seconde image d'un état portant le titre de la première | un nom par état, le même qu'à l'écran | aucun ; deux fichiers d'un état ont le même titre, ce qui est juste : le fondu les superpose en une seule image |
+| b. les mêmes, la seconde image distinguée (`Ship at anchor, second frame`) | 16 titres distincts | 4 textes de plus à valider ; rien de visible n'en profite, le panneau n'affiche pas les titres (`image()`) |
+| c. des titres qui décrivent le dessin (`Ship with furled sails, anchor down`) | une description pour qui ne voit pas l'image | un second vocabulaire à côté des mots d'état ; textes plus longs, proches de la borne de 40 |
+
+Recommandation : **a**. Les titres ne sont lus que hors du panneau ; reprendre les mots déjà validés évite un second vocabulaire.
+
+Le README ne change pas pour les titres (M4.3, `README.md`).
