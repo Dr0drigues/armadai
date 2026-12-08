@@ -1650,7 +1650,7 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
 6. Dimitri change le mode de Herdr : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
-8. CPU avec 10 agents, avec et sans animation, 2 passes de 10 s (comme la mesure de M4.1), comparé à la borne fixée après M4.1 (critère 18, `OBSERVED:`).
+8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne fixée après M4.1 (critère 18, `OBSERVED:`).
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
