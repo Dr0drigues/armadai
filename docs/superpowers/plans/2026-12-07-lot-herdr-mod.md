@@ -10,7 +10,7 @@ Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au beso
 
 **État (2026-12-07, M4 ajouté).**
 - **M1** et **M2** : fusionnées.
-- **M3** (`feature/m3-armadai`) : M3.1 construite (`c756aa2`, `7b8e854`) ; la section M3.1 ci-dessous décrit ce code. M3.2 est à construire, avec la contrainte du reviewer ajoutée en M3.2.
+- **M3** (`feature/m3-armadai`, tête `90c8173`) : M3.1 et M3.2 construites. Les sections M3.1 et M3.2 ci-dessous décrivent le code de `90c8173`, relu le 2026-12-08. La revue de branche a rejeté le plan (il ne décrivait pas ce code) : corrigé ici. Prochaines étapes : nouvelle revue de branche, validator, puis l'essai de M3 (liste à la fin de M3.2).
 - **M4** : planifiée en section 5, tâches M4.1 à M4.3. M4.1 (mesure) peut se jouer avant la fusion de M3 ; les commits de M4 partent d'une branche tirée de `master` après la fusion de M3.
 - Le journal du lot n'a pas été relu par l'architecte pour cette mise à jour (aucun outil de commande) : les décisions de M4 viennent du brief de lead, daté du 2026-12-07, et sont en §9, Q12.
 
@@ -1152,7 +1152,7 @@ export function readTail(text); // -> { model, input, output, cacheRead, cacheCr
 // main.js
 async loadClaude(address);  // `if (checking()) return {none: "absent"}`; configDir = `${home()}/.claude`; wires
 //   get  = hc(["get", a, "--json"]).stdout
-//   read = readTextFile(sessionFile(configDir, pid))
+//   read = readTextFile(sessionFile(configDir, pid))   (renamed readSession in M3.2, e375b31)
 //   tail = exec("tail", ["-c", "4194304", path]), stdout when code 0, else null
 ```
 
@@ -1302,14 +1302,14 @@ Construite (`c756aa2`, puis `7b8e854`). Ce qui suit décrit ce code, lu le 2026-
   export function jobName(terminal);             // labels[LABELS.job] or null
   ```
 
-  Chaque nom de clé, d'étiquette, de schéma et d'argument passe par `armadai-contract.js`. Aucun littéral de clé n'apparaît dans ces modules, et le test de contrat le vérifie.
+  Chaque nom d'étiquette, de schéma et d'argument passe par `armadai-contract.js`, et la forme du document aussi : `projectFlowStatus` ne recopie que les clés de `flow_status.keys`. Aucun littéral de clé n'apparaît dans `armadai-detect.js` ni `armadai-flows.js`.
 - `test/content.test.js` : **`layerViolations`**, une garde nouvelle sur les fichiers `armadai-*.js` (hors `armadai-contract.js` et `armadai-name.js`). `runArmadai` n'y est appelé que sous deux formes exactes, `runArmadai(["--version"], root)` et `runArmadai(FS.args, root)` ; `read` sous une seule, `read(markerPath(dir))`. Tout autre usage des deux noms (alias, référence gardée, argument passé à une autre fonction) est refusé, sauf dans un objet de paramètres ou d'arguments (`{ runArmadai, memo }`). Un test applique la garde aux vrais fichiers de la couche, après y avoir glissé un appel hors forme.
 - `.github/workflows/contract.yml` :
   - déclenché par `workflow_dispatch` et `schedule: "0 6 * * 1"` ;
   - lit le dernier tag d'armadai avec `gh release list --repo Dr0drigues/armadai --limit 1` ;
   - récupère `contracts/herdr-armadai/contract.json` de ce tag par `curl -fsSL` sur `raw.githubusercontent.com` ;
-  - échoue si le fichier diffère de `contract/contract.json` ;
-  - sort à 0 avec un avertissement si le tag n'a pas encore le fichier.
+  - compare **les deux fichiers**, `contract.json` et `flow-status.example.json`, à `contract/` (depuis `90761d2`), et échoue si l'un diffère ;
+  - sort à 0 avec un avertissement si le tag n'a pas encore les fichiers. Relevé à la lecture du 2026-12-08 : cette sortie à 0 arrête aussi la boucle, donc si `contract.json` manque en amont, `flow-status.example.json` n'est pas comparé. Sans effet tant qu'armadai publie les deux fichiers ensemble ; signalé à lead, pas corrigé ici.
 
 **Tests** (`test/armadai-*.test.js`, faux `read` et faux `runArmadai` qui journalisent `path`, puis `{args, cwd}`) :
 
@@ -1331,14 +1331,40 @@ Construite (`c756aa2`, puis `7b8e854`). Ce qui suit décrit ce code, lu le 2026-
 
 ### Tâche M3.2 : couche ArmadAI, vues (`cli-specialist`)
 
-- **Section Flows** : par racine, les runs, les étapes et leur état, les boucles. Elle se rafraîchit **dans le cycle du minuteur `REFRESH_MS` existant** (3 s), sans troisième minuteur : la règle des minuteurs de M4.2a n'admet que `REFRESH_MS` et `CLAUDE_MS`. En plus, `watchFolder` sur le dossier d'état de la racine, `cancel()` quand la section se cache. Le chemin de ce dossier est construit dans `armadai-flows.js` (par exemple `stateFolder(root)`), jamais dans `main.js`, qui ne peut pas écrire la chaîne `armadai`.
-- **Badge** `<flow>/<step>` sur la ligne d'un agent.
-- Le nom `armadai.job` remplace l'`argv` dans Long commands.
-- Rien ne s'affiche quand `layerRoot` rend `null` pour tous les agents.
-- **Contrainte du reviewer de M3.1** : `main.js` écrit **exactement une** forme de l'appel au binaire et **une** forme de la lecture générique, dans un seul objet d'effets passé à la couche, et ne les appelle jamais lui-même :
+Construite ; ce qui suit décrit `90c8173`, relu le 2026-12-08 (`mods/armadai/main.js`, `armadai-flows.js`, `armadai-lines.js`, `test/content.test.js`, `README.md`, `CHANGELOG.md`).
+
+**Fonctions ajoutées à la couche** (`armadai-flows.js`, pures) :
+
+```js
+/** The folder the recording hooks write in: `${root}/.armadai/state/claude`, the first segment taken from contract.project_marker. */
+export function stateFolder(root);
+/** One refresh cycle: the project root of each agent that has one, and the status of each root. */
+export async function layerCycle(agents, io);   // -> { byAgent: Map(address -> root), flows: Map(root -> flowStatus result) }
+/** The badge of an agent row, only for an agent that belongs to a project of the layer. */
+export function agentBadge(row, byAgent);       // byAgent.has(row.address) ? badge(row) : null
+/** The job name of a command row, only for a command whose parent belongs to a project of the layer. */
+export function commandJob(row, byAgent);       // byAgent.has(row.parent) ? jobName(row) : null
+```
+
+**Module nouveau `armadai-lines.js`** (couche, pur) : `flowLines(result)` rend `{text, sub}[]` : une ligne par run (`<flow> #<lot>: <status>`), une par étape (`<sign> <step> (<agent>) <state>`), une par boucle (`<from> -> <to> x<times>`) ; `armadai flow status: unknown schema <schema>` pour un schéma inconnu ; aucune ligne sur `{error}` (la vue montre alors `—`). **Ce module lit les clés en clair** (`item.flow`, `item.lot`, `item.status`, `s.sign`, `s.step`, `s.agent`, `s.state`, `l.from`, `l.to`, `l.times`), contrairement à `armadai-detect.js` et `armadai-flows.js`. Il est protégé autrement : il ne reçoit que le document déjà réduit par `projectFlowStatus` aux clés du contrat, et le test `flowLines reads only paths of the contract's keys` (`test/armadai-flows.test.js`) l'enveloppe dans le Proxy `spy`, qui journalise chaque clé lue sous forme de chemin (`runs[].steps[].step`) ; le test échoue ensuite si un chemin lu n'est pas dans `flow_status.keys`, et exige que `runs[].loops[].times` ait été lu. Le Proxy ne refuse rien pendant la lecture : la vérification se fait après.
+
+**Tests de M3.2** (`test/armadai-flows.test.js`, mesurés par les noms le 2026-12-08) :
+
+| Test | Mutation |
+|---|---|
+| `flowLines writes runs, steps and loops from the example, and nothing from a failure` | écrire `x ${l.times}` ; rendre une ligne sur `{error}` |
+| `flowLines reads only paths of the contract's keys` | lire `s.note` dans `armadai-lines.js` |
+| `layerCycle: agents of one project share one call, an agent outside gets nothing (criterion 7)` | appeler `flowStatus` par agent |
+| `layerCycle with no project makes no call and returns empty maps` | appeler `binaryReady` sans racine |
+| `the state folder of a root is its .armadai/state/claude` | `state/codex` |
+| `the badge shows for an agent of a project only; the job name for a command of such an agent only` | retirer `byAgent.has(…)` de `agentBadge` ou de `commandJob` |
+| `the files under contract/ are byte copies of armadai's (a reformat goes red)` (empreintes en clair, celles d'armadai `ea3be15`) | reformater `contract/contract.json` |
+
+**Vue (`main.js`).**
+- Ordre des sections : Agents, Long commands, Metrics, puis **Flows après Metrics** (**[texte validé]**, 2026-12-07), affichée seulement si au moins une racine a un statut.
+- **Effets de la couche** : `layerIo()` rend `null` sous `checking()`, sinon un seul objet :
 
   ```js
-  /** Effects handed to the ArmadAI layer; only armadai-*.js call them. */
   layerIo() {
     if (checking()) return null;
     return {
@@ -1351,28 +1377,67 @@ Construite (`c756aa2`, puis `7b8e854`). Ce qui suit décrit ce code, lu le 2026-
   }
   ```
 
-  `runArmadai` et `read` sont seulement passés (`flowsByRoot(cwds, io)`), jamais appelés hors des fichiers `armadai-*`.
-- **Test de contenu étendu à `main.js`** (`test/content.test.js`), sur le modèle d'`EXEC_TAIL` :
-  - `EXEC_ARMADAI` = `/\brunArmadai: \(args, cwd\) => exec\("armadai", args, \{ cwd \}\),?/g` et `READ_PATH` = `/\bread: \(path\) => readTextFile\(path\),?/g` : chacune doit apparaître **exactement une fois** dans `main.js` (zéro ou deux : refus nommé), et nulle part ailleurs ; elles sont retirées du texte avant les autres règles, `nameViolations` compris ;
-  - la garde `checking()` s'applique au texte brut, donc à ces deux formes ;
-  - dans `main.js`, après ce retrait, tout appel `read(` (y compris `io.read(`) est refusé, et `runArmadai` restant tombe sous le refus de `/armadai/i` ;
-  - `nameViolations` admet en plus les lignes `import { … } from "./armadai-detect.js"` et `"./armadai-flows.js"` (et `"./armadai-chart.js"` en M4), dont les noms importés ne contiennent pas `armadai`.
+  `runArmadai` et `read` sont seulement passés à `layerCycle(rows, io)`, jamais appelés par `main.js` (contrainte du reviewer de M3.1).
+- **Cycle** : `refreshLayer(cx)` lance `layerCycle` dans le minuteur `REFRESH_MS` existant (3 s), sans minuteur à lui ; il rend la main sous `checking()` (par `layerIo()`), si un cycle tourne déjà (`layerBusy`, levé dans un `finally`, et par un `catch` autour de `cx.spawn`), ou fenêtre cachée.
+- **Surveillance** : `syncWatches` garde un `watchFolder(stateFolder(root))` par racine affichée et annule celui d'une racine partie ; `armWatch` rend la main sous `checking()` et fenêtre cachée, réarme la surveillance après chaque changement et relance `refreshLayer`. Un refus (plus de 64 surveillances) ou un dossier absent laisse le cycle de 3 s faire le travail.
+- **Fenêtre cachée** : `refresh` appelle `stopWatches()` (toutes les surveillances annulées) et vide le cache des racines (`this.roots.clear()`), pour relire les projets au retour ; un cycle en cours ne réarme aucune surveillance si la fenêtre s'est cachée pendant qu'il tournait. Ce comportement de la vue ne se teste pas sous `node` : il se revoit à l'essai.
+- **Badge** : `agentBadge(a, this.layer.byAgent)` sur la ligne d'un agent ; **nom de commande** : `commandJob(c, this.layer.byAgent) ?? commandName(c)`.
+- **Lecteur de session renommé** : dans `loadClaude`, l'effet passé à `metricsFor` s'appelle `readSession` (et non plus `read`) : `readSession: (pid) => readTextFile(sessionFile(configDir, pid))`. `sessions.js` prend `readSession` ; ainsi `read(` est refusé dans `sessions.js` comme dans tout fichier hors de la couche et de `main.js`, sans exception par fichier.
 
-  | Mutation dans `main.js` | Refus attendu |
-  |---|---|
-  | une seconde copie de la forme `EXEC_ARMADAI` | forme présente deux fois |
-  | `exec("armadai", ["rm"], { cwd })` | `forbidden exec` |
-  | `{ cwd: "/" }` à la place de `{ cwd }` | `forbidden exec` et mention d'`armadai` |
-  | `this.io.read("/etc/hosts")` | appel `read(` dans `main.js` |
-  | `io.runArmadai(["x"], r)` | mention d'`armadai` hors des formes admises |
-  | `readTextFile(path + "x")` dans la forme | `forbidden readTextFile` |
-  | la forme `layerIo` sans `if (checking()) return null;` | `exec call not behind checking()` |
-- README, « ArmadAI layer » :
-  - elle appelle le binaire `armadai`, sous sa propre licence, que le mod ne redistribue pas ;
-  - la provenance du contrat.
-- CHANGELOG : l'entrée de la couche ArmadAI sous `Unreleased`. **Pas de version ni de tag à la fusion de M3** : `v0.1.0` se pose après la fusion de M4 (spec §4.6, Dimitri, « Après, avant la 0.1.0 »).
+**Règles ajoutées au test de contenu** (`test/content.test.js`) :
+- **Formes d'effets dans `main.js`** : `EXEC_ARMADAI` = `/\brunArmadai: \(args, cwd\) => exec\("armadai", args, \{ cwd \}\),?/g` et `READ_PATH` = `/\bread: \(path\) => readTextFile\(path\),?/g`. `formViolations` exige chacune **exactement une fois** dans `main.js` (« appears N times, expected 1 ») et refuse chacune dans tout autre fichier. Elles sont retirées du texte avant les autres règles ; la garde `checking()` s'applique au texte brut, donc à elles.
+- **`main.js`** :
+  - tout appel `read(` restant est refusé (`forbidden read( call`) ;
+  - un `read` sorti d'un objet est refusé (`read taken out of an object`) : `io.read`, `const { read } = io`, `const { read: r } = io` ;
+  - `nameViolations` admet les imports de `./armadai-flows.js`, `./armadai-lines.js` (et des autres modules `armadai-*`) dont les noms importés ne contiennent pas `armadai` ; un `runArmadai` restant tombe sous le refus de `/armadai/i`.
+- **Hors de `main.js` et des fichiers `armadai-*`**, sans exception par fichier : `runArmadai` refusé (`runArmadai outside the layer`), accès membre `.read` refusé (`member read outside the layer`), appel `read(` refusé (`read call outside the layer`).
+- **Dans la couche** (`layerViolations`) : en plus des formes exactes de M3.1, tout accès membre `.read` ou `.runArmadai` (`io.read(…)`, `o?.runArmadai`, `const f = io.read`) est refusé (`member access`), y compris glissé dans les vrais `armadai-flows.js` et `armadai-detect.js`.
+- **`watchFolder`** : seulement `watchFolder(stateFolder(<ident>))`, seulement dans `main.js`, derrière `if (checking()) return` (la garde couvre désormais `watchFolder`), et jamais autrement qu'en appel direct. Refusés par test : `watchFolder("/")`, `watchFolder(root)`, `watchFolder(stateFolder(root) + "/..")`, `watchFolder(stateFolder(a.b))`, un second argument, la forme hors de `main.js`, hors garde, et `const w = watchFolder`.
 
-**Commit** : `feat: flows view and ArmadAI badges`. Essai M3 : spec, « Essais réels », critères 7 et 8, plus le `.armadai` lien d'un worktree (le test unitaire ne simule que le chemin logique).
+| Mutation | Refus attendu |
+|---|---|
+| une seconde copie de la forme `EXEC_ARMADAI` dans `main.js` | `the runArmadai form appears 2 times, expected 1` |
+| `x: exec("armadai", ["rm"], { cwd })` ajouté | `forbidden exec` |
+| `{ cwd: "/" }` à la place de `{ cwd }` | `forbidden exec`, mention d'`armadai`, forme 0 fois |
+| `y: this.io.read("/etc/hosts")` | `forbidden read( call` |
+| `io.runArmadai(["x"], r)` dans une fonction de `main.js` | mention d'`armadai` hors de l'import |
+| `readTextFile(path + "x")` dans la forme | `forbidden readTextFile`, forme 0 fois |
+| `layerIo` sans sa garde | `exec call not behind checking()` |
+| la forme d'effets dans `agents.js` ou `armadai-flows.js` | `the … form outside main.js` |
+| `io.read("/etc/hosts")` dans `agents.js` ; `(read) => read(1)` dans `agents.js` ; `io?.runArmadai` dans `labels.js` ; `read(1)` dans `sessions.js` | `member read`, `read call`, `runArmadai outside the layer` |
+| `const { read: r } = io;` dans `main.js` | `read taken out of an object` |
+| `io.read(…)` glissé dans `armadai-flows.js` | `read member access` |
+
+**Formes de contournement laissées ouvertes**, sous mandat (2026-12-07) : la déstructuration dans les paramètres d'une fonction de la couche et l'accès par crochets (`io["read"]`) ne sont pas refusés. C'est cohérent avec la portée que le README donne au test (« it guards against an accidental drift, not against a hostile change ») ; ce n'est pas une garde contre un changement hostile.
+
+**README, « ArmadAI layer »** : **[texte validé]**, 2026-12-07, recopié de `90c8173` :
+
+> The layer only shows for an agent whose folder, or one of its parents (at most 12 levels up, and not above your home folder), holds `.armadai/project.yaml`, and only when an `armadai` binary is in your `PATH`. Otherwise nothing of it is visible and it runs nothing. It calls the `armadai` binary, which has its own license and is not redistributed by this mod: `armadai --version` once (after the first project is found), then `armadai flow status --json` every 3 seconds and whenever its state folder changes, once per project root, in that root. It reads `<ancestor of the agent's folder>/.armadai/project.yaml` (existence only) and watches `<root>/.armadai/state/claude` for changes. It shows the flows (runs, steps, loops), a `<flow>/<step>` badge from the labels of the agent's terminal, and the name of a long command from its `armadai.job` label. The names it relies on (labels, keys of `flow status --json`) come from `contract/contract.json`, copied from armadai at the commit named in the changelog.
+>
+> While Herdr's window is hidden, the layer runs nothing and watches nothing.
+>
+> An agent working in a git worktree that has no `.armadai` folder of its own shows no badge and no flows: in this version, the layer does not follow a worktree back to its main checkout.
+
+Fin de la phrase de « What it reads and runs », **[texte validé]**, 2026-12-07 : « …and starts no program other than `hc`, with the verbs `ls`, `get` and `read` only, `tail -c 4194304` on a transcript, and `armadai` with `--version` and `flow status --json` only (see ArmadAI layer). »
+
+**Limite des worktrees** : décision de Dimitri (2026-12-07) : elle est dite dans le README pour 0.1.0 ; suivre un worktree jusqu'à son checkout principal se cadrera plus tard.
+
+**CHANGELOG** : la ligne de la couche et celle de la provenance du contrat (commit `ea3be15`), **[texte validé]**, recopiées en §9, Q11. **Pas de version ni de tag à la fusion de M3** : `v0.1.0` se pose après la fusion de M4 (spec §4.6, Dimitri, « Après, avant la 0.1.0 »).
+
+**Commit** : `feat: flows view and ArmadAI badges`.
+
+**Essai de M3** (`trial.sh` + `TRIAL.md`, copie `mods/trial-armadai/`, éléments `trial-*`). Contraintes :
+- **Moins de 10 minutes au total** (Dimitri, 2026-12-07 : « Tes tests sont trop long »).
+- **Le faux `armadai` est appelé par un chemin absolu**, que `trial.sh` réécrit dans la copie d'essai (dans la forme `EXEC_ARMADAI` de la copie seulement). Raison : `exec` de Herdr prend l'environnement réel de l'utilisateur (AGENTS.md l. 1444 : « `exec(cmd, args, { cwd, on, timeout })` (the user's real environment; […]) »), et une app lancée par le Finder charge le `PATH` du shell de connexion (AGENTS.md l. 1024 : « Finder launches load the login shell's PATH, with the usual install folders as a fallback. ») : un `PATH` posé par le script n'atteint pas le mod.
+
+Ce que l'essai observe (liste du reviewer de la branche) :
+1. Critère 2 : un agent hors projet n'a ni badge ni Flows, et le faux `armadai` ne journalise aucun appel pour lui.
+2. Critère 7 : deux agents, l'un dans un projet `herdr: true` et l'autre non ; seul le premier a la couche ; le faux `armadai` reçoit `--version` une fois, puis `flow status --json`, `cwd` = la racine, une fois par cycle.
+3. Critère 8 : la section Flows, après Metrics, liste runs, étapes et boucles comme `flow status --json` les rend (`write -> check x2`), et change en 10 s au plus après une délégation marquée (surveillance du dossier d'état, sinon cycle de 3 s) ; le badge suit un `hc label` en 10 s au plus.
+4. Le nom `armadai.job` remplace la ligne de commande d'une commande longue lancée par un agent du projet.
+5. Fenêtre de Herdr réduite : aucun appel au faux `armadai` pendant au moins deux cycles, puis reprise au retour.
+6. `.armadai` lien d'un worktree : lu (le test unitaire ne simule que le chemin logique) ; un worktree sans `.armadai` propre n'a pas de couche, comme le dit le README.
+7. `herdr-app check` rend 0 sur la copie d'essai.
 
 ### M4 : thème pirate (spec §4.8, critères 11 à 20)
 
@@ -1769,7 +1834,8 @@ Le lot n'a pas d'issue : l'entrée se termine par le numéro de PR, `(#NNN)`, qu
   - Limite : `last 4 MiB of the transcript; totals are not complete`.
   - Fenêtre : titre `<agent or command name>, <state>` et bouton `Close`.
   - Badge : `<flow>/<step>`.
-  - Flows : `<flow> #<lot>: <status>`, puis une ligne par étape, `<sign> <step> (<agent>) <state>`.
+  - Flows : `<flow> #<lot>: <status>`, puis une ligne par étape, `<sign> <step> (<agent>) <state>`, puis une ligne par boucle, `<from> -> <to> x<times>` (exemple : `write -> check x2`) : **[texte validé]**, 2026-12-07 (M3.2). Sans lot, `#<lot>` est omis ; sans état, `<state>` aussi (`armadai-lines.js`).
+  - Place de la section Flows : **après Metrics** (**[texte validé]**, 2026-12-07, M3.2).
   - Schéma : `armadai flow status: unknown schema <schema>`.
 
 Durées et temps par état (M1.3, `labels.js`) : **[texte validé]**. Décision de Dimitri, 2026-12-07 : « Telle quelle (Recommandé) ».
@@ -1858,7 +1924,10 @@ Entrées retenues sous `Unreleased`. La ligne Metrics a été complétée en M2.
 > - Agents: each agent's state, time in that state and program; a click opens its live screen in a window.
 > - Long commands: terminals started with `hc run` by an agent, with their command, state, duration and last lines.
 > - Metrics: time per state while the mod runs; for Claude Code agents, model, input, output, cache read and cache created tokens, the context of the last turn and the cost when the transcript has it, read from the end of the transcript, with `no session found in ~/.claude` or `unknown format (Claude Code <version>)` when it cannot read them.
-> - ArmadAI layer, for agents whose project has `.armadai/project.yaml` and an `armadai` binary in `PATH`: live flows, and the flow and step of each agent.
+> - ArmadAI layer: the Flows section lists the runs, steps and loops of each project root (refreshed every 3 seconds and when its state folder changes), each agent shows its flow/step badge, and a long command shows its armadai.job name instead of its command line.
+> - The contract with armadai (`contract/contract.json` and an example of `flow status --json`) is copied from armadai's `master` at commit ea3be15, after 1.0.0-rc.16, because no armadai release contains it yet; a weekly check compares it with the latest release once one does.
+
+Les deux dernières lignes sont celles de M3, **[texte validé]** le 2026-12-07, recopiées du `CHANGELOG.md` de herdr-armadai à `90c8173` ; elles remplacent la ligne de couche proposée au départ (« ArmadAI layer, for agents whose project has … »).
 
 **Règle du lot : passe `.gitignore` avant commit et push.** Dimitri, 2026-12-07 : « avant de commit/push, on fera une passe sur .gitignore ».
 - Côté herdr-armadai, aucun commit avant que Dimitri ait relu le `.gitignore` de §5.0, que lead lui soumet.
@@ -1888,7 +1957,7 @@ Textes nouveaux, **à valider** avant M4.3 (règle du 2026-10-27) :
   > The ships move with Herdr's native animations, which stop when the panel is not shown. They cannot be turned off in this version: no reduced-motion setting that a mod can read was found in Herdr's documentation, and the mod has no settings. Each ship keeps its state word and a still first image that tells its state apart.
 - c. CHANGELOG, une ligne ajoutée à `Added` :
   > - Pirate look: each agent is a ship drawn after its state (`at anchor`, `under sail`, `flag up`, `in port`), a long command is a cannon whose fuse is lit or out, the context and the cost show as a gauge and loot, and the flows as a chart; light and dark images follow Herdr's appearance and move with its native animations.
-- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `… live flows (Chart), and …`. Le reste de chaque ligne est inchangé.
+- d. Les quatre lignes `Added` existantes commencent par le nom de leur section ; proposition : `Fleet (agents):`, `Cannons (long commands):`, `Hold (metrics):`, et pour la couche `the Chart section (flows) lists …` à la place de `the Flows section lists …`. Le reste de chaque ligne est inchangé. Cette forme adapte le d validé, parce que la ligne de couche a changé après la réponse de Dimitri : elle est à revalider par lui avant M4.3.
 
 Recommandation : les quatre tels quels.
 
