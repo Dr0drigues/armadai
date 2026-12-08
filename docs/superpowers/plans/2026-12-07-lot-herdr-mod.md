@@ -538,7 +538,7 @@ Le navire d'un agent selon son état (première image fixe à gauche, seconde en
 ```mermaid
 stateDiagram-v2
   idle: idle = at anchor (ship-anchor-1/2)
-  working: working = under sail (ship-sail-1/2, sillage de vagues entre port et navire, .loop left, trailWidth)
+  working: working = under sail (ship-sail-1/2, sillage de vagues derrière le navire, sans port depuis M4.4c, .loop left, trailWidth)
   blocked: blocked = flag up, needs you (ship-flag-1/2)
   done: done = in port (ship-port-1/2)
   [*] --> idle
@@ -550,7 +550,7 @@ stateDiagram-v2
   working --> idle
 ```
 
-Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état. **Tout navire**, quel que soit son état, a le fondu entre ses deux images et le tangage (`.loop("top")`, `shipBox` de `main.js`) ; seul le sillage est propre à `working`.
+Les transitions sont celles que Herdr rapporte (`agents()`), le mod ne les décide pas ; le diagramme ne montre que le dessin associé à chaque état. **Avant M4.4e** (Q20 depuis : seuls `working` et `blocked` bougent), tout navire, quel que soit son état, avait le fondu entre ses deux images et le tangage (`.loop("top")`, `shipBox` de `main.js`) ; seul le sillage est propre à `working`.
 
 **Changé par M4.4 (2026-12-08)** : plus de `port.svg` ; le sillage est à gauche du navire, dans une voie où le navire ne bouge plus (M4.4c) ; selon Q20, seuls les navires `working` (fondu, tangage, vagues) et `blocked` (fondu) s'animent (M4.4e).
 
@@ -1667,7 +1667,7 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 | `ship-sail-1.svg`, `ship-sail-2.svg` | `working`, sous voiles |
 | `ship-flag-1.svg`, `ship-flag-2.svg` | `blocked`, pavillon haut |
 | `ship-port-1.svg`, `ship-port-2.svg` | `done`, au port |
-| `waves.svg` | sillage d'un navire `working`, entre le port et le navire (`.loop("left")`) ; voir M4.3, « Sillage » |
+| `waves.svg` | sillage d'un navire `working`, derrière le navire (le port est retiré par M4.4c) (`.loop("left")`) ; voir M4.3, « Sillage » |
 | `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche (`.loop("opacity")`) tant qu'elle tourne |
 | `gauge.svg` | jauge du contexte (forme en Q13) |
 | `chest.svg` | butin (coût) ; le fichier s'appelle `chest.svg` et non `loot.svg` : le littéral `"loot.svg"` dans un `.js` déclenchait la règle des textes thématisés (`loot` est l'un des 13), Dimitri, 2026-12-08 : « Renommer chest.svg (Recommandé) » ; le titre reste `Loot` |
