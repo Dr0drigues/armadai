@@ -518,12 +518,12 @@ flowchart LR
 ```mermaid
 flowchart LR
   H["host.js : agents(), settings(), theme()"] -->|"status, inStateMs, dark"| MAIN["main.js (vues)"]
-  MAIN -->|"status, dark"| FR["frames.js (cœur, pur) : shipFrames, fuseFrames, drift"]
+  MAIN -->|"status, dark"| FR["frames.js (cœur, pur) : shipImage, shipMotion, fuseFrames"]
   MAIN -->|"dark"| CH["armadai-chart.js (couche, pur) : chartFrames"]
-  FR -->|"'light/ship-sail-1.svg', ..."| MAIN
+  FR -->|"'light/ship-sail.svg', ..."| MAIN
   CH -->|"'dark/chart.svg', ..."| MAIN
   MAIN -->|"image('mods/' + MOD_NAME + '/' + fichier)"| IMG["light/*.svg, dark/*.svg (dossier du mod)"]
-  MAIN -->|".loop opacity / left / top, périodes d'ANIM"| ANIM["animation native de Herdr (arrêtée quand non dessinée)"]
+  MAIN -->|"pose : ticks pair ou impair, au rafraîchissement de 3 s (M4.6)"| POSE["coque BOB_PX, vagues SLIDE_PX, étincelle un cycle sur deux"]
   L["labels.js : at anchor, under sail, flag up, in port, ..."] -->|mot d'état| MAIN
 ```
 
@@ -534,14 +534,14 @@ Ce qu'il faut regarder :
 - **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 a vu la valeur suivre macOS (`false`, puis `true`) ; elle n'a pas vu le re-rendu d'une vue restée ouverte (chaque capture rouvrait l'overlay) : c'est le point 6 de l'essai de M4.
 - **Images par `image()` seulement**, jamais `svg()` : `svg()` teint tout le dessin d'une seule couleur (§8.4, B).
 
-Le navire d'un agent selon son état (première image fixe à gauche, seconde en fondu) :
+Le navire d'un agent selon son état (une image par état depuis M4.5 ; `working` alterne deux poses à chaque rafraîchissement de 3 s depuis M4.6) :
 
 ```mermaid
 stateDiagram-v2
-  idle: idle = at anchor (ship-anchor-1/2)
-  working: working = under sail (ship-sail, vagues sous la coque depuis M4.5, .loop left, tangage)
-  blocked: blocked = flag up, needs you (ship-flag-1/2)
-  done: done = in port (ship-port-1/2)
+  idle: idle = at anchor (ship-anchor)
+  working: working = under sail (ship-sail, vagues sous la coque, deux poses au rafraîchissement de 3 s)
+  blocked: blocked = flag up, needs you (ship-flag, voile rouge, immobile)
+  done: done = in port (ship-port)
   [*] --> idle
   idle --> working
   working --> blocked
@@ -1664,12 +1664,12 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 
 | Fichier | Sert à |
 |---|---|
-| `ship-anchor-1.svg`, `ship-anchor-2.svg` | `idle`, à l'ancre |
+| `ship-anchor-1.svg`, `ship-anchor-2.svg` (une seule image `ship-anchor.svg` depuis M4.5, de même pour les trois suivants) | `idle`, à l'ancre |
 | `ship-sail-1.svg`, `ship-sail-2.svg` | `working`, sous voiles |
 | `ship-flag-1.svg`, `ship-flag-2.svg` | `blocked`, pavillon haut |
 | `ship-port-1.svg`, `ship-port-2.svg` | `done`, au port |
-| `waves.svg` | vagues d'un navire `working`, sous la coque dans la boîte du navire depuis M4.5 (`.loop("left")`) |
-| `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche (`.loop("opacity")`) tant qu'elle tourne |
+| `waves.svg` | vagues d'un navire `working`, sous la coque dans la boîte du navire depuis M4.5, décalées de `SLIDE_PX` un rafraîchissement sur deux depuis M4.6 |
+| `cannon.svg`, `spark.svg` | commande longue ; l'étincelle de la mèche, affichée un rafraîchissement sur deux tant qu'elle tourne (M4.6) |
 | `gauge.svg` | jauge du contexte (forme en Q13) |
 | `chest.svg` | butin (coût) ; le fichier s'appelle `chest.svg` et non `loot.svg` : le littéral `"loot.svg"` dans un `.js` déclenchait la règle des textes thématisés (`loot` est l'un des 13), Dimitri, 2026-12-08 : « Renommer chest.svg (Recommandé) » ; le titre reste `Loot` |
 | `chart.svg`, `chart-mark.svg` | carte au trésor et sa ✕ (couche ArmadAI) ; `chart-mark.svg` marque l'étape courante (M4.3, « Chart ») |
@@ -1686,6 +1686,7 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 **Fichiers et interfaces.**
 
 ```js
+// Replaced by M4.5 and M4.6: no ANIM, no drift, no trailWidth; shipFrames is now shipImage (one image per state).
 // frames.js (core, pure: no clock, no host import)
 export const SHIPS = { idle: "anchor", working: "sail", blocked: "flag", done: "port" };
 /** The two images of a ship, `light/ship-sail-1.svg`-style, or null for a status with no ship (`unknown`). */
