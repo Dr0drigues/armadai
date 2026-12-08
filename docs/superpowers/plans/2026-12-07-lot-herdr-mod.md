@@ -8,6 +8,11 @@ Deux dépôts :
 
 Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au besoin de départ. M4 habille ce que M1 à M3 affichent ; le tag `v0.1.0` se pose après la fusion de M4 (spec §1 et §4.6).
 
+**État (2026-12-08, M4.1 mesurée).**
+- **M3** : fusionnée (herdr-armadai PR #3, squash `2e46ce5`, essai de Dimitri 52 OK, 0 DIFFERENT ; journal, 2026-12-08 09:15).
+- **M4.1** : jouée par Dimitri le 2026-12-08 (Herdr 0.1.20), en deux passes (la seconde en `--cpu-only` après un redémarrage de Herdr). Résultats en §8.4 ; décisions Q15 et Q16 en §9. Ce qu'elles changent : M4.2a (vérificateur maison), M4.2b (deux images de même silhouette), M4.3 (boîte relative du navire, mode par `settings()?.dark`), essai de M4 (points 4 et 8). Le journal du lot a été relu pour cette mise à jour (15 dernières entrées, par Explore).
+- **Prochaine étape** : M4.2a, sur une branche `feature/m4-pirate` tirée de `master` de herdr-armadai (M3 y est fusionnée).
+
 **État (2026-12-07, M4 ajouté).**
 - **M1** et **M2** : fusionnées.
 - **M3** (`feature/m3-armadai`, tête `d69499d`) : M3.1 et M3.2 construites. Les sections M3.1 et M3.2 ci-dessous décrivent le code de `90c8173`, relu le 2026-12-08, plus `d69499d` (vérification du contrat fichier par fichier). La revue de branche a rejeté le plan (il ne décrivait pas ce code) : corrigé ici. Prochaines étapes : nouvelle revue de branche, validator, puis l'essai de M3 (liste à la fin de M3.2).
@@ -63,13 +68,13 @@ Les textes visibles nouveaux sont marqués **[texte validé]**. Dimitri les a va
 | Branche du clone `herdr-armadai` | Le clone local est sur une branche `main` sans commit. Le tronc sera `master` (cadre §6.6). | mesure Explore du 2026-12-07 |
 | §4.6, plan M3.2 et §9 Q11 : « tag à la fusion de M3 » | Le tag `v0.1.0` se pose après la fusion de M4. M3.2 et Q11 sont corrigés ici. | Dimitri, 2026-12-07 (« Après, avant la 0.1.0 ») |
 | §4.8 « qui les dessine : question ouverte » (M4.2) | Décidé : un constructeur dessine, Dimitri valide chaque image à l'essai. Le dessin est 100 % original (brief de l'artiste en M4.2b). | Dimitri, 2026-12-07 |
-| §4.8 « sous-dossier ou préfixe de nom, tranché en M4.1 » | Décidé : un sous-dossier par mode, `light/` et `dark/`. M4.1 mesure seulement que Herdr les lit ; s'il ne les lit pas, retour à Dimitri. | Dimitri, 2026-12-07 |
-| §3 et §6 « comment lire le mode clair ou sombre » ; cadre §2 (lecture hors du dossier) | AGENTS.md l. 1411 documente `settings()` « with `dark`: the appearance now » (extrait 2.8) : c'est une donnée de l'API, pas un fichier. Aucune lecture hors du dossier du mod n'est ajoutée, le README ne change pas sur ce point. M4.1 mesure la valeur et le re-rendu au changement de mode. | lecture du 2026-12-07 par l'architecte, extrait 2.8 |
+| §4.8 « sous-dossier ou préfixe de nom, tranché en M4.1 » | Décidé : un sous-dossier par mode, `light/` et `dark/`. M4.1 mesure seulement que Herdr les lit ; s'il ne les lit pas, retour à Dimitri. **Mesuré le 2026-12-08 : lus tous les deux, `herdr-app check` rend 0 avec eux (§8.4, C).** | Dimitri, 2026-12-07 |
+| §3 et §6 « comment lire le mode clair ou sombre » ; cadre §2 (lecture hors du dossier) | AGENTS.md l. 1411 documente `settings()` « with `dark`: the appearance now » (extrait 2.8) : c'est une donnée de l'API, pas un fichier. Aucune lecture hors du dossier du mod n'est ajoutée, le README ne change pas sur ce point. M4.1 mesure la valeur et le re-rendu au changement de mode. **Mesuré le 2026-12-08 : `settings().dark` vaut `false` puis `true` quand macOS passe en sombre, et `themes()` dit la même chose ; le re-rendu sans réouverture n'est pas mesuré (§8.4, F), il se revoit à l'essai de M4 (critère 16).** | lecture du 2026-12-07 par l'architecte, extrait 2.8 ; mesure M4.1 |
 | §4.8 « plus il travaille longtemps, plus il est loin du port » | La position du navire ne change qu'à un redessin du panneau : à chaque changement des données vives de Herdr ou au `cx.notify()` des minuteries de données (3 s). Elle n'avance pas en continu. Le déplacement est une fonction pure `drift(inStateMs)`, bornée. | cadre M4 §2 |
 | §4.8 « jauge ronde » du contexte | Le non-objectif « pas de pourcentage de remplissage du contexte » tient : la jauge ne se remplit pas d'une fraction inventée. Forme retenue : question Q13 pour Dimitri. | spec §2, non-objectifs |
 | Critère 13 « quatre jeux de silhouettes différents » | Un test sur des fichiers ne voit pas une forme. Il prouve que les contenus diffèrent (empreintes sha256 distinctes deux à deux, par mode). La forme se juge à l'essai (critère 14). | cadre M4 §2 |
 | Critère 17 « capture en niveaux de gris que le script produit » | Pas de capture : Dimitri juge à l'œil, à l'essai, en passant son écran en niveaux de gris (réglage d'accessibilité de macOS) ou en regardant la première image fixe. | Dimitri, 2026-12-07 |
-| Critère 18 « borne proposée à fixer à la mesure M4.1 » | La borne se fixe après M4.1, sur sa mesure, par Dimitri. Le plan ne la propose pas d'avance. | Dimitri, 2026-12-07 |
+| Critère 18 « borne proposée à fixer à la mesure M4.1 » ; « ne consomme pas notablement plus que sans animation » | **Borne fixée le 2026-12-08** : avec 10 agents, l'animation native coûte au plus **15 % d'un cœur** au processus Herdr, panneau visible ; Herdr réduit, le coût retombe **près de zéro : 1 % d'un cœur au plus** (Q18 ; 0,5 % mesuré). La mesure M4.1 donne 13,6 % visible pour 10 lignes, contre 0,9 % pour des images fixes : l'animation coûte donc « notablement plus » qu'une liste, et c'est accepté. **La spec est à aligner par `analyst`** (critère 18 et l'anti-objectif « ne doit pas alourdir le panneau au point de coûter plus qu'une liste », §2). | Dimitri, 2026-12-08, Q16 (« Fluide, limite 15 % (Recommandé) ») ; mesure §8.4 |
 | Critère 19 « liste fixée au plan » | La liste est en M4.2a. Le README ne peut donc pas citer le mod de référence : c'est voulu (rien n'en est repris). | cadre M4 §2 ; Dimitri valide la liste à la relecture du plan |
 | Critère 20 « exactement les 13 textes » | `labels.js` porte d'autres textes (`—`, `no session found in ~/.claude`, `unknown format (…)`, ligne de limite, `Close`) qui restent inchangés. Le test compare en entier les 13 valeurs thématisées et leur emplacement ; il ne prétend pas que `labels.js` n'a que celles-là. | cadre M4 §2 |
 | §6 « réglage de mouvement réduit (aucun trouvé) » | Pas de réglage en 0.1.0 ; le README dit la limite (texte en Q12). Un réglage viendra après 0.1.0. | Dimitri, 2026-12-07 |
@@ -402,7 +407,7 @@ herdr.d.ts l. 370-379 :
 
 Dans l'extrait de gpui-kit, `[…]` remplace une incise entre tirets cadratins (règle de rédaction du dépôt) ; elle dit que cette racine est « the directory passed to gpui-shell ».
 
-Non trouvé dans ces lectures : la signature de `settings()` dans `herdr.d.ts` (seule AGENTS.md la cite) ; un sous-dossier sous `mods/<name>/` pour une image (les exemples sont à plat) ; une limite de taille d'image ; une préférence « mouvement réduit ». M4.1 mesure les trois premiers points.
+Non trouvé dans ces lectures : la signature de `settings()` dans `herdr.d.ts` (seule AGENTS.md la cite) ; un sous-dossier sous `mods/<name>/` pour une image (les exemples sont à plat) ; une limite de taille d'image ; une préférence « mouvement réduit ». M4.1 mesure les trois premiers points. Résultats (2026-12-08, §8.4) : la valeur de `settings().dark` est vue ; un sous-dossier est lu ; la limite de taille n'a pas été cherchée (les images de la sonde font moins de 8 KiO, la limite du plan).
 
 ---
 
@@ -515,7 +520,8 @@ Ce qu'il faut regarder :
 - **Aucune horloge dans `frames.js`** : il reçoit l'état et le mode, rend des noms de fichiers. Le temps passe dans l'animation native (`.loop`, `.spin`), que Herdr arrête quand l'élément n'est pas dessiné.
 - **Le chemin d'image se construit dans `main.js`**, à partir de `MOD_NAME` : la copie d'essai `trial-armadai` montre donc ses propres images.
 - **La carte au trésor reste dans la couche** (`armadai-chart.js`) ; navires, jauge, butin et canon sont dans le cœur (`frames.js`).
-- **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 mesure ce re-rendu.
+- **Le mode vient de `settings()?.dark`** (extrait 2.8), lu dans `render`, qui est relancé quand le thème change (extrait 2.5). M4.1 a vu la valeur suivre macOS (`false`, puis `true`) ; elle n'a pas vu le re-rendu d'une vue restée ouverte (chaque capture rouvrait l'overlay) : c'est le point 6 de l'essai de M4.
+- **Images par `image()` seulement**, jamais `svg()` : `svg()` teint tout le dessin d'une seule couleur (§8.4, B).
 
 Le navire d'un agent selon son état (première image fixe à gauche, seconde en fondu) :
 
@@ -1445,12 +1451,15 @@ Une PR, branche `feature/m4-pirate`, tirée de `master` **après la fusion de M3
 
 Règles propres à M4, en plus de la section 1 :
 - **Originalité** (Dimitri, 2026-12-07 : « 100% original (je suis très à cheval sur la propriété intellectuelle) ») : aucune image n'est faite d'après une image existante, l'œuvre d'un artiste, le mod de référence ou une franchise. Personne ne recopie la palette ni les noms du mod de référence. Le constructeur qui dessine ne l'ouvre pas.
-- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie.
+- **Animation native d'abord** : `.loop("opacity")` pour le fondu entre deux images, `.loop("left"|"top")` pour le tangage et les vagues, `.spin` pour une rotation. Aucune minuterie d'animation. Si M4.1 ou l'essai juge le natif trop pauvre, lead s'arrête et revient à Dimitri avec le coût mesuré : personne n'adopte une minuterie. M4.1 a mesuré que le natif coûte environ six fois plus qu'une minuterie de 500 ms (13,6 % contre 1,9 % d'un cœur, 10 lignes) ; Dimitri a gardé le natif, sous une borne de 15 % (Q16).
+- **Borne de CPU** (critère 18, Q16) : 15 % d'un cœur au plus pour le processus Herdr, 10 agents, panneau visible ; 1 % au plus Herdr réduit (Q18). Le coût est par image dessinée, pas par ligne (§8.4) : une animation de plus par navire ne le multiplie pas, mais la marge mesurée n'est que de 1,4 point. Un constructeur qui ajoute une animation hors de la liste de M4.3 le signale.
 - **Contenu d'un SVG** : liste fermée (M4.2a). 8 KiO au plus par fichier.
 - **Textes** : les 13 textes validés (§9, Q12), dans `labels.js` seulement. Tout texte nouveau passe par Dimitri avant d'entrer dans le code (Q12 et Q14).
 - **Mesures de processus** : `/bin/ps`, jamais `ps`.
 
 #### Tâche M4.1 : mesures dans Herdr (`adapter-specialist`)
+
+**Faite le 2026-12-08.** Résultats en §8.4. Ce qui suit décrit la sonde telle qu'elle a été planifiée.
 
 **But.** Mesurer avant tout dessin ce que Herdr rend et ce que coûte chaque mécanisme, et évaluer `svglint`. Rien n'est commité : les sondes vivent seulement dans la copie d'essai `~/.config/herdr-app/mods/trial-armadai/` (règle d'essai), écrite et retirée par `trial.sh`.
 
@@ -1471,8 +1480,8 @@ Règles propres à M4, en plus de la section 1 :
 | 5 | **Tangage** : `.loop("top", {from: 0, to: 2, period: 2400})` et `.loop("left", …)` sur une image dans une ligne : bouge-t-elle sans décaler ses voisines ? Faut-il un positionnement absolu ? | la mise en page d'une ligne de la flotte |
 | 6 | **Mode** : valeur de `settings()?.dark` (affichée), puis Dimitri change le mode de Herdr : la valeur et l'image affichée changent-elles sans recharger ? `themes()` donne-t-il `light` du thème courant ? | la lecture du mode dans `render` ; si `settings()` n'a pas `dark`, repli par `themes()`, consigné |
 | 7 | **`svglint` 4.2.1** (hors Herdr, dans le dossier jetable, `npm install --no-save svglint@4.2.1`) : peut-il exprimer chaque point de la liste fermée de M4.2a (éléments, attributs par élément, valeurs, `url(#id)` seul, refus des commentaires, `<!DOCTYPE>`, instructions de traitement, entités) et refuser un XML mal formé (balise non fermée, balises croisées) ? Combien de paquets ajoute-t-il au lock (`npm ls --all --parseable` compté) ? | Q15 : `svglint` en devDependency, ou le petit vérificateur strict ; aucun paquet n'entre au lock avant la réponse de Dimitri |
-| 8 | **CPU** : `/bin/ps -o %cpu= -p <pid de Herdr>` chaque seconde pendant 60 s, panneau visible, pour 1, 5 et 10 lignes, dans trois cas : images fixes, animation native (fondu + tangage par ligne), et minuterie de référence (`cx.timer.every(500)` qui échange les images, **sonde seulement**, jamais adoptée) ; 5 passes par cas ; moyenne et maximum | la borne du critère 18, que Dimitri fixe sur cette mesure (Q16, après M4.1) |
-| 9 | Fenêtre de Herdr réduite pendant 20 s : le CPU des cas « natif » retombe-t-il au niveau des images fixes ? | la phrase « stop when not shown » vérifiée |
+| 8 | **CPU** : `/bin/ps -o %cpu= -p <pid de Herdr>` chaque seconde, panneau visible, pour 1, 5 et 10 lignes, dans trois cas : images fixes, animation native (fondu + tangage par ligne), et minuterie de référence (`cx.timer.every(500)` qui échange les images, **sonde seulement**, jamais adoptée) ; 2 passes de 10 s par cas (version courte : Dimitri, 2026-12-08, « Version courte (Recommandé) », après « Tes tests sont trop long » ; on rallonge seulement si les passes diffèrent de plus d'environ 30 %, `--passes` et `--pass-secs` restent des options) ; moyenne et maximum | la borne du critère 18, que Dimitri fixe sur cette mesure (Q16, après M4.1) |
+| 9 | Fenêtre de Herdr réduite 10 s en animation native puis 10 s en images fixes (version courte, même décision) : le CPU des cas « natif » retombe-t-il au niveau des images fixes ? | la phrase « stop when not shown » vérifiée |
 
 Le spécialiste trouve le pid de Herdr par `/bin/ps -axo pid=,comm=` et le nomme dans `TRIAL.md` ; il ne devine pas le nom du processus.
 
@@ -1480,7 +1489,7 @@ Le spécialiste trouve le pid de Herdr par `/bin/ps -axo pid=,comm=` et le nomme
 
 #### Tâche M4.2a : test de contenu, images et règles de M4 (`adapter-specialist`)
 
-Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, et un module de test nouveau `test/svg.test.js` (le vérificateur des SVG, ou sa configuration `svglint` selon Q15).
+Faite avant les images, pour qu'elles naissent sous la garde. Fichiers : `test/content.test.js`, et un module de test nouveau `test/svg.test.js`, le **vérificateur maison** (Q15, Dimitri, 2026-12-08, « Vérificateur maison ») : aucun paquet nouveau au lock, `svglint` n'entre pas.
 
 **1. Entrées du dossier du mod** (`entryViolations`, change). Aujourd'hui elle n'admet que des fichiers simples `.js`, `.json` ou `.svg` à la racine du mod. Elle admet désormais exactement :
 - à la racine : des fichiers simples `.js`, `.json`, `.svg`, non cachés (inchangé) ;
@@ -1554,6 +1563,8 @@ Le constructeur dessine les SVG à la main, en écrivant leur texte, dans la lis
 - Style : silhouettes simples, géométriques, lisibles à 32 px de haut, `viewBox="0 0 48 32"` pour les navires, `0 0 32 32` pour le reste. Ta propre palette : quelques couleurs franches, choisies par toi.
 - **Chaque état a une silhouette qui le distingue sans couleur ni mouvement** : `idle` ancre visible sous la coque, voiles ferlées ; `working` voiles gonflées ; `blocked` pavillon haut, grand, avec un `!` dessiné (formes, pas de texte) ; `done` quai ou jetée et coffre. La première image de chaque état, seule et en gris, doit suffire.
 - Deux images par état : la seconde ne diffère que par un détail que le fondu fera vivre (voile plus gonflée, pavillon déplacé, `!` plus grand, reflet).
+- Les deux images d'un état ont **la même silhouette et le même fond** : le fondu pose la seconde par-dessus la première, opacité de 0 à 1 (mesure M4.1, D) ; tout ce que la première dessine hors de la seconde resterait visible au sommet du fondu.
+- Le dessin remplit son `viewBox` : la vue l'affiche dans une boîte de même rapport (3:2 pour un navire, 1:1 pour le reste). Un autre rapport serait réduit avec des bandes vides (mesure M4.1, A).
 - `dark/` reprend les mêmes dessins pour un fond sombre (traits et contours plus clairs) ; `light/` pour un fond clair. Les deux sont lisibles sur `theme().surface` de chaque mode.
 - Pas de texte, pas de commentaire, pas de métadonnée ; 8 KiO au plus par fichier.
 
@@ -1612,8 +1623,10 @@ export const LOOT = "loot";
 - `windowTitle` prend le mot d'état thématisé.
 - `stateTimes` : selon Q17.
 - `main.js` :
-  - le mode se lit une fois par `render` : `const dark = settings()?.dark === true` (repli de M4.1 s'il le faut) ; `host.js` ré-exporte `settings` ;
-  - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)` ; le fondu est la seconde image superposée en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})`, le tangage `.loop("top", …)`, les vagues `.loop("left", …)` ; mise en page selon M4.1 (point 5) ;
+  - le mode se lit une fois par `render` : `const dark = settings()?.dark === true` ; aucun repli par `themes()` (M4.1, F : les deux lectures concordent dans les deux modes) ; `host.js` ré-exporte `settings` ;
+  - chaque image s'affiche par `image(\`mods/${MOD_NAME}/${file}\`)`, **jamais `svg()`** (M4.1, B : une seule teinte), avec `.w()` et `.h()` posés tous les deux au rapport du `viewBox` (M4.1, A) ;
+  - **boîte du navire** (M4.1, D et E ; diagramme en §8.4) : un `div().relative().flex_none()` de taille fixe ; dedans, les deux images en `.absolute().top(0).left(0)`, la seconde en `.loop("opacity", {from: 0, to: 1, period: ANIM.fade})` ; le tangage `.loop("top", …)` et les vagues `.loop("left", …)` se posent sur un élément **dans cette boîte relative**, jamais sur une image libre dans la ligne (E1 : elle ne bouge pas). La boîte garde 2 px de plus que l'image dans le sens du mouvement, pour que le tangage ne soit pas rogné et ne pousse aucune voisine ;
+  - les animations sont celles d'`ANIM` (fondu, tangage, vagues, étincelle), et pas d'autres (borne de CPU, Q16) ;
   - **Fleet** : par agent, le navire, le mot d'état, la dérive (`drift(inStateMs)`, en pixels depuis `port.svg`), la ligne `needs you` sous un agent `blocked`, le temps dans l'état, le programme ;
   - **Cannons** : le canon, l'étincelle tant que la commande tourne, `fuse lit` ou `fuse out`, durée, code de sortie, dernières lignes (inchangées) ;
   - **Hold** : jauge et `context <n>`, butin et `loot $<n.nn>`, temps par état, ligne de limite ;
@@ -1646,11 +1659,11 @@ La vue ne se teste pas sous `node` : elle est couverte par le test de contenu (m
 1. `herdr-app check` rend 0 sur la copie habillée ; liste de `mods/` changée seulement par `trial-armadai/` (critère 11).
 2. Quatre agents d'essai, un par état (`idle`, `working`, `blocked`, `done`) : Dimitri voit le navire de chaque état et son mot (critère 14), puis **valide chaque image une à une** (`OBSERVED:` par fichier, oui ou non).
 3. Toutes les données de M1 à M3 restent visibles (critère 14) : temps dans l'état, modèle, contexte, coût, commande, durée, flow.
-4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15).
+4. Le fondu, le tangage, les vagues et l'étincelle bougent, sans ralentir le panneau (critère 15). Les vagues bougent **de gauche à droite** : `.loop("left")` n'a pas été confirmé en clair à M4.1 (E4 rapporté « up/down », les captures montrent un petit déplacement horizontal), une capture par moment et une question l'établissent.
 5. Herdr réduit : les lectures de 3 s et 10 s s'arrêtent comme avant ; l'animation reprend au retour (critère 15).
-6. Dimitri change le mode de Herdr : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
+6. Dimitri change le mode de Herdr **le panneau restant ouvert** (M4.1 rouvrait l'overlay à chaque capture et n'a pas vu ce cas) : images et couleurs suivent, sans recharger ; aucun état illisible (critère 16).
 7. Niveaux de gris, à l'œil, sans capture : un `blocked` se distingue d'un `idle` par la forme et le mot (critère 17).
-8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne fixée après M4.1 (critère 18, `OBSERVED:`).
+8. CPU avec 10 agents, avec et sans animation, 5 passes, comparé à la borne de Q16 (critère 18) : `OK` si chaque passe animée, panneau visible, reste à 15 % d'un cœur au plus ; Herdr réduit, `OK` si chaque passe animée reste à 1 % d'un cœur au plus, sinon `DIFFERENT` (§9, Q18 ; 0,5 % mesuré à M4.1), avec le coût des images fixes réduites relevé à côté en `OBSERVED:`. Même méthode qu'à M4.1 : temps CPU du processus divisé par le temps écoulé, en % d'un cœur.
 
 Les agents d'essai sont des terminaux `trial-*` dont le programme rapporte un état (OSC 7501, extrait 2.5). La forme exacte de ce rapport n'est pas dans les extraits du plan : le validator la lit dans AGENTS.md, la consigne ici (extrait daté) avant d'écrire `trial.sh`, ou revient à lead si elle n'y est pas.
 
@@ -1702,8 +1715,8 @@ Recommandation : **a**, et **b** en repli seulement si la mesure l'impose. Le pl
 | M2.2 | herdr-armadai / M2 | cli-specialist | M2.1 | `feat: token and context view` |
 | M3.1 | herdr-armadai / M3 | adapter-specialist | M2, A1 fusionnée | `feat: ArmadAI layer data…` |
 | M3.2 | herdr-armadai / M3 | cli-specialist | M3.1 | `feat: flows view and ArmadAI badges` |
-| M4.1 | herdr-armadai / M4 (rien de commité) | adapter-specialist | aucune (jouable avant la fusion de M3) | (lead) `docs: herdr-mod M4 measurements in the lot plan`, dans armadai |
-| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names` |
+| M4.1 | herdr-armadai / M4 (rien de commité) | adapter-specialist | aucune (jouable avant la fusion de M3) | faite le 2026-12-08 ; résultats commités dans armadai (`docs: herdr-mod plan records the M4.1 measurements`) |
+| M4.2a | herdr-armadai / M4 | adapter-specialist | M3 fusionnée, M4.1, Q15 (toutes faites) | `test: closed list for the SVG files and the light and dark folders`, `test: timers, themed labels and forbidden names` |
 | M4.2b | herdr-armadai / M4 | cli-specialist (dessinateur) | M4.2a, Q13 | `feat: pirate images, light and dark` |
 | M4.3 | herdr-armadai / M4 | cli-specialist | M4.2b, Q12, Q17 | `feat: ship frames and themed labels`, `feat: pirate theme for the panel`, `docs: the look of the mod in the README and the changelog` |
 | tag | herdr-armadai | lead | M4 fusionnée | `v0.1.0` |
@@ -1792,9 +1805,75 @@ Verdicts du script : `exit_code` de `hc get` égal à 3 OK ; `hc wait --timeout 
 - **Q5, essai en overlay.** Elle reste dans l'exception du 2026-12-07 : aucune écriture mesurée hors de `mods/essai-armadai/`, sauf la date de `mods/`. Les deux fichiers que l'app y ajoute (`gpui-kit.d.ts`, `jsconfig.json`) partent avec le dossier, retiré par `trash` sur son chemin exact. Le dock réel d'un mod `place:"right"` n'a pas été mesuré (la copie d'essai est en `place:"none"`) : il se voit à l'installation de Dimitri, comme Q5 l'a décidé.
 - **Mod installé** (déduit) : l'app écrira aussi `jsconfig.json` et `gpui-kit.d.ts` dans `~/.config/herdr-app/mods/armadai/`. Ces deux fichiers ne sont pas dans le dépôt ; le README du mod le dit, et le test de contenu porte sur le dossier `mods/armadai` du dépôt.
 
-### 8.4 Résultats de M4.1 (à remplir)
+### 8.4 Résultats de M4.1 (2026-12-08, herdr-app 0.1.20)
 
-Rempli par `adapter-specialist` après la mesure : une ligne par point du tableau de M4.1, valeur vue, date, version de Herdr. Les décisions qui en dépendent (Q15, Q16, repli du mode, mise en page du tangage) reviennent ensuite à Dimitri par lead.
+Sources :
+- les deux passes de la sonde `trial.sh` de M4.1 jouées par Dimitri le 2026-12-08, résumées par lead au journal du lot (10:06 et 10:21) et dans son brief à l'architecte ; la sonde et les captures (`shots/`) sont gardées hors dépôt ;
+- les captures `05-E-a.png`, `05-E-c.png`, `06-F.png` et `07-F2.png`, relues par l'architecte le 2026-12-08 ;
+- les réponses de Dimitri aux questions de la sonde, citées telles quelles.
+
+La première passe s'est arrêtée pendant la mesure de CPU : Herdr a été quitté par erreur et a redémarré (journal, 10:06). La partie CPU a été rejouée en entier par `trial.sh --cpu-only`, avec une garde qui refuse une passe si le pid de Herdr change. **Mesuré** = vu dans une capture, une réponse de Dimitri ou une sortie du script. **Déduit** = dit comme tel.
+
+| # | Mesure | Résultat | Ce que cela décide |
+|---|---|---|---|
+| 1 (A) | `image()` d'un SVG multicolore | couleurs gardées ; avec une seule dimension posée (`.w(128)`, `.h(24)`), l'autre suit le rapport du `viewBox` ; un dessin 2:1 dans une boîte 4:3 est réduit avec des bandes vides (letterbox), ni étiré ni rogné ; les boîtes grises collent à leur image | `image()` pour toutes les images du thème ; `.w()` et `.h()` au rapport du `viewBox` (M4.2b, M4.3) |
+| 2 (B) | `svg()` du même fichier | une seule teinte ; `text_color("#ff0000")` le rend tout rouge | `svg()` n'est pas pour les navires ni pour aucune image en couleurs |
+| 3 (C) | `light/a.svg` et `dark/a.svg` | les deux affichés, de couleurs différentes ; `herdr-app check` rend 0 avec les deux sous-dossiers | la règle d'entrées de M4.2a telle qu'écrite |
+| 4 (D) | fondu : `b.svg` sur `a.svg`, `.loop("opacity", {from: 0, to: 1, period: 1600})` | le fondu change d'une capture à l'autre, il est fluide en direct, aucun éclair à l'ouverture de l'overlay | le fondu à deux images superposées ; aucun retour à Dimitri pour un scintillement |
+| 5 (E) | tangage, 2 px | réponse de Dimitri : « E1 no move; E2 moves up/down, no shift; E3 moves up/down, no shift; E4 moves up/down, no shift » | voir ci-dessous |
+| 6 (F) | mode | voir ci-dessous | `settings()?.dark` |
+| 7 | `svglint` 4.2.1 | évaluation du constructeur, selon le brief de lead (entrée de journal antérieure aux 15 relues, non revue par l'architecte) : 81 paquets de plus au lock ; il ne sait pas dire « attribut permis mais facultatif » ; il faudrait de toute façon environ 45 lignes de code maison | Q15 : vérificateur maison |
+| 8 | CPU | tableau ci-dessous | Q16 : borne de 15 % |
+| 9 | Herdr réduit | 10 lignes animées : 13,2 % visible, 0,5 % réduit ; 10 lignes fixes réduites : 0,5 % | « stop when not shown » vérifié pour une fenêtre réduite |
+
+**E, tangage.** Ce que la sonde dessinait : E1, une image libre dans la ligne avec `.loop("top")` ; E2, une boîte `relative()` qui contient l'image, `.loop("top")` sur l'image ; E3, la même boîte, image en `absolute()`, `.loop("top")` ; E4, comme E3 avec `.loop("left")`.
+- Mesuré : E1 ne bouge pas. Dans une boîte relative (E2, E3), l'image bouge et ses voisines restent en place.
+- **E4 n'est pas clair** : Dimitri l'a vu bouger « up/down », alors qu'il est animé par `left`. Sur les captures `05-E-a` et `05-E-c`, le bateau de E4 est décalé d'environ 3 px vers la droite (bord gauche à 605 px puis 608 px en coordonnées d'écran affichées), les autres ne le sont pas. Déduit : `.loop("left")` déplace bien l'image à l'horizontale, et le « up/down » est une erreur de lecture. Les vagues de M4.3 en dépendent : l'essai de M4 (point 4) le vérifie.
+
+Mise en page d'un navire qui en découle (M4.3) :
+
+```mermaid
+flowchart LR
+  ROW["ligne de la flotte (h_flex)"] -->|"enfant à taille fixe"| BOX["boîte du navire : div().relative().flex_none().w().h(), 2 px de marge"]
+  BOX -->|"absolute, top 0, left 0"| I1["image : light|dark/ship-*-1.svg"]
+  BOX -->|"absolute, .loop opacity 0..1"| I2["image : ship-*-2.svg (fondu)"]
+  BOX -.->|".loop top (tangage) ou .loop left (vagues)"| MOVE["déplacement dans la boîte : les voisines ne bougent pas"]
+  ROW -->|"à côté"| TXT["mot d'état, temps, programme (labels.js)"]
+```
+
+Ce qu'il faut regarder : le mouvement vit dans une boîte relative de taille fixe, jamais sur une image libre de la ligne ; c'est la forme E3 (et D pour le fondu), la même que celle des lignes de la mesure de CPU.
+
+**F, mode.** Lu sur les captures `06-F.png` (avant) et `07-F2.png` (après le passage de macOS en sombre) :
+
+| Valeur | Avant | Après |
+|---|---|---|
+| `settings().dark` | `false` | `true` |
+| `settings().appearance` | `(undefined)` | `(undefined)` |
+| `settings().theme` | `"paper"` (une chaîne) | `"ink"` |
+| `themes()`, `light` du thème courant | `true` | `false` |
+| image choisie par `settings().dark` (F1) | `light/` | `dark/` |
+| image choisie par `themes()` (F2) | `light/` | `dark/` |
+| nombre de `render` depuis l'ouverture | 1 | 1 |
+
+Réponses de Dimitri : QF1, « F1 choosen by settings.dark(), F2 choser by themes() light flag » ; QF2 (valeurs et images ont suivi le changement de macOS), « y » ; QF3, « 1 ».
+- Mesuré : `settings().dark` suit l'apparence de macOS, et `themes()` dit la même chose. Le mod lit donc `settings()?.dark === true`, sans repli.
+- **Non mesuré** : le re-rendu d'une vue restée ouverte pendant le changement. La sonde rouvrait l'overlay à chaque capture ; le compte de `render` vaut 1 dans les deux captures, c'est-à-dire une vue neuve. Le critère 16 (« sans recharger ») se joue donc à l'essai de M4, point 6, panneau ouvert.
+
+**CPU** (2 passes de 10 s par cas, stables entre elles ; moyenne du temps CPU du processus Herdr divisé par le temps écoulé, en % d'un cœur ; décision « Version courte (Recommandé) », journal 09:33) :
+
+| Cas | 1 ligne | 5 lignes | 10 lignes |
+|---|---|---|---|
+| images fixes | 0,9 % | 0,7 % | 0,9 % |
+| natif (fondu + tangage par ligne) | 11,9 % | 12,4 % | 13,6 % |
+| minuterie de 500 ms qui échange les images (sonde seulement) | 1,7 % | 2,0 % | 1,9 % |
+
+- Témoin, une overlay avec un titre seul : 0,7 %.
+- Mesure 9 : voir le tableau principal.
+- Déduit : le coût de l'animation native est **par image dessinée, pas par ligne** (11,9 % pour 1 ligne, 13,6 % pour 10). Tant qu'une animation tourne, Herdr redessine à sa cadence ; une animation de plus ajoute peu, en ajouter une première coûte tout.
+- Le natif coûte environ six fois la minuterie de 500 ms. Dimitri garde le natif (Q16).
+- La première passe avait vu 13,8 % pour 10 lignes animées visibles (journal, 10:06) : même ordre de grandeur.
+
+**Écart avec un texte validé.** La spec écrit au critère 18 « ne consomme pas notablement plus que sans animation » et, en anti-objectif, « l'habillage ne doit pas alourdir le panneau au point de coûter plus qu'une liste ». La mesure dit le contraire (13,6 % contre 0,9 %), et Dimitri a choisi en connaissance de cause une borne de 15 %. Le plan suit la décision (§0, §9 Q16). La spec est à aligner par `analyst`, sur demande de lead.
 
 ---
 
@@ -2002,7 +2081,24 @@ flowchart LR
 
 Recommandation : **b**, sauf si M4.1 montre que `svglint` exprime toute la liste fermée et refuse les balises croisées, pour un nombre de paquets que Dimitri accepte. Dans les deux cas, les mutations de M4.2a sont les mêmes.
 
-**Q16. Borne de CPU du critère 18.** Posée après M4.1, sur sa mesure (point 8), par Dimitri. Pas de proposition avant la mesure.
+**Réponse de Dimitri à Q15, après M4.1 (2026-12-08)** : « Vérificateur maison ». `svglint` n'exprimait pas toute la liste fermée et ajoutait 81 paquets (§8.4, point 7).
+
+**Q16. Borne de CPU du critère 18.** Posée après M4.1, sur sa mesure (§8.4). Décision de Dimitri, 2026-12-08 : « Fluide, limite 15 % (Recommandé) ».
+- L'animation native est gardée.
+- Borne : 15 % d'un cœur au plus pour le processus Herdr, avec 10 agents, panneau visible ; près de zéro quand Herdr est caché.
+- Le réglage de mouvement réduit reste pour après 0.1.0.
+- La spec est à aligner (§8.4, « Écart avec un texte validé »).
+
+**Q18 (2026-12-08, tranchée). Le « près de zéro » de Herdr caché, en chiffre.** L'essai de M4 a besoin d'un seuil pour rendre `OK` ou `DIFFERENT`. Mesuré à M4.1 : 0,5 % réduit, animé ou fixe ; témoin visible 0,7 %.
+
+| Option | Ce que dit l'essai | Coût |
+|---|---|---|
+| a. au plus 1 % d'un cœur, Herdr réduit | `OK` ou `DIFFERENT` | un chiffre de plus dans le critère 18 ; deux fois la mesure, assez large pour le bruit |
+| b. pas de chiffre : `OBSERVED:` du coût animé réduit à côté du coût fixe réduit | Dimitri juge à la lecture | rien à fixer ; l'essai ne tranche pas seul |
+
+Recommandation : **a**.
+
+Décision de Dimitri, 2026-12-08 : « 1 % au plus (Recommandé) ». Herdr réduit, l'animation coûte au plus 1 % d'un cœur au processus Herdr ; l'essai de M4 rend `OK` ou `DIFFERENT` seul (point 8).
 
 **Q17. Le temps par état dans Hold.** Aujourd'hui `stateTimes` écrit `working 3m 05s · idle 40s` (texte validé en Q4).
 
