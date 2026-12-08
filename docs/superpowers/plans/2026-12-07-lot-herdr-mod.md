@@ -10,7 +10,7 @@ Ordre : A1, puis M1, M2, M3, M4. M3 a besoin du contrat d'A1. M1 répond au beso
 
 **État (2026-12-07, M4 ajouté).**
 - **M1** et **M2** : fusionnées.
-- **M3** (`feature/m3-armadai`, tête `90c8173`) : M3.1 et M3.2 construites. Les sections M3.1 et M3.2 ci-dessous décrivent le code de `90c8173`, relu le 2026-12-08. La revue de branche a rejeté le plan (il ne décrivait pas ce code) : corrigé ici. Prochaines étapes : nouvelle revue de branche, validator, puis l'essai de M3 (liste à la fin de M3.2).
+- **M3** (`feature/m3-armadai`, tête `d69499d`) : M3.1 et M3.2 construites. Les sections M3.1 et M3.2 ci-dessous décrivent le code de `90c8173`, relu le 2026-12-08, plus `d69499d` (vérification du contrat fichier par fichier). La revue de branche a rejeté le plan (il ne décrivait pas ce code) : corrigé ici. Prochaines étapes : nouvelle revue de branche, validator, puis l'essai de M3 (liste à la fin de M3.2).
 - **M4** : planifiée en section 5, tâches M4.1 à M4.3. M4.1 (mesure) peut se jouer avant la fusion de M3 ; les commits de M4 partent d'une branche tirée de `master` après la fusion de M3.
 - Le journal du lot n'a pas été relu par l'architecte pour cette mise à jour (aucun outil de commande) : les décisions de M4 viennent du brief de lead, daté du 2026-12-07, et sont en §9, Q12.
 
@@ -1307,9 +1307,8 @@ Construite (`c756aa2`, puis `7b8e854`). Ce qui suit décrit ce code, lu le 2026-
 - `.github/workflows/contract.yml` :
   - déclenché par `workflow_dispatch` et `schedule: "0 6 * * 1"` ;
   - lit le dernier tag d'armadai avec `gh release list --repo Dr0drigues/armadai --limit 1` ;
-  - récupère `contracts/herdr-armadai/contract.json` de ce tag par `curl -fsSL` sur `raw.githubusercontent.com` ;
-  - compare **les deux fichiers**, `contract.json` et `flow-status.example.json`, à `contract/` (depuis `90761d2`), et échoue si l'un diffère ;
-  - sort à 0 avec un avertissement si le tag n'a pas encore les fichiers. Relevé à la lecture du 2026-12-08 : cette sortie à 0 arrête aussi la boucle, donc si `contract.json` manque en amont, `flow-status.example.json` n'est pas comparé. Sans effet tant qu'armadai publie les deux fichiers ensemble ; signalé à lead, pas corrigé ici.
+  - récupère de ce tag, par `curl -fsSL` sur `raw.githubusercontent.com`, les deux fichiers `contracts/herdr-armadai/contract.json` et `contracts/herdr-armadai/flow-status.example.json` ;
+  - compare chacun de son côté à sa copie dans `contract/` (`d69499d`) : un avertissement par fichier absent du tag, un échec si un fichier présent diffère, une sortie à 0 seulement si aucun ne diffère (six cas mesurés par le constructeur, puis par la revue de branche).
 
 **Tests** (`test/armadai-*.test.js`, faux `read` et faux `runArmadai` qui journalisent `path`, puis `{args, cwd}`) :
 
