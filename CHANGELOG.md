@@ -2,7 +2,7 @@
 
 ### Changed
 
-- The `ui` keys of `project.yaml` (`status_line`, `subagent_status_line`, `panel`, `flow_band`, `documents`) and the Herdr integration (the `herdr` key, `armadai herdr watch|open-team`, the terminal label set by the flow recorder) are removed. A `ui:` or `herdr:` key, in the project or its pack, is now read and ignored with one warning per key (`ignored-ui-key`, `ignored-herdr-key`): remove it from `.armadai/project.yaml`. The next `armadai link` or `armadai unlink` removes the status line and the `armadai-ui` plugin an earlier version wrote, except files you edited, which it names. Delete the `herdr-armadai` mod by hand from your Herdr mods folder. The hidden status line commands print nothing and go in the next version. (#626)
+- The `ui` keys of `project.yaml` (`status_line`, `subagent_status_line`, `panel`, `flow_band`, `documents`) and the Herdr integration (the `herdr` key, `armadai herdr watch|open-team`, the terminal label set by the flow recorder) are removed. A `ui:` or `herdr:` key, in the project or its pack, is now read and ignored with one warning per key (`ignored-ui-key`, `ignored-herdr-key`): remove it from `.armadai/project.yaml`. The next `armadai link` or `armadai unlink` removes the status line and the `armadai-ui` plugin an earlier version wrote, except what you edited since, which it names. Delete the `herdr-armadai` mod by hand from your Herdr mods folder. The hidden status line commands print nothing and go in the next version. (#626)
 
 ## v1.0.0-rc.17 (2026-12-14)
 

@@ -419,7 +419,7 @@ command belongs to no agent). Directories link created are removed once empty, e
 target root itself (`.claude/`, `.opencode/`…), which `unlink` never removes: it stays, empty.
 
 `link` and `unlink` remove what an earlier version wrote for the removed `ui` keys (the `statusLine` entry of `.claude/settings.json`
-and the `armadai-ui` plugin), except files you edited, which they name. Without a manifest (a fresh clone), the plugin folder stays and the message says so (`.armadai/plugins/armadai-ui/ not removed: no manifest records what link wrote there`).
+and the `armadai-ui` plugin), except what you edited since, which they name: both commands report an edited plugin file (`claude: stale .armadai/plugins/armadai-ui/<file>: approximated (stale file left in place: edited since link wrote it)`) and an edited `statusLine` (`claude: stale statusLine in .claude/settings.json: approximated (left in place: edited since link wrote it)`) and leave them in place. Without a manifest (a fresh clone), the plugin folder stays and the message says so (`.armadai/plugins/armadai-ui/ not removed: no manifest records what link wrote there`).
 
 `--dry-run` writes no manifest. When no usable manifest exists — a fresh clone, a deleted
 `.armadai/`, or a project linked before the manifest existed — `unlink` says so and falls back to a
