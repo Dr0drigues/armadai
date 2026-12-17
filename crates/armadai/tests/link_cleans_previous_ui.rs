@@ -248,3 +248,38 @@ fn opencode_and_legacy_report_no_ui_or_herdr_line() {
         assert!(bad.is_empty(), "{target}: {bad:?}");
     }
 }
+
+#[test]
+fn an_edited_native_key_left_in_place_is_not_reported_as_the_status_line() {
+    let env = Env::new("before");
+    let yaml = env.root().join(".armadai/project.yaml");
+    let original = std::fs::read_to_string(&yaml).unwrap();
+    std::fs::write(
+        &yaml,
+        format!("{original}native:\n  claude:\n    cleanupPeriodDays: 5\n"),
+    )
+    .unwrap();
+    let (code, stdout) = env.run(&["link", "--target", "claude"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_eq!(env.settings()["cleanupPeriodDays"], 5);
+
+    // the user edits the value, then the key leaves project.yaml
+    let path = env.root().join(".claude/settings.json");
+    let mut settings = env.settings();
+    settings["cleanupPeriodDays"] = Value::from(9);
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).unwrap()).unwrap();
+    std::fs::write(&yaml, original).unwrap();
+    let (code, stdout) = env.run(&["link", "--target", "claude"]);
+    assert_eq!(code, Some(0), "{stdout}");
+
+    assert_eq!(
+        env.settings()["cleanupPeriodDays"],
+        9,
+        "the edited value stays"
+    );
+    let named: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with("claude: stale "))
+        .collect();
+    assert_eq!(named, Vec::<&str>::new(), "{stdout}");
+}

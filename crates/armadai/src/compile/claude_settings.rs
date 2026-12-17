@@ -462,7 +462,7 @@ pub fn merge_settings(
         .collect();
     let status_line_kept = gone_keys
         .iter()
-        .any(|(k, v)| k.as_str() == "statusLine" && doc.get("statusLine").is_some_and(|c| c != *v));
+        .any(|(k, v)| k.as_str() == "statusLine" && doc.get(k.as_str()).is_some_and(|c| c != *v));
     unmerge(&mut doc, &gone, &gone_keys);
 
     let mut notes = MergeNotes {
