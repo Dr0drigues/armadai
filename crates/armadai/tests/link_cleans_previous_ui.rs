@@ -305,4 +305,28 @@ fn unlink_names_an_edited_status_line_it_leaves_and_only_then() {
     assert_eq!(code, Some(0), "{stdout}");
     assert!(env.settings().get("statusLine").is_none());
     assert_eq!(count(&stdout), 0, "{stdout}");
+    // another owned key edited, the bar untouched: that key stays, no line about the bar
+    let env = Env::new("linked");
+    let manifest = env.root().join(".armadai/link-manifest.yaml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let with_key = text.replacen(
+        "        keys:\n",
+        "        keys:\n          cleanupPeriodDays: 5\n",
+        1,
+    );
+    assert_ne!(with_key, text, "the fixture manifest has a keys: block");
+    std::fs::write(&manifest, with_key).unwrap();
+    let mut settings = env.settings();
+    settings["cleanupPeriodDays"] = Value::from(9);
+    let path = env.root().join(".claude/settings.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).unwrap()).unwrap();
+    let (code, stdout) = env.run(&["unlink", "--target", "claude"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_eq!(
+        env.settings()["cleanupPeriodDays"],
+        9,
+        "the edited key stays"
+    );
+    assert!(env.settings().get("statusLine").is_none());
+    assert_eq!(count(&stdout), 0, "{stdout}");
 }
