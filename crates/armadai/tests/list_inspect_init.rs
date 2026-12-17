@@ -266,6 +266,11 @@ fn the_herdr_command_is_gone() {
     let (ok, help, err) = env.run(&["--help"]);
     assert!(ok, "{err}");
     assert!(!help.to_lowercase().contains("herdr"), "{help}");
+    let has_ui_word = help
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w == "ui");
+    assert!(!has_ui_word, "{help}");
 }
 
 /// A `config/settings.yaml` (any third-party project may have one) no longer

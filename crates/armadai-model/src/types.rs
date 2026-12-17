@@ -125,7 +125,7 @@ pub struct Manifest {
     pub herdr: bool,
 }
 
-/// Records that a key is there, whatever its value (`~` and tags included).
+/// Records that a key is there, whatever its value (`~` included).
 fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     serde::de::IgnoredAny::deserialize(d).map(|_| true)
 }
