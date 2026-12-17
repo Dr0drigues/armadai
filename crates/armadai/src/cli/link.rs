@@ -605,6 +605,14 @@ fn write(
                     Some("settings.json reformatted (values and key order kept)"),
                 );
             }
+            if notes.status_line_kept {
+                p.report.push(
+                    &p.target,
+                    format!("stale statusLine in {}", rel.display()),
+                    Status::Approximated,
+                    Some("left in place: edited since link wrote it"),
+                );
+            }
             for h in &notes.kept {
                 p.report.push(
                     &p.target,

@@ -103,11 +103,6 @@ fn walk(root: &Path, at: &Path, out: &mut Vec<(PathBuf, String)>) {
     }
 }
 
-fn reference_settings() -> Value {
-    serde_json::from_str(&std::fs::read_to_string(fixture("settings-without-ui.json")).unwrap())
-        .unwrap()
-}
-
 fn stale_lines(stdout: &str) -> Vec<&str> {
     stdout
         .lines()
@@ -138,7 +133,10 @@ fn relink_removes_what_the_previous_version_wrote() {
     assert!(!env.root().join(".armadai/plugins").exists());
     // whole document: the user's `model` and `Stop` hook, the gate, the recording hooks,
     // the grant hook and the three guard rules stay, the three ui keys go
-    assert_eq!(env.settings(), reference_settings());
+    assert_eq!(
+        std::fs::read_to_string(env.root().join(".claude/settings.json")).unwrap(),
+        std::fs::read_to_string(fixture("settings-without-ui.json")).unwrap()
+    );
     let mut want: Vec<String> = PLUGIN_FILES
         .iter()
         .map(|f| format!("claude: stale .armadai/plugins/armadai-ui/{f}: compiled (removed: no longer produced)"))
@@ -200,6 +198,8 @@ fn edited_plugin_file_and_status_line_stay() {
     );
     let kept = "claude: stale .armadai/plugins/armadai-ui/panel.json: approximated (stale file left in place: edited since link wrote it)";
     assert_eq!(stdout.lines().filter(|l| *l == kept).count(), 1, "{stdout}");
+    let bar = "claude: stale statusLine in .claude/settings.json: approximated (left in place: edited since link wrote it)";
+    assert_eq!(stdout.lines().filter(|l| *l == bar).count(), 1, "{stdout}");
     // the edited bar stays whole; the plugin keys, still as link wrote them, go
     let after = env.settings();
     assert_eq!(after["statusLine"], settings["statusLine"]);
@@ -223,10 +223,8 @@ fn the_previous_manifest_is_read() {
             "{line} not deleted:\n{stdout}"
         );
     }
-    assert!(
-        stdout.contains("Unlinked 'claude': 7 deleted, 0 kept, 0 already absent."),
-        "{stdout}"
-    );
+    let want = "Unlinked 'claude': 7 deleted, 0 kept, 0 already absent.";
+    assert_eq!(stdout.lines().filter(|l| *l == want).count(), 1, "{stdout}");
 }
 
 #[test]

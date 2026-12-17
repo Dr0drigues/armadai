@@ -78,6 +78,9 @@ pub struct MergeNotes {
     pub kept: Vec<HookEntry>,
     /// `deny` rules link added that the `allow` of the user also lists.
     pub deny_over_allow: Vec<String>,
+    /// The `statusLine` an earlier version wrote (kept to clean up what versions before
+    /// #626 wrote) is no longer wanted but was edited since: left in place.
+    pub status_line_kept: bool,
 }
 
 pub fn event_name(e: Event) -> &'static str {
@@ -457,9 +460,15 @@ pub fn merge_settings(
     let gone_keys: Vec<(&String, &Value)> = (previous.keys.iter())
         .filter(|(k, v)| keys.get(*k) != Some(*v))
         .collect();
+    let status_line_kept = gone_keys
+        .iter()
+        .any(|(k, v)| k.as_str() == "statusLine" && doc.get("statusLine").is_some_and(|c| c != *v));
     unmerge(&mut doc, &gone, &gone_keys);
 
-    let mut notes = MergeNotes::default();
+    let mut notes = MergeNotes {
+        status_line_kept,
+        ..MergeNotes::default()
+    };
     let mut owned = Owned {
         containers: previous.containers.clone(),
         ..Owned::default()
