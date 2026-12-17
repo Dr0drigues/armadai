@@ -359,6 +359,7 @@ fn record_in_a_herdr_terminal(dir: &Path, home: &Path, fake: &Path) -> std::proc
         .unwrap()
 }
 
+#[cfg(unix)]
 #[test]
 fn record_never_calls_hc_in_a_herdr_terminal() {
     use std::os::unix::fs::PermissionsExt;

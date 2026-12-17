@@ -173,27 +173,57 @@ fn a_skill_path_missing_from_its_folder_is_one_warning() {
     );
 }
 
+const IGNORED_KEYS: &str = "schema_version: 1\nui: { status_line: maybe }\nherdr: true\n";
+
 #[test]
-fn a_bad_ui_document_folder_exits_1_with_the_exact_line() {
-    let dir = project(&[(
-        ".armadai/project.yaml",
-        "schema_version: 1\nui: { panel: true, documents: [docs, .armadai/x] }\n",
-    )]);
-    let out = validate(&dir, &[])
-        .failure()
-        .code(1)
+fn ui_and_herdr_keys_warn_and_exit_0_with_the_exact_lines() {
+    let dir = project(&[(".armadai/project.yaml", IGNORED_KEYS)]);
+    let out = validate(&dir, &[]).success().get_output().stdout.clone();
+    let out = String::from_utf8_lossy(&out);
+    let root = dir.path().display();
+    let tail = "this key is no longer supported by ArmadAI and is ignored; remove it from .armadai/project.yaml";
+    let want = [
+        format!("{root}/.armadai/project.yaml:2:1: warning[ignored-ui-key]: ui: {tail}"),
+        format!("{root}/.armadai/project.yaml:3:1: warning[ignored-herdr-key]: herdr: {tail}"),
+        "0 error(s), 2 warning(s)".to_string(),
+    ];
+    assert_eq!(out.lines().collect::<Vec<_>>(), want);
+}
+
+#[test]
+fn ui_and_herdr_keys_in_json_are_exactly_two_warnings() {
+    let dir = project(&[(".armadai/project.yaml", IGNORED_KEYS)]);
+    let out = validate(&dir, &["--json"])
+        .success()
         .get_output()
         .stdout
         .clone();
-    let out = String::from_utf8_lossy(&out);
-    let line = format!(
-        "{}/.armadai/project.yaml:2:38: error[bad-document-folder]: ui.documents entry `.armadai/x` must be a folder inside the project, outside .armadai/ and .git/",
-        dir.path().display()
-    );
-    assert!(out.lines().any(|l| l == line), "{out}");
-    assert!(
-        out.lines().any(|l| l == "1 error(s), 0 warning(s)"),
-        "{out}"
+    let v: Vec<serde_json::Value> = serde_json::from_slice(&out).unwrap();
+    let tail = "this key is no longer supported by ArmadAI and is ignored; remove it from .armadai/project.yaml";
+    let got: Vec<_> = v
+        .iter()
+        .map(|d| {
+            (
+                d["severity"].as_str(),
+                d["code"].as_str(),
+                d["message"].as_str().map(String::from),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                Some("warning"),
+                Some("ignored-ui-key"),
+                Some(format!("ui: {tail}"))
+            ),
+            (
+                Some("warning"),
+                Some("ignored-herdr-key"),
+                Some(format!("herdr: {tail}"))
+            ),
+        ]
     );
 }
 

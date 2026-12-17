@@ -55,16 +55,9 @@ policy:                      # optional
       allow: ["Bash(git push origin feature/*)"]   # native permission rules, at least one
       until: publish         # optional default end: a step id, or <flow>/<step>
 native: { claude: {} }       # optional, opaque
-ui:                          # optional, opt-in interface keys
-  status_line: true          # Claude Code only: a status bar with the flow progress (default false)
-  subagent_status_line: true # Claude Code only: a status row per subagent (default false)
-  panel: true                # Claude Code only: a panel mod beside the chat (default false)
-  flow_band: true            # Claude Code only: a band above the prompt with the open run (default false)
-  documents: [docs]          # folders whose recent .md files the panel lists (default [docs])
 sessions:                    # optional, opt-in session keys
   journal: true              # compile the lot-journal instructions for the coordinator (default false)
   journal_dir: ../lot-journal # folder of the journal files (default: the .armadai/state/ of the main checkout, or of this checkout without one)
-herdr: true                  # optional: Herdr.app integration, or { sessions: [{ name: chantier, kind: claude }] } (default off)
 ```
 
 With `pack:`, the project is built on a pack by reference: its files are the pack's, plus yours at
@@ -112,28 +105,8 @@ it. An agent (or template) may also declare `journal: read` or `journal: write` 
 reading) in its frontmatter; that key compiles the agent's own instructions even without
 `sessions.journal`.
 
-`herdr` (optional) is `true`, `false`, or an object with `sessions`, a list of `{ name, kind }`; absent or `false`, nothing
-changes anywhere (`herdr: true` equals an object without sessions). `name` is 1 to 32 of `a-z 0-9 - _`, not starting with `-` (`invalid-herdr-session-name`),
-unique and not the id of the coordinator (`duplicate-herdr-session`); `kind` is `claude`, `codex` or `opencode`
-(`unknown-herdr-kind`). Any other value, and any other key under `herdr` or under a session, is `invalid-yaml`, naming the key.
-With `herdr` on, a flow's `session_link.to` that is not a Herdr address (a name as above, or `t` then digits) is a
-warning, `herdr-session-link-address`.
-
-`ui` holds opt-in interface keys: absent or `false`, `link` writes nothing for them. `ui.status_line`
-(a boolean; any other value, and any other key under `ui`, is `invalid-yaml`) asks `link --target claude`
-for a `statusLine` in `.claude/settings.json` that runs `armadai __claude-statusline`, which shows the
-progress of the flow in progress. It is Claude Code only. If `.claude/settings.json` already holds a
-`statusLine` that link does not own, link keeps yours and reports `not-compiled`; setting it also in
-`native.claude.statusLine` is an error. Once compiled, it runs your user status bar (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`) first, with the same stdin and at most 3 s, and prints its output above the flow line; if that bar fails, is too slow or its command is missing, the flow line ends with the marker `[status bar failed]` (none when you have no user bar; see [Link](link.md#the-chained-status-line)).
-`ui.subagent_status_line` is a boolean too (any other value is `invalid-yaml`): a status line per
-subagent showing the step it holds. It is Claude Code only.
-`ui.panel` (boolean, default `false`) asks for a panel beside the chat, and `ui.documents` is the list of
-project folders whose recent Markdown files it shows (default `[docs]`; an empty list lists none).
-Each entry is a folder inside the project: an entry that is empty, absolute, climbs with `..`, is the
-project root, or points into `.armadai/` or `.git/` (any case) is `bad-document-folder`. `documents`
-without `panel` is accepted and has no effect. `ui.flow_band` (boolean, default `false`) asks for a one-line
-band above the prompt with the run in progress; it writes the same mod as `ui.panel` (without opening the
-panel when `panel` is not set) and is Claude Code only.
+`ui` and `herdr` are removed keys. A project (or a pack) that still carries one, with any value, loads and validates: each key gets one
+warning, `ignored-ui-key` or `ignored-herdr-key`, and is ignored. Remove it from `.armadai/project.yaml`. The writer never writes them back.
 
 A source file under `.armadai` may be a symbolic link to a file of the same `.armadai`; one that
 leads outside it is read by `validate` but refused by `link` (see [Link](link.md)).
@@ -551,7 +524,6 @@ warning on stderr.
 | `bad-id` | error | A file, folder or step id, a `vars` name, a `policy.grants` key, a slot name of an agent's `slots`, `pack.name` or `standards[].name`, does not match `[a-z0-9][a-z0-9-]{0,63}` | Rename it in kebab-case |
 | `unknown-target` | error | A target in `targets`, `outputs` or a `native` key is not supported | Use `claude`, `codex`, `copilot` or `opencode` |
 | `bad-output` | error | An `outputs` value is absolute, climbs with `..`, is the project root, or points into `.armadai/` or `.git/` (any case) | Use a folder inside the project such as `.claude` (`link --output` can point elsewhere for one run) |
-| `bad-document-folder` | error | A `ui.documents` entry is empty, absolute, climbs with `..`, is the project root, or points into `.armadai/` or `.git/` | Name a folder of the project such as `docs` |
 | `unknown-agent` | error | A step or `coordinator` names no agent of the project | Use an existing agent id (the hint suggests a close one) |
 | `unknown-free-agent` | warning | A `free_agents` entry names no agent of the project | Not reported for an agent a declared target provides itself (Claude Code: `Explore`, `Plan`, `general-purpose`, `claude`, `statusline-setup`, `claude-code-guide`; OpenCode: `general`, `explore`; no `targets` means Claude Code); otherwise fix the id (the hint suggests a close one) |
 | `unknown-skill` | error | An agent lists a skill the project does not have | Add the skill or fix the id |
@@ -582,10 +554,8 @@ warning on stderr.
 | `unreachable-step` | warning | A step cannot be reached from any entry step (every link and `on_failure` counts here) | Link it, or remove it |
 | `invalid-session-link` | error | A flow's `session_link.to` is empty, has a line break (`\n` or `\r`), a backtick or a blank at either end, or its `when` is empty or blank | Name the session as you start it (`claude --name <name>`), and say when to write to it |
 | `invalid-journal-dir` | error | `sessions.journal_dir` is empty, has a line break (`\n` or `\r`) or a blank at either end | Give a path relative to the folder that holds `.armadai`, such as `../lot-journal` |
-| `invalid-herdr-session-name` | error | A `herdr.sessions[].name` is not 1 to 32 of `a-z 0-9 - _`, or starts with `-` | Herdr names a terminal with `hc run --name`, which accepts only these characters; a leading `-` would be read as an option |
-| `duplicate-herdr-session` | error | A `herdr.sessions[].name` is declared twice, or is the id of the coordinator | Give each session a name of its own |
-| `unknown-herdr-kind` | error | A `herdr.sessions[].kind` is not `claude`, `codex` or `opencode` | `kind` is the program Herdr starts, from a closed list |
-| `herdr-session-link-address` | warning | `herdr` is on and a flow's `session_link.to` is not a name of 1 to 32 `a-z 0-9 - _` not starting with `-` (a `tN` address is such a name) | Declare the session under `herdr.sessions`, or start it with `hc run --name` |
+| `ignored-ui-key` | warning | The project (or its pack) has a `ui` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
+| `ignored-herdr-key` | warning | The project (or its pack) has a `herdr` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `empty-command` | error | An automation's `run` is empty | Give the command to run |
 | `unknown-template` | error | An agent's `from` names no template of `templates/` | Use an existing template id (the hint suggests a close one) |
 | `missing-template-var` | error | The template uses `{{x}}` and the instance's `vars` does not set `x` | Add `x` to `vars` |
