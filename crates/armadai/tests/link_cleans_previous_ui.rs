@@ -330,3 +330,43 @@ fn unlink_names_an_edited_status_line_it_leaves_and_only_then() {
     assert!(env.settings().get("statusLine").is_none());
     assert_eq!(count(&stdout), 0, "{stdout}");
 }
+
+#[test]
+fn unlink_dry_run_announces_an_edited_status_line_only_then_and_changes_nothing() {
+    let count = |stdout: &str| stdout.lines().filter(|l| *l == BAR_LINE).count();
+    let dry = |env: &Env| {
+        let before = env.files();
+        let (code, stdout) = env.run(&["unlink", "--target", "claude", "--dry-run"]);
+        assert_eq!(code, Some(0), "{stdout}");
+        assert_eq!(env.files(), before, "a dry run changes nothing on disk");
+        stdout
+    };
+    let write_settings = |env: &Env, settings: &Value| {
+        let path = env.root().join(".claude/settings.json");
+        std::fs::write(path, serde_json::to_string_pretty(settings).unwrap()).unwrap();
+    };
+    // edited bar: named once
+    let env = Env::new("linked");
+    let mut settings = env.settings();
+    settings["statusLine"]["command"] = Value::String("my-own-bar.sh".into());
+    write_settings(&env, &settings);
+    assert_eq!(count(&dry(&env)), 1);
+    // untouched bar: not named
+    let env = Env::new("linked");
+    assert_eq!(count(&dry(&env)), 0);
+    // another owned key edited, the bar untouched: not named
+    let env = Env::new("linked");
+    let manifest = env.root().join(".armadai/link-manifest.yaml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let with_key = text.replacen(
+        "        keys:\n",
+        "        keys:\n          cleanupPeriodDays: 5\n",
+        1,
+    );
+    assert_ne!(with_key, text);
+    std::fs::write(&manifest, with_key).unwrap();
+    let mut settings = env.settings();
+    settings["cleanupPeriodDays"] = Value::from(9);
+    write_settings(&env, &settings);
+    assert_eq!(count(&dry(&env)), 0);
+}

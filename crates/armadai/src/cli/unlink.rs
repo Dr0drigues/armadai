@@ -329,19 +329,7 @@ fn unlink_from_manifest(
                 untrusted += 1;
                 continue;
             }
-            // the `statusLine` an earlier version wrote stays when it was edited since: say so,
-            // as `link` does (kept to clean up what versions before #626 wrote)
-            if let PatchKind::SettingsHooks(owned) = &f.kind
-                && let Some(wrote) = owned.keys.get("statusLine")
-                && let Ok(text) = std::fs::read_to_string(root.join(&f.path))
-                && let Ok(serde_json::Value::Object(doc)) = serde_json::from_str(&text)
-                && doc.get("statusLine").is_some_and(|cur| cur != wrote)
-            {
-                anstream::println!(
-                    "{target_name}: stale statusLine in {}: approximated (left in place: edited since link wrote it)",
-                    f.path.display()
-                );
-            }
+            announce_edited_status_line(root, target_name, f);
             patch::remove_patch(root, &target_root, f)?;
             let m = crate::cli::style::muted();
             anstream::println!("{m}  unpatched {}{m:#}", root.join(&f.path).display());
@@ -516,6 +504,23 @@ fn target_root_relation(cause: linker::manifest::TrustFailure) -> &'static str {
     }
 }
 
+/// The `statusLine` an earlier version wrote stays when it was edited since: say so, as
+/// `link` does (kept to clean up what versions before #626 wrote). Used by the real pass and
+/// by `--dry-run`, which print the same line.
+fn announce_edited_status_line(root: &Path, target_name: &str, f: &patch::PatchedFile) {
+    if let PatchKind::SettingsHooks(owned) = &f.kind
+        && let Some(wrote) = owned.keys.get("statusLine")
+        && let Ok(text) = std::fs::read_to_string(root.join(&f.path))
+        && let Ok(serde_json::Value::Object(doc)) = serde_json::from_str(&text)
+        && doc.get("statusLine").is_some_and(|cur| cur != wrote)
+    {
+        anstream::println!(
+            "{target_name}: stale statusLine in {}: approximated (left in place: edited since link wrote it)",
+            f.path.display()
+        );
+    }
+}
+
 /// `--dry-run` rendering for the manifest path — mirrors the fallback's own
 /// dry-run output shape so the two paths read the same way to a user who
 /// doesn't know (and shouldn't need to know) which one is active.
@@ -653,6 +658,7 @@ fn print_manifest_dry_run(
                 "{m}  {} ({what} would be removed){m:#}",
                 root.join(&f.path).display()
             );
+            announce_edited_status_line(root, target_name, f);
         } else {
             anstream::eprintln!(
                 "{e}  {} (would refuse — not where link patches; the manifest may be \
