@@ -102,3 +102,13 @@ fn unlink_shows_no_grant_warning_but_still_the_ignored_keys() {
     assert!(!err.contains("grant-"), "{err}");
     assert_eq!(warning_lines(&err), want(&root, 7, 8), "{err}");
 }
+
+/// Same through the unreadable-pack branch: no `grant-*` line, the two ignored keys only.
+#[test]
+fn unlink_shows_no_grant_warning_when_the_pack_is_unreadable() {
+    let yaml = "schema_version: 1\ncoordinator: lead\npack:\n  name: demo\n  source: https://example.com/packs.git\n  version: '1.0.0'\npolicy:\n  grants:\n    wide:\n      allow: [\"Bash(*)\"]\nui: { panel: true }\nherdr: { sessions: [] }\n";
+    let (root, _d, err) = run_with("unlink", yaml);
+    assert!(err.contains("pack.lock"), "{err}");
+    assert!(!err.contains("grant-"), "{err}");
+    assert_eq!(warning_lines(&err), want(&root, 11, 12), "{err}");
+}
