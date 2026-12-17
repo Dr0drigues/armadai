@@ -597,84 +597,21 @@ fn stdin_raw() -> Option<String> {
 /// The coloured line of `--line` (empty on any failure: a status bar must
 /// never see an error).
 fn line_text(flow: Option<String>, session: Option<String>) -> String {
-    let Some(runs) = line_runs(flow, session, false) else {
+    let Some(runs) = line_runs(flow, session) else {
         return String::new();
     };
     painted(&crate::flow_status::line::line(&runs))
 }
 
-/// How long the user's own status bar may take before ours prints alone.
-const CHAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// Printed after the flow line when the user's bar was configured and gave nothing.
-const BAR_FAILED: &str = "[status bar failed]";
-
-/// `armadai __claude-statusline`: the output of the user's own status bar when there is
-/// one (same stdin, at most [`CHAIN_LIMIT`]), then the line of the session Claude Code
-/// names in its JSON, always coloured. A user bar that fails, is too slow or is missing
-/// (Unix; elsewhere `run_user` never runs) adds the `[status bar failed]` marker after our
-/// line, or alone without one; no bar configured, no marker. Exit 0 always (Claude Code
-/// blanks the bar on any other code).
+// shortcut: silent for one version so settings.json files not relinked yet keep working; remove in the next version (#626).
+/// `armadai __claude-statusline`: kept silent, exit 0, for `settings.json` files written by
+/// older versions.
 pub fn statusline_main() -> anyhow::Result<()> {
-    use crate::claude_adapter::statusline_chain as chain;
-    anstream::ColorChoice::write_global(anstream::ColorChoice::Always);
-    let raw = stdin_raw();
-    let mut failed = false;
-    if let Some(command) = chain::user_command(&|k| std::env::var(k).ok()) {
-        match chain::run_user(
-            &command,
-            raw.as_deref().unwrap_or("").as_bytes(),
-            CHAIN_LIMIT,
-        ) {
-            Some(out) => {
-                let out = out.trim_end_matches(['\n', '\r']);
-                if !out.is_empty() {
-                    anstream::println!("{out}");
-                }
-            }
-            None => failed = cfg!(unix),
-        }
-    }
-    let marker = if failed {
-        let s = crate::cli::style::warn();
-        format!("{}{BAR_FAILED}{}", s.render(), s.render_reset())
-    } else {
-        String::new()
-    };
-    let json = raw.as_deref().and_then(parse_object);
-    let mut line = String::new();
-    if let Some((_, runs)) = session_runs(json.as_ref(), None, None, true) {
-        let pieces = crate::flow_status::line::line(&runs);
-        if !pieces.is_empty() {
-            line = painted(&pieces);
-        }
-    }
-    match (line.is_empty(), marker.is_empty()) {
-        (false, false) => anstream::println!("{line}  {marker}"),
-        (false, true) => anstream::println!("{line}"),
-        (true, false) => anstream::println!("{marker}"),
-        (true, true) => {}
-    }
     Ok(())
 }
 
-/// `armadai __claude-subagent-statusline`: one JSON line per subagent row
-/// that holds a step of a run in progress; nothing, and exit 0, otherwise.
+/// `armadai __claude-subagent-statusline`: same, silent.
 pub fn subagent_statusline_main() -> anyhow::Result<()> {
-    anstream::ColorChoice::write_global(anstream::ColorChoice::Always);
-    let json = stdin_json();
-    let tasks = json
-        .as_ref()
-        .map(crate::claude_adapter::subagent_status::tasks)
-        .unwrap_or_default();
-    if tasks.is_empty() {
-        return Ok(());
-    }
-    if let Some((project, runs)) = session_runs(json.as_ref(), None, None, false) {
-        for row in crate::claude_adapter::subagent_status::rows(&project, &runs, &tasks) {
-            println!("{row}");
-        }
-    }
     Ok(())
 }
 
@@ -707,9 +644,8 @@ pub(crate) fn painted(pieces: &[(Piece, String)]) -> String {
 /// The runs `--line` shows: the session is `--session`, else the `session_id`
 /// of the JSON on stdin, else the latest log of the project (which is the
 /// project of the JSON's `cwd`, else the current directory). `None` on any failure.
-/// `strict` (the `__claude-statusline` way): only the JSON's `session_id`, never the latest log.
-fn line_runs(flow: Option<String>, session: Option<String>, strict: bool) -> Option<Vec<Run>> {
-    Some(session_runs(stdin_json().as_ref(), flow, session, strict)?.1)
+fn line_runs(flow: Option<String>, session: Option<String>) -> Option<Vec<Run>> {
+    Some(session_runs(stdin_json().as_ref(), flow, session)?.1)
 }
 
 /// `line_runs` on an already read JSON, with the project it resolved.
@@ -717,7 +653,6 @@ fn session_runs(
     json: Option<&serde_json::Value>,
     flow: Option<String>,
     session: Option<String>,
-    strict: bool,
 ) -> Option<(armadai_model::Project, Vec<Run>)> {
     let field = |k: &str| json?.get(k)?.as_str().map(str::to_string);
     let cwd = field("cwd")
@@ -734,9 +669,6 @@ fn session_runs(
         return None;
     }
     let session = session.or_else(|| field("session_id"));
-    if strict && session.is_none() {
-        return None;
-    }
     if let Some(id) = &session {
         log_path(&root, id)?;
     }

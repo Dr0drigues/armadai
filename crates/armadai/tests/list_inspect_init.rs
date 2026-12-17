@@ -243,6 +243,36 @@ fn config_has_only_starters_dir() {
     assert!(ok, "{out}{err}");
 }
 
+/// The `herdr` command is gone (#626): clap rejects it and the help does not mention it.
+#[test]
+fn the_herdr_command_is_gone() {
+    let env = Env::new(&[]);
+    for args in [&["herdr", "watch"][..], &["herdr", "open-team"]] {
+        let out = Command::cargo_bin("armadai")
+            .unwrap()
+            .current_dir(env.root())
+            .env("ARMADAI_CONFIG_DIR", env.dir.path().join("config"))
+            .args(args)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
+        assert!(
+            err.lines()
+                .any(|l| l == "error: unrecognized subcommand 'herdr'"),
+            "{args:?}: {err}"
+        );
+    }
+    let (ok, help, err) = env.run(&["--help"]);
+    assert!(ok, "{err}");
+    assert!(!help.to_lowercase().contains("herdr"), "{help}");
+    let has_ui_word = help
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w == "ui");
+    assert!(!has_ui_word, "{help}");
+}
+
 /// A `config/settings.yaml` (any third-party project may have one) no longer
 /// prints a hint to run `armadai init`, which migrated nothing.
 #[test]
@@ -363,30 +393,4 @@ fn inspect_shows_each_slot_and_the_skills_filling_it() {
          ## Prompt\n  \
          Code.\n"
     );
-}
-
-#[test]
-fn validate_rejects_a_non_boolean_ui_status_line() {
-    let env = Env::new(&[(
-        ".armadai/project.yaml",
-        "schema_version: 1\nui: { status_line: maybe }\n",
-    )]);
-    let output = Command::cargo_bin("armadai")
-        .unwrap()
-        .current_dir(env.root())
-        .env("ARMADAI_CONFIG_DIR", env.dir.path().join("config"))
-        .arg("validate")
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    let out = String::from_utf8_lossy(&output.stdout);
-    let mut lines = out.lines();
-    // the absolute prefix is the temp dir: compared from `.armadai/` on
-    let first = lines.next().unwrap();
-    assert_eq!(
-        first.split_once("/.armadai/").unwrap().1,
-        "project.yaml:2:20: error[invalid-yaml]: invalid boolean (strict mode expects true/false)"
-    );
-    assert_eq!(lines.next(), Some("1 error(s), 0 warning(s)"));
-    assert_eq!(lines.next(), None);
 }

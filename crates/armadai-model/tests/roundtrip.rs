@@ -312,34 +312,6 @@ fn a_command_without_hint_nor_native_writes_neither() {
 }
 
 #[test]
-fn ui_is_written_only_when_it_is_not_the_default() {
-    let write = |ui: &str| {
-        let src = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(src.path().join(".armadai")).unwrap();
-        std::fs::write(
-            src.path().join(".armadai/project.yaml"),
-            format!("schema_version: 1\n{ui}"),
-        )
-        .unwrap();
-        let out = tempfile::tempdir().unwrap();
-        write_project(&load_ok(src.path()), out.path()).unwrap();
-        std::fs::read_to_string(out.path().join(".armadai/project.yaml")).unwrap()
-    };
-    let plain = write("");
-    assert_eq!(plain, "schema_version: 1\n");
-    assert_eq!(write("ui: { status_line: false }\n"), plain);
-    assert_eq!(
-        write("ui: { status_line: true }\n"),
-        "schema_version: 1\nui:\n  status_line: true\n"
-    );
-    assert_eq!(write("ui: { subagent_status_line: false }\n"), plain);
-    assert_eq!(
-        write("ui: { subagent_status_line: true }\n"),
-        "schema_version: 1\nui:\n  subagent_status_line: true\n"
-    );
-}
-
-#[test]
 fn a_policy_without_grants_is_written_back_byte_for_byte() {
     let text = "schema_version: 1\npolicy:\n  delegation: strict\n  free_agents:\n  - explorer\n";
     let m: Manifest = armadai_model::yaml::from_str(text).unwrap();
@@ -362,12 +334,11 @@ fn new_keys_are_written_only_when_set() {
     }
     let mut p = load_ok(&fixture("full"));
     let before = flow_of(&p);
-    assert!(!before.contains("optional") && !before.contains("flow_band"));
+    assert!(!before.contains("optional"));
     let flow = p.flows.values_mut().next().unwrap();
     flow.steps.values_mut().next().unwrap().optional = true;
-    p.manifest.ui.flow_band = true;
     let after = flow_of(&p);
-    assert!(after.contains("optional: true") && after.contains("flow_band: true"));
+    assert!(after.contains("optional: true"));
     let dir = tempfile::tempdir().unwrap();
     write_project(&p, dir.path()).unwrap();
     assert_eq!(load_ok(dir.path()), p);

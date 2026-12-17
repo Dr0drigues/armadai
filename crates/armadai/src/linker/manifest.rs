@@ -77,13 +77,6 @@ impl ProducedBy {
         }
     }
 
-    pub fn plugin(path: impl Into<String>) -> Self {
-        Self {
-            kind: ProducedByKind::Plugin,
-            name: path.into(),
-        }
-    }
-
     pub fn native(path: impl Into<String>) -> Self {
         Self {
             kind: ProducedByKind::Native,
@@ -106,8 +99,9 @@ pub enum ProducedByKind {
     /// project root (not the target's root). An older binary reads a manifest
     /// holding this value as unusable (`Lookup::Fallback`).
     Native,
-    /// A file of the `armadai-ui` plugin (`ui.subagent_status_line`), relative to the
-    /// project root, under `compile::PLUGIN_DIR`. An older binary reads a manifest
+    /// A file of the `armadai-ui` plugin, relative to the project root, under
+    /// `compile::PLUGIN_DIR`. Kept to clean up what versions before #626 wrote; nothing
+    /// writes it any more. An older binary reads a manifest
     /// holding this value as unusable (`Lookup::Fallback`).
     Plugin,
 }

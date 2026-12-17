@@ -21,7 +21,7 @@ pub fn line(runs: &[Run]) -> Vec<(Piece, String)> {
     let Some(run) = open_run(runs).or(runs.last()) else {
         return Vec::new();
     };
-    pieces(run, current(run), true)
+    pieces(run, current(run))
 }
 
 /// The run a live view follows: the last one still open (neither finished nor interrupted).
@@ -29,17 +29,7 @@ pub fn open_run(runs: &[Run]) -> Option<&Run> {
     runs.iter().rfind(|r| !r.finished && !r.interrupted)
 }
 
-/// The line of an open run naming `step` instead of the run's current step
-/// (the subagent row of the agent that holds it, so without the agent).
-pub fn line_at(run: &Run, step: &super::runs::StepView) -> Vec<(Piece, String)> {
-    pieces(run, Some(step), false)
-}
-
-fn pieces(
-    run: &Run,
-    cur: Option<&super::runs::StepView>,
-    with_agent: bool,
-) -> Vec<(Piece, String)> {
+fn pieces(run: &Run, cur: Option<&super::runs::StepView>) -> Vec<(Piece, String)> {
     let mut out = vec![(Piece::Flow, run.flow.clone())];
     if run.finished || run.interrupted {
         let word = if run.finished {
@@ -51,10 +41,8 @@ fn pieces(
     } else if let Some(v) = cur {
         out.push((Piece::Mark(v.mark.clone()), v.mark.sign().into()));
         out.push((Piece::Mark(v.mark.clone()), v.step.clone()));
-        if with_agent {
-            let note = (v.note.as_ref()).map_or(String::new(), |n| format!(": {n}"));
-            out.push((Piece::Agent, format!("({}{note})", v.agent)));
-        }
+        let note = (v.note.as_ref()).map_or(String::new(), |n| format!(": {n}"));
+        out.push((Piece::Agent, format!("({}{note})", v.agent)));
     }
     let n = run
         .steps
@@ -337,16 +325,6 @@ mod tests {
         let mut r = deliver(held("guard", "qa", Mark::Done, None), Mark::Done);
         r.finished = true;
         assert_eq!(shown(&[r]), "deliver finished 4/4");
-    }
-
-    /// The row of a sub-agent is the agent's: it names the step, not the agent.
-    #[test]
-    fn the_line_of_a_subagent_row_names_no_agent() {
-        let r = deliver(held("guard", "qa", Mark::Running, None), Mark::Pending);
-        let step = r.steps[2].clone();
-        let row = line_at(&r, &step);
-        assert_eq!(text(&row), "deliver ● guard 2/4");
-        assert!(row.iter().all(|(p, _)| *p != Piece::Agent));
     }
 
     #[test]

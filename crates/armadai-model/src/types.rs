@@ -113,86 +113,21 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub native: Native,
-    #[serde(default, skip_serializing_if = "Ui::is_default")]
-    pub ui: Ui,
+    /// Removed key; the field is true when the file carries it, whatever the value.
+    #[serde(default, deserialize_with = "present", skip_serializing)]
+    #[schemars(with = "serde_json::Value", description = "Removed key: any value is accepted and ignored, with a warning; remove it.", extend("deprecated" = true))]
+    pub ui: bool,
     #[serde(default, skip_serializing_if = "Sessions::is_default")]
     pub sessions: Sessions,
-    /// Herdr.app integration: `true`, or an object declaring the sessions of the team.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub herdr: Option<Herdr>,
+    /// Removed key, same as `ui`.
+    #[serde(default, deserialize_with = "present", skip_serializing)]
+    #[schemars(with = "serde_json::Value", description = "Removed key: any value is accepted and ignored, with a warning; remove it.", extend("deprecated" = true))]
+    pub herdr: bool,
 }
 
-/// The `herdr` setting: a boolean, or an object. `Deserialize` is written by hand so that an
-/// unknown key keeps being named (a derived `untagged` would say "did not match any variant").
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[serde(untagged)]
-pub enum Herdr {
-    Flag(bool),
-    Config(HerdrConfig),
-}
-
-impl<'de> Deserialize<'de> for Herdr {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> serde::de::Visitor<'de> for V {
-            type Value = Herdr;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a boolean or a map with `sessions`")
-            }
-            fn visit_bool<E: serde::de::Error>(self, b: bool) -> Result<Herdr, E> {
-                Ok(Herdr::Flag(b))
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(self, m: A) -> Result<Herdr, A::Error> {
-                HerdrConfig::deserialize(serde::de::value::MapAccessDeserializer::new(m))
-                    .map(Herdr::Config)
-            }
-        }
-        d.deserialize_any(V)
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct HerdrConfig {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sessions: Vec<HerdrSession>,
-}
-
-/// A session Herdr opens next to the coordinator; `name` is 1 to 32 of `a-z 0-9 - _` not starting with `-`, `kind`
-/// one of [`HERDR_KINDS`] (both checked by `validate`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct HerdrSession {
-    pub name: String,
-    pub kind: String,
-}
-
-/// The programs Herdr may start for a session.
-pub const HERDR_KINDS: [&str; 3] = ["claude", "codex", "opencode"];
-
-/// A Herdr terminal name (`hc run --name`): 1 to 32 bytes of `a-z 0-9 - _`,
-/// not starting with `-` (a leading dash would reach `hc` as an option).
-/// A `tN` address is such a name, so this is also the Herdr address rule.
-pub fn is_herdr_name(s: &str) -> bool {
-    (1..=32).contains(&s.len())
-        && !s.starts_with('-')
-        && s.bytes()
-            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
-}
-
-impl Manifest {
-    /// `herdr: true` or an object: on. Absent or `false`: off.
-    pub fn herdr_enabled(&self) -> bool {
-        !matches!(self.herdr, None | Some(Herdr::Flag(false)))
-    }
-
-    /// The declared sessions; empty for `herdr: true`.
-    pub fn herdr_sessions(&self) -> &[HerdrSession] {
-        match &self.herdr {
-            Some(Herdr::Config(c)) => &c.sessions,
-            _ => &[],
-        }
-    }
+/// Records that a key is there, whatever its value (`~` included).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(d).map(|_| true)
 }
 
 /// Opt-in keys about the sessions of a team: absent or `false`, `link` writes nothing for them.
@@ -230,35 +165,8 @@ impl JournalAccess {
     }
 }
 
-/// Opt-in interface keys: absent or `false`, `link` writes nothing for them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Ui {
-    /// Compile a Claude Code statusLine that shows the flow progress.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub status_line: bool,
-    /// Compile a Claude Code subagent status row that shows the step a subagent holds.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub subagent_status_line: bool,
-    /// Compile a Claude Code mod: a panel beside the chat with the flows and recent documents.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub panel: bool,
-    /// Compile a band above the prompt (in the same mod) that shows the open run.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub flow_band: bool,
-    /// Project folders whose recent Markdown files the panel lists (default `docs`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub documents: Option<Vec<String>>,
-}
-
 fn is_false(b: &bool) -> bool {
     !*b
-}
-
-impl Ui {
-    fn is_default(&self) -> bool {
-        *self == Ui::default()
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

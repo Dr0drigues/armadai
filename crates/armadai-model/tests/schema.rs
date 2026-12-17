@@ -97,3 +97,17 @@ fn template_schema_has_the_agent_keys_all_optional_without_from_nor_vars() {
         ]
     );
 }
+
+#[test]
+fn ui_and_herdr_stay_free_valued_and_deprecated() {
+    let s = parsed("project.schema.json");
+    for key in ["ui", "herdr"] {
+        assert_eq!(s["properties"][key]["deprecated"], true, "{key}");
+        assert!(s["properties"][key].get("type").is_none(), "{key}");
+        assert_eq!(
+            s["properties"][key]["description"],
+            "Removed key: any value is accepted and ignored, with a warning; remove it.",
+            "{key}"
+        );
+    }
+}

@@ -2,7 +2,6 @@ mod config;
 pub(crate) mod flow;
 mod grant;
 mod graph;
-mod herdr;
 pub mod init;
 mod inspect;
 mod journal;
@@ -107,11 +106,6 @@ pub enum Command {
     Journal {
         #[command(subcommand)]
         what: journal::JournalCommand,
-    },
-    /// Open ArmadAI panes in Herdr.app (run it in a terminal of the app)
-    Herdr {
-        #[command(subcommand)]
-        what: herdr::HerdrCommand,
     },
     /// Draw a flow, every flow, or the team (Mermaid, Markdown, DOT, JSON or ASCII)
     #[command(
@@ -466,15 +460,12 @@ pub enum Command {
     /// `.armadai/state/claude/`. Hidden from help.
     #[command(hide = true, name = "__record-flow-event")]
     RecordFlowEvent,
-    /// Internal: called by the Claude Code statusLine that link writes for
-    /// ui.status_line. Reads the status line JSON from stdin (session_id, cwd)
-    /// and prints the line of that session, or nothing. Hidden from help.
+    /// Internal: silent, kept one version for settings.json written by older
+    /// versions (#626). Hidden from help.
     #[command(hide = true, name = "__claude-statusline")]
     ClaudeStatusline,
-    /// Internal: called by the Claude Code subagentStatusLine of the armadai-ui
-    /// plugin. Reads the subagent status line JSON from stdin and prints one
-    /// JSON line per subagent row that holds a step of a run in progress, or
-    /// nothing. Hidden from help.
+    /// Internal: silent, kept one version for settings.json written by older
+    /// versions (#626). Hidden from help.
     #[command(hide = true, name = "__claude-subagent-statusline")]
     ClaudeSubagentStatusline,
 }
@@ -558,7 +549,6 @@ pub fn handle(cli: Cli) -> anyhow::Result<()> {
         } => graph::execute(flow, format, view, open),
         Command::Flow { what } => flow::execute(what),
         Command::Journal { what } => journal::execute(what),
-        Command::Herdr { what } => herdr::execute(what),
         Command::Grant {
             level,
             until,

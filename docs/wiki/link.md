@@ -104,12 +104,7 @@ A link that stays inside `.armadai` is read as before. Only `link` refuses: `val
 | `policy.grants` | per rule of each level, a `PermissionRequest` hook (matcher `Bash`, `if` the rule) running `armadai __claude-grant <level>`, and three `deny` rules owned by link, `Bash(armadai grant *)`, `Edit(/.armadai/state/grants.yaml)` and `Edit(//**/armadai/grants.yaml)`. Reports `policy grants: compiled (PermissionRequest hooks (armadai __claude-grant), one per rule; inactive until armadai grant)` and `grant state guard: compiled (deny rules Bash(armadai grant *), Edit(/.armadai/state/grants.yaml) and Edit(//**/armadai/grants.yaml) in .claude/settings.json)`; other targets `not-compiled (Claude Code only)`. See [Permission levels](#permission-levels-grant) |
 | `sessions.journal: true`, `journal:` of an agent | the lot-journal instructions, see [below](#the-lot-journal-and-the-session-link); reports `journal` and `agent <id> journal`; other targets `not-compiled (Claude Code only)` |
 | `session_link` of a flow | a `### Sessions` section in the root `CLAUDE.md` block; report `flow <id> session link: approximated`; other targets `not-compiled (Claude Code only)` |
-| `herdr` | with `herdr` on, a `session_link` whose `to` is a Herdr address gets an `hc send` instruction in its `### Sessions` paragraph; `link` never calls `hc`. See [Herdr.app](herdr.md) |
 | `native.claude` of project.yaml | top-level keys of `settings.json` |
-| `ui.status_line: true` | the `statusLine` of `.claude/settings.json`, running `armadai __claude-statusline` (chained after the `statusLine` of your user settings, when there is one; a `statusLine` already in the project settings is kept and reported `not-compiled`) |
-| `ui.subagent_status_line: true` | the plugin `armadai-ui` in `.armadai/plugins/armadai-ui/` (`.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, and a `settings.json` whose `subagentStatusLine` runs `armadai __claude-subagent-statusline`), and two entries in `.claude/settings.json`: `extraKnownMarketplaces.armadai-ui` (a `directory` source, `./.armadai/plugins/armadai-ui`) and `enabledPlugins.armadai-ui@armadai-ui: true`. Claude Code loads the plugin once you trust the folder. The plugin is versioned with the project. If you already set one of those two entries to another value, `link` writes no plugin and reports `ui.subagent_status_line` as `not-compiled`, naming the key. `native.claude` may not hold `enabledPlugins` or `extraKnownMarketplaces` with this key (error). Claude Code keeps one `armadai-ui` marketplace per user (`known_marketplaces.json`, under `$CLAUDE_CODE_PLUGIN_CACHE_DIR`, else `$CLAUDE_CONFIG_DIR/plugins`, else `~/.claude/plugins`): when that entry leads somewhere other than this project's plugin (a folder that is gone, another folder, or a `github` source), `link` adds a `ui marketplace` line, `approximated`, with the command that fixes it (`claude plugin marketplace remove armadai-ui`). `link` only reads that file; one that is absent, unreadable or of another shape gives no line. The other targets report `not-compiled (Claude Code only)` |
-| `ui.panel: true` | the mod of the plugin `armadai-ui`: `hooks/hooks.json`, `hooks/register.js` (embedded in the binary, written as is) and `panel.json` (`ui.documents`, default `["docs"]`), plus the plugin and its two `.claude/settings.json` entries when `ui.subagent_status_line` has not already written them (the plugin's own `settings.json` stays that key's). Reported `approximated`: it runs JavaScript and the `armadai` command with your permissions and needs Claude Code 2.1.318 or later. The same rules as for `ui.subagent_status_line` apply to a user value on a plugin key, to a plugin you already have and to `native.claude`. The other targets report `not-compiled (Claude Code only)`. See [Flow status](flow-status.md#panel-mod) |
-| `ui.flow_band: true` | the same mod and plugin as `ui.panel` (the two keys share the files; the mod is written when either is on), and in `panel.json` `"band": true`; without `ui.panel`, `panel.json` is `{"band": true, "pane": false}` (no panel opens, no documents are listed). The mod draws a one-line band above the prompt with the run in progress, refreshed every 2 s. Reported `approximated` (`a band above the prompt drawn by the armadai-ui mod (terminal and Desktop), refreshed from flow status every 2 s`), with the same rules as `ui.panel` for a user value on a plugin key, a plugin you already have and `native.claude`. With both keys on, a mod file left in place is reported under both. The other targets report `not-compiled (Claude Code only)`. See [Flow status](flow-status.md#band-mod) |
 
 ### Running a subagent in a worktree
 
@@ -164,8 +159,6 @@ writes (Claude Code only, the other targets report `not-compiled (Claude Code on
   backtick; `when` is not blank (`invalid-session-link`). Report `flow <id> session link: approximated (instructions in CLAUDE.md;
   Claude Code decides whether to send)`; without a coordinator it is `not-compiled (no coordinator: no CLAUDE.md to render the flow into)`.
 
-With `herdr` on (see [Herdr.app](herdr.md)), the paragraph of a flow whose `to` is a Herdr address tells the model to use `hc send --wait` in a Herdr terminal (`HC_TERMINAL_ID` set) and `SendMessage` otherwise, and its report line becomes `approximated (instructions in CLAUDE.md: hc send in a Herdr terminal, else SendMessage; Claude Code decides whether to send)`; any other `to` keeps the paragraph above.
-
 The session link is **guidance, nothing else**. `link` writes no setting (no `crossSessionInbound`), no permission
 rule for `SendMessage` or `ListAgents`, and no hook; the delegation gate does not judge `SendMessage` either
 ([Policy gate](policy-gate.md#limits)). Whether the model sends the message is its own decision, and no hook of ArmadAI observes it.
@@ -174,26 +167,6 @@ What the target requires, from the documentation of Claude Code (`cross-session-
 - Version: "Cross-session messaging requires Claude Code v2.1.224 or later on macOS and Linux, including Linux inside WSL 2. On native Windows, it requires Claude Code v2.1.234 or later."
 - Names: "A session answers to the name you set with the `/rename` command or the `--name` flag. When you don't set one, Claude Code names the session itself."
 - **A session that bypasses permission prompts holds the messages it receives.** "The receiving session bypasses permission prompts: Claude Code holds each message for your approval. It delivers one only when the sending session identifies itself as also bypassing." In an interactive terminal session Claude Code then opens an approval dialog showing the sender and a preview: Approve delivers that one message, Deny drops it, and a dialog left unanswered past `dialogExpiry` (five minutes by default) is closed and the message dropped. A VS Code, Desktop or `-p` session cannot show the dialog and keeps the message until the same deadline. So the question reaches that session only if someone answers in time; otherwise it expires, and the section falls back on the journal, which is a file. A session that is to receive questions is best run without that mode.
-
-<a id="the-chained-status-line"></a>
-**The chained status line.** `ui.status_line: true` writes the `statusLine` of the project
-(`armadai __claude-statusline`) with `refreshInterval: 5`: the refresh interval of your own status
-line is replaced by ours, 5 seconds, since only one `statusLine` runs. That command first runs your
-user `statusLine` (`$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`; a command of
-the `command` type, not ours) with `sh -c`, the same JSON on stdin and a limit of 3 seconds, then
-prints its output and the flow line on the next row. Failing (non-zero), too slow or with its command missing, your
-bar shows nothing and the flow line ends with two spaces and the marker `[status bar failed]`
-(the marker alone without a flow line); with no user bar there is no marker; the exit code is
-always 0. Only a bar that goes over the 3 seconds has its whole process group killed, so no child of it lingers; a bar that ends in
-time, even one that fails, is left alone, and so is anything it detached. The chain sets
-`ARMADAI_STATUSLINE_CHAINED=1` for your command, so a user bar that is ours does not call itself.
-Unix only (Windows shows the flow line alone, never the marker). The report line is `chained after your user status
-line when there is one`.
-
-Cost, measured on 2026-11-12 with the development binary, `{}` on stdin, an isolated `HOME`: 20
-runs each without a user bar (a median of 11 ms, the first, cold run 699 ms) and with a bar that
-prints `bar` (a median of 25 ms, about 14 ms more); with a bar that sleeps 5 s, 3 runs only, a median
-of 1016 ms (the longest 1026 ms), the 1 s limit then in force plus about 16 ms, never the 5 s (measured before the limit went to 3 s, not repeated). A real bar such as ccstatusline was not measured.
 
 **Commands use `.claude/commands/`**, the format Claude Code documents as merged into skills
 whose files "keep working" (skills page, read on 2026-10-21): a legacy format that may be
@@ -445,22 +418,8 @@ While it is tracked, `init --pack` and `pack update` of a pack installed by copy
 command belongs to no agent). Directories link created are removed once empty, except the
 target root itself (`.claude/`, `.opencode/`…), which `unlink` never removes: it stays, empty.
 
-The files of the `armadai-ui` plugin are the only ones `link` writes under `.armadai/`, and only
-inside `.armadai/plugins/armadai-ui/`, with no symbolic link on the way; `unlink` removes them and
-the folders `link` created, and takes back only the two `settings.json` entries it added (your own
-`enabledPlugins` and `extraKnownMarketplaces` entries stay). On a fresh clone, where the manifest
-is missing, `unlink` leaves the plugin and says so
-(`.armadai/plugins/armadai-ui/ not removed: no manifest records what link wrote there`).
-
-**Clone.** The plugin is versioned, the manifest is not. On a clone, `link` finds the plugin
-already there with no record of it and owns nothing of it, neither its files nor its two
-`settings.json` entries: identical, it reports `ui.subagent_status_line` as `approximated`
-(`existing identical plugin kept, not owned: unlink leaves it`) and `unlink` leaves it whole;
-partial or edited, it writes nothing, reports `not-compiled` naming the first element that
-differs (`existing plugin differs from what link writes at <element>, not owned: link leaves
-it; remove it to let link write it`), and `--force` does not change that. To remove the plugin
-from such a clone, delete the folder and the two entries by hand, or run `unlink` on the
-machine that wrote it.
+`link` and `unlink` remove what an earlier version wrote for the removed `ui` keys (the `statusLine` entry of `.claude/settings.json`
+and the `armadai-ui` plugin), except what you edited since, which they name and leave in place: `link` reports an edited plugin file as `claude: stale .armadai/plugins/armadai-ui/<file>: approximated (stale file left in place: edited since link wrote it)` and `unlink` as `kept <path> (content differs from what link wrote)`; both report an edited `statusLine` as `claude: stale statusLine in .claude/settings.json: approximated (left in place: edited since link wrote it)`. Without a manifest (a fresh clone), the plugin folder stays and the message says so (`.armadai/plugins/armadai-ui/ not removed: no manifest records what link wrote there`).
 
 `--dry-run` writes no manifest. When no usable manifest exists — a fresh clone, a deleted
 `.armadai/`, or a project linked before the manifest existed — `unlink` says so and falls back to a
@@ -519,6 +478,5 @@ version before upgrading.
 ## See Also
 
 - [Project format](project-format.md) — the files `link` reads
-- [Herdr.app](herdr.md) — the opt-in Herdr integration
 - [Policy gate](policy-gate.md) — enforcing the declared topology in Claude Code
 - [Getting Started](getting-started.md) — installation and first steps

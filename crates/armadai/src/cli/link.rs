@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use armadai_model::Project;
 
-use crate::claude_adapter::marketplace_registry;
 use crate::compile::claude_settings::{self, HookEntry};
 use crate::compile::json_keys::JsonKeys;
 use crate::compile::patch::{self, PatchKind, PatchedFile};
@@ -40,16 +39,13 @@ struct Prepared {
     templates: std::collections::BTreeMap<String, String>,
     /// The directory holding the `.armadai/` that was compiled (skills are read there).
     sources: PathBuf,
-    /// The keys that ask for the files of the mod (`ui.panel`, `ui.flow_band`): the report
-    /// lines of those files, when one is left in place.
-    mod_elements: Vec<&'static str>,
 }
 
 impl Prepared {
     /// Where an artifact lands, relative to the project root.
     fn rel(&self, a: &Artifact) -> PathBuf {
         match a.kind {
-            ArtifactKind::Native | ArtifactKind::Plugin => a.path.clone(),
+            ArtifactKind::Native => a.path.clone(),
             _ => self.output_dir.join(&a.path),
         }
     }
@@ -58,6 +54,33 @@ impl Prepared {
         self.previous
             .as_ref()
             .and_then(|p| p.patched.iter().find(|f| f.path == rel))
+    }
+}
+
+/// The two ignored-key warnings, shown by `link` and `unlink`. Exact codes, not an `ignored-`
+/// prefix: `ignored-pack-file` is shown by `init` only (`validate` never emits it).
+fn is_ignored_key(d: &armadai_model::Diagnostic) -> bool {
+    d.severity == armadai_model::Severity::Warning
+        && matches!(d.code, "ignored-ui-key" | "ignored-herdr-key")
+}
+
+/// What `link` shows: `grant-*` (a rule is never granted or is broad) and the two ignored keys.
+fn is_load_warning(d: &armadai_model::Diagnostic) -> bool {
+    is_ignored_key(d)
+        || (d.severity == armadai_model::Severity::Warning && d.code.starts_with("grant-"))
+}
+
+/// Prints the warnings `link` shows: `grant-*` and the two ignored keys.
+pub(crate) fn print_load_warnings(diags: &[armadai_model::Diagnostic]) {
+    for d in diags.iter().filter(|d| is_load_warning(d)) {
+        eprintln!("{}", d.render());
+    }
+}
+
+/// Prints only the two ignored-key warnings: `unlink` never showed `grant-*`.
+pub(crate) fn print_ignored_key_warnings(diags: &[armadai_model::Diagnostic]) {
+    for d in diags.iter().filter(|d| is_ignored_key(d)) {
+        eprintln!("{}", d.render());
     }
 }
 
@@ -71,14 +94,9 @@ pub fn load_project() -> anyhow::Result<(PathBuf, Effective, Project)> {
     let view = effective::open(&root, Vars::Resolve(&env))?;
     match view.load_checked() {
         Ok((p, _)) => {
-            // `load_checked` drops the warnings of a valid project; those of the permission
-            // levels are the ones link is the last chance to show (they say a rule is
-            // never granted, or is broad)
-            for d in view.validate() {
-                if d.severity == armadai_model::Severity::Warning && d.code.starts_with("grant-") {
-                    eprintln!("{}", d.render());
-                }
-            }
+            // `load_checked` drops the warnings of a valid project; `link` is the last
+            // chance to show some of them
+            print_load_warnings(&view.validate());
             Ok((root, view, p))
         }
         Err(ds) => {
@@ -88,18 +106,6 @@ pub fn load_project() -> anyhow::Result<(PathBuf, Effective, Project)> {
             bail!("the project is invalid; nothing was written")
         }
     }
-}
-
-/// The warning when Claude Code's registry sends `armadai-ui` away from this project's
-/// plugin; `None` for any registry that cannot be read or does not say so.
-fn marketplace_warning(root: &Path) -> Option<String> {
-    let file = marketplace_registry::registry_file(&|k| std::env::var(k).ok())?;
-    let text = std::fs::read_to_string(&file).ok()?;
-    // `root` comes from the working directory, already resolved, and link refuses a linked
-    // `.armadai` (a separate write check: "link does not write through it"): this path is
-    // the resolved one
-    let plugin = root.join(compile::PLUGIN_DIR);
-    marketplace_registry::armadai_ui_warning(&file, &text, &plugin)
 }
 
 /// Every path a plain `link` may write, patch or remove, relative to the project root:
@@ -136,15 +142,6 @@ pub fn touched_paths() -> anyhow::Result<Vec<PathBuf>> {
             .all(|c| matches!(c, std::path::Component::Normal(_)))
     });
     Ok(out.into_iter().collect())
-}
-
-/// Take the whole plugin out of the plan: its artifacts, its paths in `all_produced`
-/// and its dotted keys.
-fn drop_plugin(p: &mut Prepared, keys: &mut BTreeMap<String, serde_json::Value>) {
-    p.artifacts.retain(|a| a.kind != ArtifactKind::Plugin);
-    p.all_produced
-        .retain(|r| !r.starts_with(compile::PLUGIN_DIR));
-    keys.retain(|k, _| !claude_settings::is_plugin_key(k));
 }
 
 /// `--target`, else `targets` of project.yaml, else claude.
@@ -205,13 +202,6 @@ fn prepare(
         templates: (project.agents.iter())
             .filter_map(|(id, a)| Some((id.clone(), a.instance.as_ref()?.from.clone())))
             .collect(),
-        mod_elements: [
-            (project.manifest.ui.panel, "ui.panel"),
-            (project.manifest.ui.flow_band, "ui.flow_band"),
-        ]
-        .into_iter()
-        .filter_map(|(on, key)| on.then_some(key))
-        .collect(),
     };
     p.all_produced = p.artifacts.iter().map(|a| p.rel(a)).collect();
 
@@ -266,136 +256,7 @@ fn prepare(
     if target == "claude" {
         let rel = p.output_dir.join("settings.json");
         let hooks = claude_settings::hook_entries(project)?;
-        let mut keys = claude_settings::native_settings(project)?;
-        let ui = &project.manifest.ui;
-        if ui.subagent_status_line || ui.panel || ui.flow_band {
-            let existing = std::fs::read_to_string(root.join(&rel)).ok();
-            let previous = match p.previous_patch(&rel).map(|f| &f.kind) {
-                Some(PatchKind::SettingsHooks(o)) => o.clone(),
-                _ => Default::default(),
-            };
-            let clash =
-                claude_settings::keep_users_plugin(existing.as_deref(), &mut keys, &previous)
-                    .with_context(|| rel.display().to_string())?;
-            // the plugin is link's when an earlier link recorded it (a file entry, or a
-            // value of its settings entries); a plugin found without that record is not
-            let recorded = !previous.plugin.is_empty()
-                || (p.previous.iter().flat_map(|t| &t.entries)).any(|e| {
-                    e.produced_by.kind == manifest::ProducedByKind::Plugin
-                        && e.outcome == Outcome::Created
-                });
-            // one line for each key that asks for the plugin: (status, reason) by key
-            let mut plugin_stays = false;
-            let (sub, panel, band): ((Status, String), (Status, String), (Status, String)) =
-                match clash {
-                    Some(path) => {
-                        // a plugin the settings do not load would be a file nobody reads
-                        drop_plugin(&mut p, &mut keys);
-                        let line = (
-                            Status::NotCompiled,
-                            format!(
-                                "key {path} of .claude/settings.json already has another value; \
-                             link leaves it"
-                            ),
-                        );
-                        (line.clone(), line.clone(), line)
-                    }
-                    None => {
-                        let found = if recorded {
-                            claude_settings::FoundPlugin::Absent
-                        } else {
-                            claude_settings::found_plugin(root, existing.as_deref(), ui)?
-                        };
-                        plugin_stays = matches!(
-                            found,
-                            claude_settings::FoundPlugin::Absent
-                                | claude_settings::FoundPlugin::Identical
-                        );
-                        match found {
-                        claude_settings::FoundPlugin::Absent => (
-                            (
-                                Status::Compiled,
-                                "plugin armadai-ui in .armadai/plugins/armadai-ui, enabled in \
-                                 .claude/settings.json; Claude Code loads it once you trust \
-                                 the folder"
-                                    .to_string(),
-                            ),
-                            (
-                                // never `compiled`: link cannot know whether the mod loads
-                                Status::Approximated,
-                                "mod in .armadai/plugins/armadai-ui: runs JavaScript and the \
-                                 armadai command with your permissions; needs Claude Code \
-                                 2.1.318 or later, off under --safe-mode, disableAllHooks or \
-                                 claude -p"
-                                    .to_string(),
-                            ),
-                            (
-                                Status::Approximated,
-                                "a band above the prompt drawn by the armadai-ui mod (terminal \
-                                 and Desktop), refreshed from flow status every 2 s"
-                                    .to_string(),
-                            ),
-                        ),
-                        claude_settings::FoundPlugin::Identical => {
-                            drop_plugin(&mut p, &mut keys);
-                            let line = (
-                                Status::Approximated,
-                                "existing identical plugin kept, not owned: unlink leaves it"
-                                    .to_string(),
-                            );
-                            (line.clone(), line.clone(), line)
-                        }
-                        claude_settings::FoundPlugin::Differs(element) => {
-                            drop_plugin(&mut p, &mut keys);
-                            let line = (
-                                Status::NotCompiled,
-                                format!(
-                                    "existing plugin differs from what link writes at {element}, \
-                                     not owned: link leaves it; remove it to let link write it"
-                                ),
-                            );
-                            (line.clone(), line.clone(), line)
-                        }
-                    }
-                    }
-                };
-            for (on, element, (status, why)) in [
-                (ui.subagent_status_line, "ui.subagent_status_line", sub),
-                (ui.panel, "ui.panel", panel),
-                (ui.flow_band, "ui.flow_band", band),
-            ] {
-                if on {
-                    p.report.push(target, element, status, Some(&why));
-                }
-            }
-            if plugin_stays && let Some(why) = marketplace_warning(root) {
-                p.report
-                    .push(target, "ui marketplace", Status::Approximated, Some(&why));
-            }
-        }
-        if project.manifest.ui.status_line {
-            let existing = std::fs::read_to_string(root.join(&rel)).ok();
-            let previous = match p.previous_patch(&rel).map(|f| &f.kind) {
-                Some(PatchKind::SettingsHooks(o)) => o.clone(),
-                _ => Default::default(),
-            };
-            let kept =
-                claude_settings::keep_users_status_line(existing.as_deref(), &mut keys, &previous)
-                    .with_context(|| rel.display().to_string())?;
-            let (status, why) = if kept {
-                (
-                    Status::NotCompiled,
-                    ".claude/settings.json already has a statusLine; link leaves it \
-                     (add armadai flow status --line to your own bar instead)",
-                )
-            } else {
-                (
-                    Status::Compiled,
-                    "chained after your user status line when there is one",
-                )
-            };
-            p.report.push(target, "ui.status_line", status, Some(why));
-        }
+        let keys = claude_settings::native_settings(project)?;
         patch::preflight_settings(
             root,
             &rel,
@@ -476,10 +337,6 @@ fn prepare(
         PathBuf::from(".")
     };
     for a in &p.artifacts {
-        if a.kind == ArtifactKind::Plugin {
-            compile::check_plugin_destination(root, &p.rel(a))?;
-            continue;
-        }
         let t = if a.kind == ArtifactKind::Native {
             Path::new(".")
         } else {
@@ -522,7 +379,8 @@ fn prepare(
 }
 
 /// Files the previous link wrote that this one no longer produces: removed while
-/// still exactly what link wrote, otherwise left in place and reported.
+/// still exactly what link wrote, otherwise left in place and reported. The `Plugin` kind
+/// is kept to clean up what versions before #626 wrote.
 fn remove_stale(root: &Path, p: &mut Prepared, produced: &BTreeSet<PathBuf>, dry_run: bool) {
     let Some(prev) = &p.previous else { return };
     let mut lines = Vec::new();
@@ -614,15 +472,6 @@ fn not_written(p: &mut Prepared, root: &Path, path: &Path) {
         manifest::ProducedByKind::Skill => vec![format!("skill {}", a.produced_by.name)],
         manifest::ProducedByKind::Command => vec![format!("command {}", a.produced_by.name)],
         manifest::ProducedByKind::Native => vec![format!("native {}", a.produced_by.name)],
-        manifest::ProducedByKind::Plugin => {
-            // the mod's files belong to the keys that ask for the mod, the rest of the
-            // plugin to the other key
-            if claude_settings::is_mod_file(a.produced_by.name.as_str()) {
-                p.mod_elements.iter().map(|k| k.to_string()).collect()
-            } else {
-                vec!["ui.subagent_status_line".to_string()]
-            }
-        }
         _ => vec![format!("agent {}", a.produced_by.name)],
     };
     let rel = p.rel(a);
@@ -776,6 +625,14 @@ fn write(
                     rel.display().to_string(),
                     Status::Approximated,
                     Some("settings.json reformatted (values and key order kept)"),
+                );
+            }
+            if notes.status_line_kept {
+                p.report.push(
+                    &p.target,
+                    format!("stale statusLine in {}", rel.display()),
+                    Status::Approximated,
+                    Some("left in place: edited since link wrote it"),
                 );
             }
             for h in &notes.kept {
@@ -1289,10 +1146,42 @@ mod tests {
             report: Report::default(),
             templates: BTreeMap::new(),
             sources: sources.path().to_path_buf(),
-            mod_elements: Vec::new(),
         };
         assert_eq!(mode(&dest), 0);
         copy_executable_bits(root.path(), &p);
         assert_ne!(mode(&dest), 0);
+    }
+}
+
+#[cfg(test)]
+mod load_warning_tests {
+    use super::is_load_warning;
+    use armadai_model::{Diagnostic, Severity};
+
+    fn diag(severity: Severity, code: &'static str) -> Diagnostic {
+        Diagnostic {
+            severity,
+            code,
+            file: "p".into(),
+            path: String::new(),
+            line: None,
+            column: None,
+            message: String::new(),
+            hint: None,
+        }
+    }
+
+    #[test]
+    fn only_grant_and_the_two_ignored_key_codes_are_shown() {
+        for (sev, code, want) in [
+            (Severity::Warning, "grant-broad-rule", true),
+            (Severity::Warning, "ignored-ui-key", true),
+            (Severity::Warning, "ignored-herdr-key", true),
+            (Severity::Warning, "ignored-pack-file", false),
+            (Severity::Warning, "unknown-free-agent", false),
+            (Severity::Error, "ignored-ui-key", false),
+        ] {
+            assert_eq!(is_load_warning(&diag(sev, code)), want, "{code}");
+        }
     }
 }

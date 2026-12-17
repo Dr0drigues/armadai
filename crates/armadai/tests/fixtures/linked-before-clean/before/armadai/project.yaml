@@ -1,0 +1,9 @@
+schema_version: 1
+coordinator: lead
+ui: { panel: true, flow_band: true, status_line: true, subagent_status_line: true }
+policy:
+  delegation: strict
+  grants:
+    read-logs:
+      description: Read logs
+      allow: ["Bash(tail *)"]

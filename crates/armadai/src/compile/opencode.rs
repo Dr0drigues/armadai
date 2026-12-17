@@ -284,39 +284,6 @@ fn compile_with(
     }
     super::journal_not_compiled(&mut plan.report, T, project);
     super::session_link_not_compiled(&mut plan.report, T, project);
-    super::herdr_long_commands_not_compiled(&mut plan.report, T, project);
-    if project.manifest.ui.status_line {
-        plan.report.push(
-            T,
-            "ui.status_line",
-            Status::NotCompiled,
-            Some(super::report::UI_CLAUDE_ONLY),
-        );
-    }
-    if project.manifest.ui.subagent_status_line {
-        plan.report.push(
-            T,
-            "ui.subagent_status_line",
-            Status::NotCompiled,
-            Some(super::report::UI_CLAUDE_ONLY),
-        );
-    }
-    if project.manifest.ui.panel {
-        plan.report.push(
-            T,
-            "ui.panel",
-            Status::NotCompiled,
-            Some(super::report::UI_CLAUDE_ONLY),
-        );
-    }
-    if project.manifest.ui.flow_band {
-        plan.report.push(
-            T,
-            "ui.flow_band",
-            Status::NotCompiled,
-            Some(super::report::UI_CLAUDE_ONLY),
-        );
-    }
     if strict {
         plan.report.push(
             T,
