@@ -243,6 +243,31 @@ fn config_has_only_starters_dir() {
     assert!(ok, "{out}{err}");
 }
 
+/// The `herdr` command is gone (#626): clap rejects it and the help does not mention it.
+#[test]
+fn the_herdr_command_is_gone() {
+    let env = Env::new(&[]);
+    for args in [&["herdr", "watch"][..], &["herdr", "open-team"]] {
+        let out = Command::cargo_bin("armadai")
+            .unwrap()
+            .current_dir(env.root())
+            .env("ARMADAI_CONFIG_DIR", env.dir.path().join("config"))
+            .args(args)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {err}");
+        assert!(
+            err.lines()
+                .any(|l| l == "error: unrecognized subcommand 'herdr'"),
+            "{args:?}: {err}"
+        );
+    }
+    let (ok, help, err) = env.run(&["--help"]);
+    assert!(ok, "{err}");
+    assert!(!help.to_lowercase().contains("herdr"), "{help}");
+}
+
 /// A `config/settings.yaml` (any third-party project may have one) no longer
 /// prints a hint to run `armadai init`, which migrated nothing.
 #[test]
