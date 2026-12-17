@@ -1,4 +1,6 @@
-## Unreleased
+## v1.0.0-rc.18 (2026-12-17)
+
+Eighteenth release candidate, a clean-up: the `ui` keys of `project.yaml` and the Herdr integration are removed (#626). Moving from rc.17: a project that still has a `ui:` or `herdr:` key keeps working; `validate`, `link` and `unlink` print one warning per key, so remove it from `.armadai/project.yaml`, and from the `project.yaml` of your packs; run `armadai link` once in each project that an earlier version linked with `ui` on, to remove the status line and the `armadai-ui` plugin it wrote (until then, that status line shows nothing; what you edited since stays and is named); `armadai herdr` no longer exists, and the `herdr-armadai` mod is deleted by hand from your Herdr mods folder.
 
 ### Changed
 
