@@ -113,15 +113,15 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub native: Native,
-    /// Removed key: true when the file carries it (any value); read, ignored and warned about by `validate`.
+    /// Removed key; the field is true when the file carries it, whatever the value.
     #[serde(default, deserialize_with = "present", skip_serializing)]
-    #[schemars(with = "serde_json::Value", extend("deprecated" = true))]
+    #[schemars(with = "serde_json::Value", description = "Removed key: any value is accepted and ignored, with a warning; remove it.", extend("deprecated" = true))]
     pub ui: bool,
     #[serde(default, skip_serializing_if = "Sessions::is_default")]
     pub sessions: Sessions,
     /// Removed key, same as `ui`.
     #[serde(default, deserialize_with = "present", skip_serializing)]
-    #[schemars(with = "serde_json::Value", extend("deprecated" = true))]
+    #[schemars(with = "serde_json::Value", description = "Removed key: any value is accepted and ignored, with a warning; remove it.", extend("deprecated" = true))]
     pub herdr: bool,
 }
 

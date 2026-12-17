@@ -104,5 +104,10 @@ fn ui_and_herdr_stay_free_valued_and_deprecated() {
     for key in ["ui", "herdr"] {
         assert_eq!(s["properties"][key]["deprecated"], true, "{key}");
         assert!(s["properties"][key].get("type").is_none(), "{key}");
+        assert_eq!(
+            s["properties"][key]["description"],
+            "Removed key: any value is accepted and ignored, with a warning; remove it.",
+            "{key}"
+        );
     }
 }

@@ -110,7 +110,7 @@
     },
     "herdr": {
       "deprecated": true,
-      "description": "Removed key, same as `ui`.",
+      "description": "Removed key: any value is accepted and ignored, with a warning; remove it.",
       "writeOnly": true
     },
     "name": {
@@ -166,7 +166,7 @@
     },
     "ui": {
       "deprecated": true,
-      "description": "Removed key: true when the file carries it (any value); read, ignored and warned about by `validate`.",
+      "description": "Removed key: any value is accepted and ignored, with a warning; remove it.",
       "writeOnly": true
     }
   },
