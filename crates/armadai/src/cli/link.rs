@@ -57,6 +57,22 @@ impl Prepared {
     }
 }
 
+/// A warning `link` and `unlink` show: the permission levels (`grant-*`, a rule is never
+/// granted or is broad) and the two ignored keys. Exact codes, not an `ignored-` prefix:
+/// `ignored-pack-file` is shown by `init` only.
+fn is_load_warning(d: &armadai_model::Diagnostic) -> bool {
+    d.severity == armadai_model::Severity::Warning
+        && (d.code.starts_with("grant-")
+            || matches!(d.code, "ignored-ui-key" | "ignored-herdr-key"))
+}
+
+/// Prints the warnings `link` and `unlink` show: `grant-*` and the two ignored keys.
+pub(crate) fn print_load_warnings(diags: &[armadai_model::Diagnostic]) {
+    for d in diags.iter().filter(|d| is_load_warning(d)) {
+        eprintln!("{}", d.render());
+    }
+}
+
 /// The project at or above the current directory, as its effective view (pack
 /// overlay, variables resolved from the environment and the vars files), validated;
 /// diagnostics go to stderr. The view owns the scratch copy: keep it until the writes
@@ -67,14 +83,9 @@ pub fn load_project() -> anyhow::Result<(PathBuf, Effective, Project)> {
     let view = effective::open(&root, Vars::Resolve(&env))?;
     match view.load_checked() {
         Ok((p, _)) => {
-            // `load_checked` drops the warnings of a valid project; those of the permission
-            // levels are the ones link is the last chance to show (they say a rule is
-            // never granted, or is broad)
-            for d in view.validate() {
-                if d.severity == armadai_model::Severity::Warning && d.code.starts_with("grant-") {
-                    eprintln!("{}", d.render());
-                }
-            }
+            // `load_checked` drops the warnings of a valid project; `link` is the last
+            // chance to show some of them
+            print_load_warnings(&view.validate());
             Ok((root, view, p))
         }
         Err(ds) => {
@@ -1128,5 +1139,38 @@ mod tests {
         assert_eq!(mode(&dest), 0);
         copy_executable_bits(root.path(), &p);
         assert_ne!(mode(&dest), 0);
+    }
+}
+
+#[cfg(test)]
+mod load_warning_tests {
+    use super::is_load_warning;
+    use armadai_model::{Diagnostic, Severity};
+
+    fn diag(severity: Severity, code: &'static str) -> Diagnostic {
+        Diagnostic {
+            severity,
+            code,
+            file: "p".into(),
+            path: String::new(),
+            line: None,
+            column: None,
+            message: String::new(),
+            hint: None,
+        }
+    }
+
+    #[test]
+    fn only_grant_and_the_two_ignored_key_codes_are_shown() {
+        for (sev, code, want) in [
+            (Severity::Warning, "grant-broad-rule", true),
+            (Severity::Warning, "ignored-ui-key", true),
+            (Severity::Warning, "ignored-herdr-key", true),
+            (Severity::Warning, "ignored-pack-file", false),
+            (Severity::Warning, "unknown-free-agent", false),
+            (Severity::Error, "ignored-ui-key", false),
+        ] {
+            assert_eq!(is_load_warning(&diag(sev, code)), want, "{code}");
+        }
     }
 }

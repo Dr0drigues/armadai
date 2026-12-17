@@ -18,7 +18,10 @@ pub fn execute(
     crate::cli::link::check_outgoing_links(&root, "unlink", false)?;
     // targets and outputs only: a project that no longer validates can still be unlinked
     let project = match crate::pack::effective::open(&root, crate::pack::effective::Vars::Literal) {
-        Ok(view) => view.load_project().project,
+        Ok(view) => {
+            crate::cli::link::print_load_warnings(&view.validate());
+            view.load_project().project
+        }
         Err(e) => {
             // the pack cannot be read (snapshot missing...): unlink with what the project holds
             let w = crate::cli::style::warn();
