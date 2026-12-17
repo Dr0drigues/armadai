@@ -1,0 +1,5 @@
+steps:
+  plan: { agent: lead }
+  build: { agent: dev }
+links:
+  - { from: plan, to: build }

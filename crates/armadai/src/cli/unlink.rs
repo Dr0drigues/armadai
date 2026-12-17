@@ -778,7 +778,6 @@ fn unlink_via_fallback(
     let plan = compile::compiler_for(target_name, output_dir)?.compile(&project, root, sources)?;
     let target_root = root.join(output_dir);
     let candidates: Vec<(PathBuf, Vec<u8>)> = (plan.artifacts.into_iter())
-        .filter(|a| a.kind != compile::ArtifactKind::Plugin)
         .filter(|a| match agents_filter {
             Some(f) => a.kind != compile::ArtifactKind::Agent || f.contains(&a.produced_by.name),
             None => true,

@@ -1,0 +1,13 @@
+{
+  "name": "armadai-ui",
+  "owner": {
+    "name": "ArmadAI"
+  },
+  "plugins": [
+    {
+      "name": "armadai-ui",
+      "source": ".",
+      "description": "Flow progress from ArmadAI, in Claude Code"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "subagentStatusLine": {
+    "type": "command",
+    "command": "armadai __claude-subagent-statusline"
+  }
+}

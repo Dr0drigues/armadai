@@ -210,39 +210,6 @@ impl Compiler for LegacyCompiler {
         }
         super::journal_not_compiled(r, t, project);
         super::session_link_not_compiled(r, t, project);
-        super::herdr_long_commands_not_compiled(r, t, project);
-        if project.manifest.ui.status_line {
-            r.push(
-                t,
-                "ui.status_line",
-                Status::NotCompiled,
-                Some(super::report::UI_CLAUDE_ONLY),
-            );
-        }
-        if project.manifest.ui.subagent_status_line {
-            r.push(
-                t,
-                "ui.subagent_status_line",
-                Status::NotCompiled,
-                Some(super::report::UI_CLAUDE_ONLY),
-            );
-        }
-        if project.manifest.ui.panel {
-            r.push(
-                t,
-                "ui.panel",
-                Status::NotCompiled,
-                Some(super::report::UI_CLAUDE_ONLY),
-            );
-        }
-        if project.manifest.ui.flow_band {
-            r.push(
-                t,
-                "ui.flow_band",
-                Status::NotCompiled,
-                Some(super::report::UI_CLAUDE_ONLY),
-            );
-        }
         for id in project.automations.keys() {
             r.push(
                 t,

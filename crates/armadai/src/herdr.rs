@@ -45,6 +45,7 @@ fn is_executable(p: &Path) -> bool {
 /// The labels of the `contracts/herdr-armadai/contract.json` contract: the Herdr mod reads them.
 pub(crate) const LABEL_FLOW: &str = "armadai.flow";
 pub(crate) const LABEL_STEP: &str = "armadai.step";
+#[cfg(test)] // only the contract test reads it since #626; the module goes in the next commit
 pub(crate) const LABEL_JOB: &str = "armadai.job";
 
 /// `hc label <terminal> armadai.flow=<flow> armadai.step=<step>`, 2 s at most; every failure

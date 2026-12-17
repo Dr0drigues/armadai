@@ -1,0 +1,120 @@
+version: 1
+targets:
+  claude:
+    linked_at: "2026-12-17T14:28:14Z"
+    root: .claude
+    created_dirs:
+    - .claude/agents
+    entries:
+    - path: .claude/agents/dev.md
+      produced_by:
+        kind: agent
+        name: dev
+      outcome: created
+      digest: sha256:301a881c190fca988883f24f6452004ba15301cef3d9b457fd4edb933f6e2fec
+    - path: .armadai/plugins/armadai-ui/.claude-plugin/marketplace.json
+      produced_by:
+        kind: plugin
+        name: .armadai/plugins/armadai-ui/.claude-plugin/marketplace.json
+      outcome: created
+      digest: sha256:b7422818bf48461f8aa89a121191a4f581a7c3f7f30bd37497cf124f91b84bab
+    - path: .armadai/plugins/armadai-ui/.claude-plugin/plugin.json
+      produced_by:
+        kind: plugin
+        name: .armadai/plugins/armadai-ui/.claude-plugin/plugin.json
+      outcome: created
+      digest: sha256:eb44e1b89be950d919c9423741f1dd105ef6b6de204dc1e20c72c99a418d0c20
+    - path: .armadai/plugins/armadai-ui/settings.json
+      produced_by:
+        kind: plugin
+        name: .armadai/plugins/armadai-ui/settings.json
+      outcome: created
+      digest: sha256:a8e54cc02d6b50851f47c74c52848fedaff1ea1db3f32adfd2ed927e6672b611
+    - path: .armadai/plugins/armadai-ui/hooks/hooks.json
+      produced_by:
+        kind: plugin
+        name: .armadai/plugins/armadai-ui/hooks/hooks.json
+      outcome: created
+      digest: sha256:6b0314a57f8c84971209a0cad132252e30cb98a3501fa8248d45d787dd111ea0
+    - path: .armadai/plugins/armadai-ui/hooks/register.js
+      produced_by:
+        kind: plugin
+        name: .armadai/plugins/armadai-ui/hooks/register.js
+      outcome: created
+      digest: sha256:6893b3e29981345f4ef7a43249fb8cce83330b0907d91500e880e034fc8d99e1
+    - path: .armadai/plugins/armadai-ui/panel.json
+      produced_by:
+        kind: plugin
+        name: .armadai/plugins/armadai-ui/panel.json
+      outcome: created
+      digest: sha256:eab385970df73e982acfae5da583779d9bb3ca3a908acf21654e799b3cf7cfdf
+    patched:
+    - path: CLAUDE.md
+      kind:
+        type: markdown-block
+      created: true
+    - path: .claude/settings.json
+      kind:
+        type: settings-hooks
+        entries:
+        - event: PreToolUse
+          matcher: Agent|Task
+          command: armadai __claude-policy-gate
+        - event: SubagentStart
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: SubagentStop
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: PreToolUse
+          matcher: SubagentHandback
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: UserPromptExpansion
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: PreToolUse
+          matcher: Agent|Task
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: PermissionRequest
+          matcher: Bash
+          command: armadai __claude-grant read-logs
+          native:
+            if: Bash(tail *)
+        keys:
+          statusLine:
+            type: command
+            command: armadai __claude-statusline
+            refreshInterval: 5
+        containers:
+        - hooks.PermissionRequest
+        - hooks.PreToolUse
+        - hooks.SubagentStart
+        - hooks.SubagentStop
+        - hooks.UserPromptExpansion
+        permissions:
+          array_entries:
+            permissions.deny:
+            - Bash(armadai grant *)
+            - Edit(/.armadai/state/grants.yaml)
+            - Edit(//**/armadai/grants.yaml)
+          containers:
+          - permissions
+          - permissions.deny
+        plugin:
+          values:
+            enabledPlugins.armadai-ui@armadai-ui: true
+            extraKnownMarketplaces.armadai-ui:
+              source:
+                source: directory
+                path: ./.armadai/plugins/armadai-ui
+          containers:
+          - enabledPlugins
+          - extraKnownMarketplaces
+      created: false

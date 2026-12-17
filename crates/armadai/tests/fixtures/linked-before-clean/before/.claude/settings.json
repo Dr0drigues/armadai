@@ -1,0 +1,1 @@
+{"model":"user-value","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}
