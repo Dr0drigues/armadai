@@ -59,7 +59,7 @@ impl Prepared {
 
 /// A warning `link` and `unlink` show: the permission levels (`grant-*`, a rule is never
 /// granted or is broad) and the two ignored keys. Exact codes, not an `ignored-` prefix:
-/// `ignored-pack-file` is shown by `init` only.
+/// `ignored-pack-file` is shown by `init` only (`validate` never emits it).
 fn is_load_warning(d: &armadai_model::Diagnostic) -> bool {
     d.severity == armadai_model::Severity::Warning
         && (d.code.starts_with("grant-")

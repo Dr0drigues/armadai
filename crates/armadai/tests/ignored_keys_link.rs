@@ -3,15 +3,21 @@
 
 use assert_cmd::Command;
 
+const PACK_YAML: &str = "schema_version: 1\ncoordinator: lead\npack:\n  name: demo\n  source: https://example.com/packs.git\n  version: '1.0.0'\nui: { panel: true }\nherdr: { sessions: [] }\n";
+
 const YAML: &str =
     "schema_version: 1\ncoordinator: lead\nui: { panel: true }\nherdr: { sessions: [] }\n";
 
 fn run(sub: &str) -> (std::path::PathBuf, tempfile::TempDir, String) {
+    run_with(sub, YAML)
+}
+
+fn run_with(sub: &str, yaml: &str) -> (std::path::PathBuf, tempfile::TempDir, String) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("project");
     std::fs::create_dir_all(root.join(".armadai/agents")).unwrap();
     std::fs::create_dir_all(dir.path().join("home")).unwrap();
-    std::fs::write(root.join(".armadai/project.yaml"), YAML).unwrap();
+    std::fs::write(root.join(".armadai/project.yaml"), yaml).unwrap();
     std::fs::write(
         root.join(".armadai/agents/lead.md"),
         "---\ndescription: Leads\n---\nYou lead.\n",
@@ -30,7 +36,7 @@ fn run(sub: &str) -> (std::path::PathBuf, tempfile::TempDir, String) {
             .output()
             .unwrap()
     };
-    if sub == "unlink" {
+    if sub == "unlink" && yaml == YAML {
         assert!(go("link").status.success());
     }
     let out = go(sub);
@@ -38,13 +44,16 @@ fn run(sub: &str) -> (std::path::PathBuf, tempfile::TempDir, String) {
     (root, dir, String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
-fn want(root: &std::path::Path) -> Vec<String> {
+fn want(root: &std::path::Path, ui: usize, herdr: usize) -> Vec<String> {
     let f = root.join(".armadai/project.yaml");
     let tail = "this key is no longer supported by ArmadAI and is ignored; remove it from .armadai/project.yaml";
     vec![
-        format!("{}:3:1: warning[ignored-ui-key]: ui: {tail}", f.display()),
         format!(
-            "{}:4:1: warning[ignored-herdr-key]: herdr: {tail}",
+            "{}:{ui}:1: warning[ignored-ui-key]: ui: {tail}",
+            f.display()
+        ),
+        format!(
+            "{}:{herdr}:1: warning[ignored-herdr-key]: herdr: {tail}",
             f.display()
         ),
     ]
@@ -61,7 +70,7 @@ fn warning_lines(stderr: &str) -> Vec<String> {
 #[test]
 fn link_prints_the_ignored_key_warnings() {
     let (root, _d, err) = run("link");
-    assert_eq!(warning_lines(&err), want(&root), "{err}");
+    assert_eq!(warning_lines(&err), want(&root, 3, 4), "{err}");
     assert!(!root.join(".armadai/plugins").exists());
     let settings = std::fs::read_to_string(root.join(".claude/settings.json")).unwrap_or_default();
     for k in ["statusLine", "enabledPlugins", "extraKnownMarketplaces"] {
@@ -74,5 +83,12 @@ fn link_prints_the_ignored_key_warnings() {
 #[test]
 fn unlink_prints_the_ignored_key_warnings() {
     let (root, _d, err) = run("unlink");
-    assert_eq!(warning_lines(&err), want(&root), "{err}");
+    assert_eq!(warning_lines(&err), want(&root, 3, 4), "{err}");
+}
+
+#[test]
+fn unlink_prints_the_ignored_key_warnings_when_the_pack_is_unreadable() {
+    let (root, _d, err) = run_with("unlink", PACK_YAML);
+    assert!(err.contains("pack.lock"), "{err}");
+    assert_eq!(warning_lines(&err), want(&root, 7, 8), "{err}");
 }

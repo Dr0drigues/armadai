@@ -26,6 +26,8 @@ pub fn execute(
             // the pack cannot be read (snapshot missing...): unlink with what the project holds
             let w = crate::cli::style::warn();
             anstream::eprintln!("{w}warning: {e:#}{w:#}");
+            // the loader shows no warning of the validator: the ignored keys come from it
+            crate::cli::link::print_load_warnings(&armadai_model::validate(&root));
             armadai_model::load_project(&root).project
         }
     };
