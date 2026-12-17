@@ -466,15 +466,12 @@ pub enum Command {
     /// `.armadai/state/claude/`. Hidden from help.
     #[command(hide = true, name = "__record-flow-event")]
     RecordFlowEvent,
-    /// Internal: called by the Claude Code statusLine that link writes for
-    /// ui.status_line. Reads the status line JSON from stdin (session_id, cwd)
-    /// and prints the line of that session, or nothing. Hidden from help.
+    /// Internal: silent, kept one version for settings.json written by older
+    /// versions (#626). Hidden from help.
     #[command(hide = true, name = "__claude-statusline")]
     ClaudeStatusline,
-    /// Internal: called by the Claude Code subagentStatusLine of the armadai-ui
-    /// plugin. Reads the subagent status line JSON from stdin and prints one
-    /// JSON line per subagent row that holds a step of a run in progress, or
-    /// nothing. Hidden from help.
+    /// Internal: silent, kept one version for settings.json written by older
+    /// versions (#626). Hidden from help.
     #[command(hide = true, name = "__claude-subagent-statusline")]
     ClaudeSubagentStatusline,
 }
