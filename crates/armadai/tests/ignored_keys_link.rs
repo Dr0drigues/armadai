@@ -92,3 +92,13 @@ fn unlink_prints_the_ignored_key_warnings_when_the_pack_is_unreadable() {
     assert!(err.contains("pack.lock"), "{err}");
     assert_eq!(warning_lines(&err), want(&root, 7, 8), "{err}");
 }
+
+/// `unlink` never showed the permission-level warnings (`grant-*`): only the two ignored
+/// keys, even when the project has a broad rule.
+#[test]
+fn unlink_shows_no_grant_warning_but_still_the_ignored_keys() {
+    let yaml = "schema_version: 1\ncoordinator: lead\npolicy:\n  grants:\n    wide:\n      allow: [\"Bash(*)\"]\nui: { panel: true }\nherdr: { sessions: [] }\n";
+    let (root, _d, err) = run_with("unlink", yaml);
+    assert!(!err.contains("grant-"), "{err}");
+    assert_eq!(warning_lines(&err), want(&root, 7, 8), "{err}");
+}

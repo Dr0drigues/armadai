@@ -57,18 +57,29 @@ impl Prepared {
     }
 }
 
-/// A warning `link` and `unlink` show: the permission levels (`grant-*`, a rule is never
-/// granted or is broad) and the two ignored keys. Exact codes, not an `ignored-` prefix:
-/// `ignored-pack-file` is shown by `init` only (`validate` never emits it).
-fn is_load_warning(d: &armadai_model::Diagnostic) -> bool {
+/// The two ignored-key warnings, shown by `link` and `unlink`. Exact codes, not an `ignored-`
+/// prefix: `ignored-pack-file` is shown by `init` only (`validate` never emits it).
+fn is_ignored_key(d: &armadai_model::Diagnostic) -> bool {
     d.severity == armadai_model::Severity::Warning
-        && (d.code.starts_with("grant-")
-            || matches!(d.code, "ignored-ui-key" | "ignored-herdr-key"))
+        && matches!(d.code, "ignored-ui-key" | "ignored-herdr-key")
 }
 
-/// Prints the warnings `link` and `unlink` show: `grant-*` and the two ignored keys.
+/// What `link` shows: `grant-*` (a rule is never granted or is broad) and the two ignored keys.
+fn is_load_warning(d: &armadai_model::Diagnostic) -> bool {
+    is_ignored_key(d)
+        || (d.severity == armadai_model::Severity::Warning && d.code.starts_with("grant-"))
+}
+
+/// Prints the warnings `link` shows: `grant-*` and the two ignored keys.
 pub(crate) fn print_load_warnings(diags: &[armadai_model::Diagnostic]) {
     for d in diags.iter().filter(|d| is_load_warning(d)) {
+        eprintln!("{}", d.render());
+    }
+}
+
+/// Prints only the two ignored-key warnings: `unlink` never showed `grant-*`.
+pub(crate) fn print_ignored_key_warnings(diags: &[armadai_model::Diagnostic]) {
+    for d in diags.iter().filter(|d| is_ignored_key(d)) {
         eprintln!("{}", d.render());
     }
 }

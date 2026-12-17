@@ -19,7 +19,7 @@ pub fn execute(
     // targets and outputs only: a project that no longer validates can still be unlinked
     let project = match crate::pack::effective::open(&root, crate::pack::effective::Vars::Literal) {
         Ok(view) => {
-            crate::cli::link::print_load_warnings(&view.validate());
+            crate::cli::link::print_ignored_key_warnings(&view.validate());
             view.load_project().project
         }
         Err(e) => {
@@ -27,7 +27,7 @@ pub fn execute(
             let w = crate::cli::style::warn();
             anstream::eprintln!("{w}warning: {e:#}{w:#}");
             // the loader shows no warning of the validator: the ignored keys come from it
-            crate::cli::link::print_load_warnings(&armadai_model::validate(&root));
+            crate::cli::link::print_ignored_key_warnings(&armadai_model::validate(&root));
             armadai_model::load_project(&root).project
         }
     };
