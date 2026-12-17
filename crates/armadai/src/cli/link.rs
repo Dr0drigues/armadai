@@ -523,6 +523,7 @@ fn patched_file_goes(root: &Path, prev: &PatchedFile) -> bool {
             .is_some_and(|v| v.as_object().is_some_and(|m| m.is_empty()))
 }
 
+const STATUS_LINE_KEPT: &str = "left in place: edited since link wrote it";
 const SETTINGS_GONE: &str = "removed: link created it and no hook is left";
 const JSON_GONE: &str = "removed: link created it and no owned key is left";
 
@@ -595,7 +596,16 @@ fn write(
         if hooks.is_empty() && keys.is_empty() {
             if let Some(prev) = &prev {
                 let goes = patched_file_goes(root, prev);
+                let bar_kept = crate::cli::unlink::status_line_edited(root, prev);
                 patch::remove_patch(root, &p.output_dir, prev)?;
+                if bar_kept {
+                    p.report.push(
+                        &p.target,
+                        format!("stale statusLine in {}", prev.path.display()),
+                        Status::Approximated,
+                        Some(STATUS_LINE_KEPT),
+                    );
+                }
                 if goes {
                     p.report.push(
                         &p.target,
@@ -632,7 +642,7 @@ fn write(
                     &p.target,
                     format!("stale statusLine in {}", rel.display()),
                     Status::Approximated,
-                    Some("left in place: edited since link wrote it"),
+                    Some(STATUS_LINE_KEPT),
                 );
             }
             for h in &notes.kept {

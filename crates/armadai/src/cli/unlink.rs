@@ -508,17 +508,25 @@ fn target_root_relation(cause: linker::manifest::TrustFailure) -> &'static str {
 /// `link` does (kept to clean up what versions before #626 wrote). Used by the real pass and
 /// by `--dry-run`, which print the same line.
 fn announce_edited_status_line(root: &Path, target_name: &str, f: &patch::PatchedFile) {
-    if let PatchKind::SettingsHooks(owned) = &f.kind
-        && let Some(wrote) = owned.keys.get("statusLine")
-        && let Ok(text) = std::fs::read_to_string(root.join(&f.path))
-        && let Ok(serde_json::Value::Object(doc)) = serde_json::from_str(&text)
-        && doc.get("statusLine").is_some_and(|cur| cur != wrote)
-    {
+    if status_line_edited(root, f) {
         anstream::println!(
             "{target_name}: stale statusLine in {}: approximated (left in place: edited since link wrote it)",
             f.path.display()
         );
     }
+}
+
+/// Whether the `statusLine` recorded as written by `link` in `f` is still in the file but
+/// with another value (so removing `f` leaves it).
+pub(crate) fn status_line_edited(root: &Path, f: &patch::PatchedFile) -> bool {
+    if let PatchKind::SettingsHooks(owned) = &f.kind
+        && let Some(wrote) = owned.keys.get("statusLine")
+        && let Ok(text) = std::fs::read_to_string(root.join(&f.path))
+        && let Ok(serde_json::Value::Object(doc)) = serde_json::from_str(&text)
+    {
+        return doc.get("statusLine").is_some_and(|cur| cur != wrote);
+    }
+    false
 }
 
 /// `--dry-run` rendering for the manifest path — mirrors the fallback's own

@@ -370,3 +370,33 @@ fn unlink_dry_run_announces_an_edited_status_line_only_then_and_changes_nothing(
     write_settings(&env, &settings);
     assert_eq!(count(&dry(&env)), 0);
 }
+
+#[test]
+fn link_names_an_edited_status_line_it_keeps_when_no_armadai_hook_remains() {
+    let count = |stdout: &str| stdout.lines().filter(|l| *l == BAR_LINE).count();
+    let relink = |edit: bool| {
+        let env = Env::new("linked");
+        // no coordinator, no policy, no flow: no ArmadAI hook or key is left to merge
+        std::fs::remove_dir_all(env.root().join(".armadai/flows")).unwrap();
+        std::fs::write(
+            env.root().join(".armadai/project.yaml"),
+            "schema_version: 1\n",
+        )
+        .unwrap();
+        let mut settings = env.settings();
+        if edit {
+            settings["statusLine"]["command"] = Value::String("my-own-bar.sh".into());
+            let path = env.root().join(".claude/settings.json");
+            std::fs::write(path, serde_json::to_string_pretty(&settings).unwrap()).unwrap();
+        }
+        let (code, stdout) = env.run(&["link", "--target", "claude"]);
+        assert_eq!(code, Some(0), "{stdout}");
+        (env, settings, stdout)
+    };
+    let (env, settings, stdout) = relink(true);
+    assert_eq!(env.settings()["statusLine"], settings["statusLine"]);
+    assert_eq!(count(&stdout), 1, "{stdout}");
+    let (env, _, stdout) = relink(false);
+    assert!(env.settings().get("statusLine").is_none());
+    assert_eq!(count(&stdout), 0, "{stdout}");
+}
