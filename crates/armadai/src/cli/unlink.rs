@@ -329,6 +329,19 @@ fn unlink_from_manifest(
                 untrusted += 1;
                 continue;
             }
+            // the `statusLine` an earlier version wrote stays when it was edited since: say so,
+            // as `link` does (kept to clean up what versions before #626 wrote)
+            if let PatchKind::SettingsHooks(owned) = &f.kind
+                && let Some(wrote) = owned.keys.get("statusLine")
+                && let Ok(text) = std::fs::read_to_string(root.join(&f.path))
+                && let Ok(serde_json::Value::Object(doc)) = serde_json::from_str(&text)
+                && doc.get("statusLine").is_some_and(|cur| cur != wrote)
+            {
+                anstream::println!(
+                    "{target_name}: stale statusLine in {}: approximated (left in place: edited since link wrote it)",
+                    f.path.display()
+                );
+            }
             patch::remove_patch(root, &target_root, f)?;
             let m = crate::cli::style::muted();
             anstream::println!("{m}  unpatched {}{m:#}", root.join(&f.path).display());

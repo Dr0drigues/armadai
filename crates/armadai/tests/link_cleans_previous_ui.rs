@@ -283,3 +283,26 @@ fn an_edited_native_key_left_in_place_is_not_reported_as_the_status_line() {
         .collect();
     assert_eq!(named, Vec::<&str>::new(), "{stdout}");
 }
+
+const BAR_LINE: &str = "claude: stale statusLine in .claude/settings.json: approximated (left in place: edited since link wrote it)";
+
+#[test]
+fn unlink_names_an_edited_status_line_it_leaves_and_only_then() {
+    let count = |stdout: &str| stdout.lines().filter(|l| *l == BAR_LINE).count();
+    // edited: kept, and named once
+    let env = Env::new("linked");
+    let mut settings = env.settings();
+    settings["statusLine"]["command"] = Value::String("my-own-bar.sh".into());
+    let path = env.root().join(".claude/settings.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).unwrap()).unwrap();
+    let (code, stdout) = env.run(&["unlink", "--target", "claude"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_eq!(env.settings()["statusLine"], settings["statusLine"]);
+    assert_eq!(count(&stdout), 1, "{stdout}");
+    // untouched: removed, not named
+    let env = Env::new("linked");
+    let (code, stdout) = env.run(&["unlink", "--target", "claude"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert!(env.settings().get("statusLine").is_none());
+    assert_eq!(count(&stdout), 0, "{stdout}");
+}
