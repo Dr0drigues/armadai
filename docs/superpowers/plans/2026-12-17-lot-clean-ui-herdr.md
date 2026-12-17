@@ -30,7 +30,7 @@ Carte du code : relevée le 2026-12-17 par deux passes `Explore` (lecture seule)
 | B. `Option<NativeValue>` | 2 lignes | `ui: ~` donne `None` (pas d'avertissement) ; les étiquettes YAML sont refusées (commentaire de `NativeValue`) ; garde une donnée que rien ne lit |
 | C. retirer les champs et filtrer les clés avant désérialisation | change le chargeur et la vue fusionnée des packs | plus de code, deux chemins (projet, pack) |
 
-**Recommandation : A.** Les noms de champ `ui` et `herdr` restent, donc le message serde des clés connues (`validate_new_format.rs:215`) ne change pas.
+**Recommandation : A.** **Livré (tâche 4, mandat lead 2026-12-17) : forme simplifiée, `pub ui: bool` et `pub herdr: bool` (« clé présente »), lus par `deserialize_with = "present"` (toute valeur sans étiquette, `~` compris, donne `true`), `skip_serializing` ; mesuré équivalent à A. Le bloc ci-dessous est la forme d'origine.** Les noms de champ `ui` et `herdr` restent, donc le message serde des clés connues (`validate_new_format.rs:215`) ne change pas.
 
 ```rust
 /// A key ArmadAI no longer reads: any value is accepted and dropped (`ignored-*-key` warns).
@@ -207,7 +207,7 @@ fn session_runs(/* same, without `strict` */)
 - [ ] `frozen/armadai-audit` : `cargo check --all-targets && cargo test`.
 
 **Tests attendus** (nouveau `crates/armadai-model/tests/ignored_keys.rs`)
-- `ui_and_herdr_of_any_value_warn_once_each` : table de cas, une valeur par cas, distinctes : `ui: { panel: "yes", unknown: [1, 2] }`, `ui: ~`, `ui: 7`, `herdr: true`, `herdr: { sessions: [{ name: "-x", kind: "nope" }] }`, `herdr: "text"` ; pour chacun : aucune erreur, exactement un diagnostic `Warning` de code `ignored-ui-key` (resp. `ignored-herdr-key`), message égal au texte décidé, sur la ligne de la clé. Mutations : (a) remplacer `deserialize_with = "present"` par le désérialiseur par défaut d'`Option` : le cas `~` rougit ; (b) retirer l'`emit` : rouge ; (c) changer un mot du message : rouge. Mesurer en plus `ui: !foo bar` et rapporter le résultat (non bloquant).
+- `ui_and_herdr_of_any_value_warn_once_each` : table de cas, une valeur par cas, distinctes : `ui: { panel: "yes", unknown: [1, 2] }`, `ui: ~`, `ui: 7`, `herdr: true`, `herdr: { sessions: [{ name: "-x", kind: "nope" }] }`, `herdr: "text"` ; pour chacun : aucune erreur, exactement un diagnostic `Warning` de code `ignored-ui-key` (resp. `ignored-herdr-key`), message égal au texte décidé, sur la ligne de la clé. Mutations : (a) remplacer `deserialize_with = "present"` par le désérialiseur `bool` par défaut : `~`, `7` et les maps rougissent ; (b) retirer l'`emit` : rouge ; (c) changer un mot du message : rouge. Mesurer en plus `ui: !foo bar` et rapporter le résultat (non bloquant).
 - `no_ignored_key_warning_without_the_keys` : projet sans `ui`/`herdr` : aucun diagnostic `ignored-*`. Mutation : émettre sans tester la présence : rouge.
 - `the_writer_drops_ui_and_herdr` : lire un `project.yaml` avec les deux clés, réécrire par le writer canonique : texte égal au même projet sans elles. Mutation : retirer `skip_serializing` : rouge (`ui: null` écrit).
 - `a_pack_key_warns_the_same` : si `pack.rs` expose la fusion pure (`merge_manifest_values`), fusionner un pack portant `ui:` sur un projet qui n'en a pas, charger, valider : même avertissement. Mutation : retirer l'`emit` `ui` : rouge.
@@ -226,12 +226,12 @@ fn session_runs(/* same, without `strict` */)
 /// Prints the warnings `link` and `unlink` show: `grant-*` and the two ignored keys.
 pub(crate) fn print_load_warnings(diags: &[armadai_model::Diagnostic])
 ```
-Filtre : `Warning` et (`code.starts_with("grant-")` ou `code == "ignored-ui-key"` ou `code == "ignored-herdr-key"`) ; égalité exacte pour les deux codes (D3). `unlink` appelle `view.validate()` après le chargement et passe le résultat ; sur le chemin de repli (`load_checked`), même appel sur un succès.
+Filtre : `Warning` et (`code.starts_with("grant-")` ou `code == "ignored-ui-key"` ou `code == "ignored-herdr-key"`) ; égalité exacte pour les deux codes (D3). `unlink` affiche une fois, dans `execute` : après `effective::open` sur un succès (`view.validate()`), sinon sur `armadai_model::validate(&root)` ; jamais dans `unlink_via_fallback` (déjà affiché).
 
 **Tests attendus** (dans `crates/armadai/tests`, projet avec `ui:` et `herdr:`)
 - `link_prints_the_ignored_key_warnings` (critère 2) : code 0 ; stderr contient exactement les deux lignes rendues (`file:line:col: warning[ignored-ui-key]: ui: this key …`), une fois chacune ; ni `.armadai/plugins/`, ni `statusLine`/`enabledPlugins`/`extraKnownMarketplaces` dans `settings.json`, ni ligne contenant `hc send` ou `hc run` dans `CLAUDE.md`. Mutation : retirer `ignored-ui-key` du filtre : rouge.
 - `unlink_prints_the_ignored_key_warnings` : idem sur `unlink`. Mutation : retirer l'appel dans `unlink` : rouge.
-- `link_does_not_print_other_ignored_codes` : projet qui produit un `ignored-pack-file` (si un test existant en construit un, le réutiliser) : stderr de `link` inchangé par rapport à avant la tâche. Mutation : filtrer par préfixe `ignored-` : rouge. Si aucun projet de test ne sait produire ce code sans pack réseau, le dire et s'en tenir aux deux premiers tests.
+- Sans objet (mesuré tâche 5) : `ignored-pack-file` n'est émis que par `init`, jamais par `validate` ; le test unitaire du filtre couvre le préfixe. Ancien texte : - `link_does_not_print_other_ignored_codes` : projet qui produit un `ignored-pack-file` (si un test existant en construit un, le réutiliser) : stderr de `link` inchangé par rapport à avant la tâche. Mutation : filtrer par préfixe `ignored-` : rouge. Si aucun projet de test ne sait produire ce code sans pack réseau, le dire et s'en tenir aux deux premiers tests.
 
 **Commit** : `feat(cli): show ignored ui and herdr keys on link and unlink (#626)`
 
