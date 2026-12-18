@@ -190,6 +190,31 @@ fn typed_fields_refuse_what_the_kept_text_makes_a_string() {
     assert!(from_str::<T>("n: 1\nb: tRuE\n").is_err());
 }
 
+/// A quoted number or boolean is a string, and `!str` is an application tag (serde-saphyr 3).
+#[test]
+fn quoted_scalars_are_strings_and_a_local_str_tag_is_refused() {
+    #[derive(Debug, serde::Deserialize)]
+    struct T {
+        n: f64,
+        b: bool,
+    }
+    let t = from_str::<T>("n: 5\nb: true\n").unwrap();
+    assert_eq!((t.n, t.b), (5.0, true));
+    for src in [
+        "n: \"5\"\nb: true\n",
+        "n: '0.5'\nb: true\n",
+        "n: 5\nb: \"true\"\n",
+    ] {
+        assert!(from_str::<T>(src).is_err(), "{src:?}");
+    }
+    let e = from_str::<BTreeMap<String, String>>("a: !str x\n").unwrap_err();
+    assert_eq!(e.to_string(), "unsupported tag `!str` at line 1, column 9");
+    assert_eq!(
+        from_str::<BTreeMap<String, String>>("a: !!str x\n").unwrap()["a"],
+        "x"
+    );
+}
+
 /// `true`, `True` and `TRUE` (and the same spellings of `false`, `null`) keep their type.
 #[test]
 fn canonical_spellings_of_booleans_and_null_keep_their_type() {
