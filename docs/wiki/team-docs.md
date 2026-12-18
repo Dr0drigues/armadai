@@ -16,6 +16,8 @@ read no document.
 ```yaml
 # .armadai/project.yaml
 schema_version: 1
+coordinator: lead        # the agent that gets the short version of the instruction
+targets: [claude, opencode, codex, copilot]
 docs: {}                 # the default folder, docs/team, and no exclusion
 ```
 
@@ -26,14 +28,16 @@ docs: write              # this agent receives the doc-writing instruction
 ---
 ```
 
-Then run `armadai link`. The report gains these lines (Claude Code and OpenCode):
+Then run `armadai link`. With a coordinator and the four targets above, the report gains these
+lines (sorted by target; without a coordinator, the Claude Code line says
+`full text in the agents marked docs: write; no coordinator: no short text`):
 
 ```
-docs: team page: compiled (docs/team/team.md)
 claude: docs instruction: compiled (full text in the agents marked docs: write, short text in CLAUDE.md)
-opencode: docs instruction: compiled (full text in the agents marked docs: write, short text in .opencode/armadai-team.md)
 codex: docs instruction: not-compiled (Claude Code and OpenCode only)
 copilot: docs instruction: not-compiled (Claude Code and OpenCode only)
+docs: team page: compiled (docs/team/team.md)
+opencode: docs instruction: compiled (full text in the agents marked docs: write, short text in .opencode/armadai-team.md)
 ```
 
 Codex and Copilot do not receive the instruction yet (tracked in issue #631); `validate` checks
@@ -111,11 +115,12 @@ docs: kept docs/team/team.md (edited since link wrote it)
 
 ## Not versioned? Pick a folder outside the application
 
-Choose a folder outside the application if the documents must not be versioned in it: ArmadAI never touches git.
+To keep the documents outside the application, make `docs.dir` a symbolic link to a folder
+elsewhere: `validate` reads through the link, and `link` asks before writing through it. (The path
+`docs.dir` itself must stay inside the folder that holds `.armadai`, with no `..` segment; you can
+also add the folder to your ignore rules.)
 
-`docs.dir` must stay inside the folder that holds `.armadai` (no `..` segment). To keep the documents
-out of git, add the folder to your ignore rules, or make it a symbolic link to a folder elsewhere:
-`validate` reads through the link, and `link` asks before writing through it.
+Choose a folder outside the application if the documents must not be versioned in it: ArmadAI never touches git.
 
 ## The header
 
