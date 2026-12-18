@@ -389,7 +389,7 @@ armadai journal show --lot menu --last 20
 armadai journal show --kind decision --json
 ```
 
-`add` takes `--lot <name>` (without it the entry holds for every lot), `--kind decision|state|note`
+`add` takes `--lot <name>` (without it the entry holds for every lot), `--kind decision|state|note|lesson`
 (default `note`; any other value is refused with the list), `--by <name>` (who writes it: 1 to 64 letters, digits, `.`, `_` or
 `-`; the author is declared, not checked) and the text. `show` takes `--lot`, `--kind` (the same list),
 `--last <n>` (default 20) and `--json`; a journal that is empty or absent prints nothing and exits 0.

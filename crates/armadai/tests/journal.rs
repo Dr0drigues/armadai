@@ -161,10 +161,62 @@ fn an_unknown_kind_is_refused_by_clap_with_the_list_and_nothing_is_written() {
     let (code, _, err) = e.run(&e.main(), &["journal", "add", "--kind", "other", "x"]);
     assert_ne!(code, Some(0));
     assert!(
-        err.contains("[possible values: decision, state, note]"),
+        err.contains("[possible values: decision, state, note, lesson]"),
         "{err}"
     );
     assert!(!e.main().join(".armadai/state").exists());
+}
+
+#[test]
+fn add_and_show_a_lesson() {
+    let e = Env::new();
+    let (code, _, _) = e.run(
+        &e.main(),
+        &[
+            "journal",
+            "add",
+            "--lot",
+            "menu",
+            "--kind",
+            "lesson",
+            "--by",
+            "lead",
+            "keep it short",
+        ],
+    );
+    assert_eq!(code, Some(0));
+    e.run(
+        &e.main(),
+        &[
+            "journal", "add", "--lot", "menu", "--kind", "decision", "other",
+        ],
+    );
+    let (code, out, _) = e.run(
+        &e.main(),
+        &["journal", "show", "--kind", "lesson", "--json"],
+    );
+    assert_eq!(code, Some(0));
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let entries = v["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{out}");
+    assert_eq!(entries[0]["kind"], "lesson");
+    assert_eq!(entries[0]["text"], "keep it short");
+    let (_, out, _) = e.run(
+        &e.main(),
+        &["journal", "show", "--kind", "decision", "--json"],
+    );
+    assert!(!out.contains("keep it short"), "{out}");
+}
+
+#[test]
+fn help_lists_lesson() {
+    let e = Env::new();
+    let (code, out, _) = e.run(&e.main(), &["journal", "add", "--help"]);
+    assert_eq!(code, Some(0));
+    assert!(
+        out.contains("[possible values: decision, state, note, lesson]"),
+        "{out}"
+    );
 }
 
 #[test]

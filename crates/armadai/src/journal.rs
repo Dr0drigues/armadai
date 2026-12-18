@@ -34,6 +34,7 @@ pub enum Kind {
     Decision,
     State,
     Note,
+    Lesson,
 }
 
 impl Kind {
@@ -42,6 +43,7 @@ impl Kind {
             Kind::Decision => "decision",
             Kind::State => "state",
             Kind::Note => "note",
+            Kind::Lesson => "lesson",
         }
     }
 }
