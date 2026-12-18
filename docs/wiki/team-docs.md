@@ -107,7 +107,7 @@ docs: kept docs/team/team.md (edited since link wrote it)
   again.
 - A record whose root is not this project (a manifest copied from elsewhere, or edited by hand) is
   not trusted. Nothing is removed, and the report says
-  `docs: stale <path>: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)`.
+  `docs: stale <path>: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)`. That line shows the path as it is recorded, not relative to the project.
 
 ## Not versioned? Pick a folder outside the application
 

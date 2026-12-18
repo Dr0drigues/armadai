@@ -365,11 +365,19 @@ pub fn remove_stale_docs(
 }
 
 /// What `unlink` prints for the lines `remove_stale_docs` reported: its own wording (§5),
-/// the untrusted-record line unchanged.
-pub fn unlink_text(report: &Report) -> String {
+/// the untrusted-record line unchanged. A path is shown relative to `base`, whatever form the
+/// record holds (an absolute path when `.armadai` is shared).
+pub fn unlink_text(base: &Path, report: &Report) -> String {
     let mut out = String::new();
     for l in &report.lines {
-        let path = l.element.strip_prefix("stale ").unwrap_or(&l.element);
+        let recorded = l.element.strip_prefix("stale ").unwrap_or(&l.element);
+        let real = entry_path(base, Path::new(recorded));
+        let shown = [Some(base.to_path_buf()), std::fs::canonicalize(base).ok()]
+            .into_iter()
+            .flatten()
+            .find_map(|b| real.strip_prefix(b).ok().map(Path::to_path_buf))
+            .unwrap_or_else(|| PathBuf::from(recorded));
+        let path = shown.display();
         match l.reason.as_deref() {
             Some(REMOVED) => out.push_str(&format!("docs: removed {path}\n")),
             Some(WOULD_REMOVE) => out.push_str(&format!("docs: would remove {path}\n")),

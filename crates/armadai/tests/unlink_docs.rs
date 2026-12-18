@@ -261,8 +261,13 @@ fn a_linked_armadai_outside_root_unlinks_its_page() {
         1,
     );
     std::fs::write(&path, format!("{head}{docs}")).unwrap();
+    // the dry run and the real run name the page relative to the base, not as recorded
+    let (good, out, err) = run_in(&wt, &main, &["unlink", "--dry-run"]);
+    assert!(good, "{out}{err}");
+    assert!(has(&out, "docs: would remove docs/team/team.md"), "{out}");
     let (good, out, err) = run_in(&wt, &main, &["unlink"]);
     assert!(good, "{out}{err}");
+    assert!(has(&out, REMOVED), "{out}");
     assert!(!page(&main).exists(), "{out}");
     assert!(!main.root.join("docs").exists(), "{out}");
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "victim\n");
