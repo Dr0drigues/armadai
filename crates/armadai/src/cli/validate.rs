@@ -8,7 +8,18 @@ use armadai_core::pack_validation::{Severity, validate_pack};
 /// New format: `.armadai/project.yaml` present. Diagnostics come from `armadai-model`.
 fn execute_new(target_path: &std::path::Path, json: bool) -> anyhow::Result<()> {
     let view = crate::pack::effective::open(target_path, crate::pack::effective::Vars::Literal)?;
-    report(view.validate(), json)
+    let mut ds = view.validate();
+    // `load_checked` fails on any error: a `docs` that does not validate is not read.
+    // Without `docs`, nothing is read.
+    if let Ok((project, _)) = view.load_checked()
+        && let Some(docs) = &project.manifest.docs
+    {
+        ds.extend(crate::docs::check_docs(
+            &crate::docs::project_base(view.root())?,
+            docs,
+        ));
+    }
+    report(ds, json)
 }
 
 /// Print `ds` (text or JSON); an error fails the command.

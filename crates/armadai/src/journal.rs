@@ -124,8 +124,8 @@ fn journal_dir(root: &Path) -> anyhow::Result<JournalDir> {
             return Some(JournalDir::Invalid);
         }
         // a `canonicalize` that fails means no readable project: the default folder
-        let real = std::fs::canonicalize(root.join(".armadai")).ok()?;
-        Some(JournalDir::Named(real.parent()?.join(dir)))
+        let base = crate::docs::project_base(root).ok()?;
+        Some(JournalDir::Named(base.join(dir)))
     })();
     match named {
         Some(n) => Ok(n),

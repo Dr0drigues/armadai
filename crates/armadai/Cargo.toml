@@ -21,6 +21,9 @@ clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 dialoguer = { workspace = true, features = ["fuzzy-select"] }
 
+# Glob matching for docs.exclude (validate)
+glob = "0.3"
+
 # Serialization
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order", "arbitrary_precision"] }

@@ -2,6 +2,7 @@ mod ascii_graph;
 mod claude_adapter;
 mod cli;
 mod compile;
+mod docs;
 mod file_lock;
 mod flow_status;
 mod journal;
