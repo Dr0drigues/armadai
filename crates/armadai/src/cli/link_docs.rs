@@ -223,17 +223,10 @@ pub fn write_docs(
         report.push(KEY, ELEMENT, Status::NotCompiled, Some(&e.to_string()));
         return Ok(());
     }
-    // the record's root: `.` for a page under the project, else the folder that holds it, so
-    // the cleaning and `unlink` trust the absolute entries of a shared `.armadai`
-    let record_root = if step.base == root {
-        Path::new(".")
-    } else {
-        step.base.as_path()
-    };
     let outcomes = manifest::write_files(
         root,
         KEY,
-        record_root,
+        Path::new("."),
         &step.base,
         vec![(
             step.base.join(&step.rel),
