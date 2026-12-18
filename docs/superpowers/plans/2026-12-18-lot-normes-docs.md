@@ -70,7 +70,7 @@ Retenu : **A** (`glob`). Une liste de quelques motifs n'a pas besoin d'ensembles
 
 **Syntaxe vérifiée dans le modèle, sans le crate** : le modèle refuse un motif vide, sur plusieurs lignes, absolu (`/`, `\`, `X:`), avec un segment `..`, contenant `[`, `]`, `{` ou `}` (seuls `*`, `**` et `?` sont des jokers, spec §4.2), ou un `**` qui n'est pas un segment entier (`a**`, `***`). Ce sont exactement les cas où `glob::Pattern::new` échouerait, plus ceux que la spec interdit : un motif que le modèle accepte compile toujours dans le binaire. Le binaire garde tout de même la conversion d'erreur en `invalid-docs-exclude` (jamais de panique), et un test le relie (tâche 3).
 
-**Correspondance** : un fichier est exclu si un motif correspond à son chemin relatif à `dir`, ou à l'un de ses dossiers parents (`journal` exclut tout `journal/`). `team.md` à la racine du dossier n'est jamais exclu.
+**Correspondance** : un fichier est exclu si un motif correspond à son chemin relatif à `dir`, ou à l'un de ses dossiers parents (`journal` exclut tout `journal/`). Un motif qui finit par `/` est lu sans la barre, comme dans `.gitignore` (`old/` vaut `old`) (Dimitri, 2026-12-18, « Retirer la barre (Recommandé) »). `team.md` à la racine du dossier n'est jamais exclu.
 
 ### 2.2 Où vit `team.md` dans le manifeste
 
@@ -246,7 +246,7 @@ Tests (tous dans `armadai-model` sauf mention) et mutation qui doit les faire ro
 | `docs_block_reads_with_defaults` : `docs: {}` donne `dir() == "docs/team"`, `exclude` vide ; `docs: {dir: notes, exclude: [a/**]}` lu à l'égal | `Docs::dir` rend `""` ; retirer `#[serde(default)]` de `exclude` |
 | `an_unknown_docs_key_is_refused` : `docs: {dirr: x}` refusé | retirer `deny_unknown_fields` de `Docs` |
 | `invalid_docs_dir_cases` : une ligne par cas (`""`, `" x"`, `"a\nb"`, `"/abs"`, `"C:x"`, `"../x"`, `"a/../b"`, `".armadai/d"`, `".GIT/d"`) donne exactement un `invalid-docs-dir` ; `"docs/team"`, `"notes"`, `"a.b/c"`, `".armadai-docs"`, `".github/docs"` n'en donnent aucun | supprimer chaque branche du refus, une à une (le cas correspondant rougit) ; refuser le **préfixe** `.armadai` au lieu du segment (`starts_with(".armadai")`) : `.armadai-docs` doit rougir |
-| `invalid_docs_exclude_cases` : `""`, `"/a"`, `"../a"`, `"a/../b"`, `"[ab].md"`, `"{a,b}"`, `"a**"`, `"***"` refusés, avec la raison exacte du §5 ; `"*"`, `"**"`, `"journal/**"`, `"old/*.md"`, `"a?.md"` acceptés | retirer le contrôle des crochets ; accepter `a**` |
+| `invalid_docs_exclude_cases` : `""`, `"/a"`, `"../a"`, `"a/../b"`, `"[ab].md"`, `"{a,b}"`, `"a**"`, `"***"` refusés, avec la raison exacte du §5 ; `"*"`, `"**"`, `"journal/**"`, `"old/*.md"`, `"a?.md"`, `"old/"` acceptés | retirer le contrôle des crochets ; accepter `a**` |
 | `docs_without_writer_warns_only_without_a_writer` : `docs` + aucun `docs: write` → un avertissement exact ; + un agent `docs: write` → aucun ; sans `docs` → aucun | inverser la condition ; ne compter que les agents non rendus depuis un modèle |
 | `docs_write_reads_and_rewrites` : un agent `docs: write` relu et réécrit à l'identique ; `docs: read` refusé | retirer `docs` de l'écrivain |
 | `a_template_passes_docs_to_its_instance` | ne pas recopier `docs` au rendu |
@@ -307,11 +307,16 @@ Fichiers : `crates/armadai/Cargo.toml`, `Cargo.lock`, `crates/armadai/src/docs.r
 pub fn project_base(root: &Path) -> anyhow::Result<PathBuf>;   // extracted from journal.rs:127-128, journal.rs calls it
 pub struct Excludes(Vec<glob::Pattern>);
 impl Excludes {
-    pub fn new(patterns: &[String]) -> Result<Self, (String, String)>; // (pattern, glob error) -> invalid-docs-exclude
+    pub fn new(patterns: &[String]) -> Result<Self, (String, String)>; // trailing `/` dropped (`old/` = `old`); (pattern, glob error) -> invalid-docs-exclude
     pub fn excludes(&self, rel: &Path) -> bool; // the path or one of its parents; never `team.md` at the root
 }
-/// Every `*.md` under `dir`, sorted, symbolic links not followed, minus the excluded ones.
-pub fn documents(dir: &Path, ex: &Excludes) -> std::io::Result<Vec<PathBuf>>;
+/// What `documents` finds: a document to check, or a path it could not read.
+pub type Found = Result<PathBuf, (PathBuf, std::io::Error)>;
+/// Every `*.md` under `dir`, sorted by path, minus the excluded ones. A symbolic link to a
+/// `.md` file is a document (read through the link); a symbolic link to a folder is never
+/// entered. A file or folder that cannot be read is an `Err` naming exactly it; the rest is
+/// still listed. A missing `dir` has none.
+pub fn documents(dir: &Path, ex: &Excludes) -> Vec<Found>;
 pub fn check_docs(base: &Path, docs: &armadai_model::Docs) -> Vec<armadai_model::Diagnostic>;
 // effective.rs
 pub fn root(&self) -> &Path;
@@ -329,12 +334,15 @@ Tests :
 | Test | Mutation |
 |---|---|
 | `the_lock_gains_one_package` : rapport de mesure (sortie de `git diff --stat Cargo.lock` et blocs ajoutés), pas un test | (mesure) |
-| `exclude_patterns` (unitaire) : `journal/**` exclut `journal/a.md` et `journal/x/b.md` ; `old/*.md` exclut `old/a.md`, pas `old/x/a.md` ; `a?.md` exclut `ab.md`, pas `abc.md` ; `journal` exclut `journal/a.md` ; `**` n'exclut pas `team.md` | `require_literal_separator: false` (`old/x/a.md` exclu) ; ne pas tester les parents ; retirer l'exception `team.md` |
+| `exclude_patterns` (unitaire) : `journal/**` exclut `journal/a.md` et `journal/x/b.md` ; `old/*.md` exclut `old/a.md`, pas `old/x/a.md` ; `a?.md` exclut `ab.md`, pas `abc.md` ; `journal` exclut `journal/a.md` ; `**` n'exclut pas `team.md` ; `old/` exclut `old`, `old/a.md` et `old/x/b.md`, pas `older/a.md` | `require_literal_separator: false` (`old/x/a.md` exclu) ; ne pas tester les parents ; retirer l'exception `team.md` ; ne pas retirer la barre finale (`old/` n'exclut plus rien) |
 | `every_model_valid_pattern_compiles` : les motifs acceptés par `docs_exclude_problem` dans les tests de la tâche 1 passent `Excludes::new` | (relie modèle et crate ; mutation : accepter `[` dans le modèle, le test rougit) |
 | `validate_without_docs_reads_no_document` (intégration, `tests/`) : projet sans `docs` avec un `docs/team/x.md` sans en-tête → sortie de `validate` identique à celle d'avant (comparée à une chaîne exacte) (critère 1) | appeler `check_docs` sans `docs` (défaut) |
 | `validate_reports_doc_errors` : `docs: {}` + `docs/team/bad.md` (`etat: en-cours`) → ligne exacte `docs/team/bad.md:…: error[doc-bad-state]: …`, sortie 1 (critères 5) | ne pas ajouter les diagnostics des docs |
 | `an_excluded_file_is_not_reported` : même fichier, `exclude: [old/**]` placé sous `old/` → 0 ; sans motif → 1 (critère 6) | ignorer `exclude` |
 | `subfolders_are_checked` : `docs/team/a/b/c.md` cassé → signalé | lire le dossier sans récursion |
+| `an_unreadable_subfolder_names_itself_and_the_rest_is_checked` (unix, droits retirés) : `docs/team/locked/` illisible → un `doc-missing-header` exact `docs/team/locked cannot be read: …`, et un livrable cassé voisin est signalé | nommer la racine au lieu du dossier fautif ; abandonner au premier chemin illisible |
+| `an_unreadable_file_names_itself_and_the_rest_is_checked` (unix) : `docs/team/x.md` illisible → `docs/team/x.md cannot be read: …`, le voisin cassé signalé | abandonner au premier chemin illisible ; nommer le dossier au lieu du fichier |
+| `a_linked_file_is_checked_and_a_linked_folder_is_not_entered` (unix) : `l.md` lien vers un `.md` cassé hors du dossier → signalé ; `ld` lien vers un dossier contenant un `.md` cassé → rien | ignorer les fichiers liés ; suivre les dossiers liés |
 | `a_pack_docs_is_read_from_the_real_project` : pack déclare `docs: {dir: notes}`, projet sans `docs` → `notes/x.md` du vrai projet contrôlé | lire depuis `sources` |
 | `docs_dir_is_relative_to_the_resolved_armadai` (unix) : `.armadai` lien vers un autre dossier → le dossier de docs est sous le parent de la cible | utiliser `root` au lieu de `project_base` |
 | `json_output_carries_doc_diagnostics` : `validate --json` contient l'objet exact du diagnostic | (ne rien filtrer en `--json`) |
@@ -356,7 +364,7 @@ Tests :
 |---|---|
 | `add_and_show_a_lesson` : `journal add --kind lesson "x"` puis `show --kind lesson` → la ligne exacte ; `show --kind decision` ne la rend pas (critère 9) | `as_str` de `Lesson` rend `"note"` |
 | `help_lists_lesson` : la ligne `--kind` de `journal add --help` contient la liste exacte `[possible values: decision, state, note, lesson]` | retirer `Lesson` |
-| `a_journal_written_before_reads_back` : fixture JSONL d'avant le lot (genres `decision`, `state`, `note`, et un genre inconnu) → `show` rend les 4 entrées | (existant s'il y en a un ; sinon nouveau, mutation : fermer le genre en lecture) |
+| `a_line_written_by_the_first_version_is_read_back_unchanged` (intégration, existant) et `unreadable_lines_are_skipped_and_unknown_kinds_shown` (unitaire, existant) : un journal d'avant le lot, genres inconnus compris, se relit | fermer le genre en lecture |
 
 Commit : `feat(journal): add the lesson kind`
 
@@ -479,6 +487,8 @@ Fichiers : `docs/wiki/team-docs.md` (nouveau), `docs/wiki/SUMMARY.md`, `docs/wik
 
 Étapes :
 - [ ] Page `team-docs.md` avec les titres du §5, la phrase de « Lessons in the journal » et la table de passage des états de « Adopting an existing folder » (§5, mot pour mot), la note sur les dossiers non versionnés, l'adoption sur un dossier existant (`exclude`, migration des clés françaises), le journal local (R7), le conseil « rédacteur sans shell », la limite « docs contrôlés seulement si le projet est valide ».
+- [ ] Section « Excluding files » : pour exclure un dossier entier, écrire `data` plutôt que `data/**`, car `x/**` ne couvre pas le dossier `x` lui-même, qui reste ouvert et est signalé s'il est illisible ; `old/` vaut `old`. L'exemple d'adoption exclut `decisions`, `data`, `scripts`, `runs`.
+- [ ] Section « The folder » : `docs.dir` peut être lui-même un lien symbolique ; `validate` le lit à travers lui, seul `link` demande une confirmation (`--confirm-docs` sans terminal). Un lien vers un fichier `.md` dans le dossier est contrôlé ; un lien vers un dossier n'est pas parcouru.
 - [ ] `CHANGELOG.md` : section `## Unreleased` en tête, entrée du §5 (issue #632).
 - [ ] `link.md` : `--confirm-docs` dans la liste des options de `link`, avec la phrase « `--force` does not confirm the team page ».
 - [ ] Recherche des noms de l'équipe d'origine dans le diff complet de la branche (liste donnée par `lead`) : 0 résultat, sortie rapportée (critère 10).
@@ -660,7 +670,7 @@ Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « O
 | 6. exclusion et motifs invalides | 1, 3 | `invalid_docs_exclude_cases`, `exclude_patterns`, `an_excluded_file_is_not_reported` |
 | 7. `docs.dir` invalide | 1 | `invalid_docs_dir_cases` |
 | 8. `docs-without-writer`, aucun avertissement de shell | 1 | `docs_without_writer_warns_only_without_a_writer` (et aucun code `*shell*` nouveau) |
-| 9. `lesson` | 4 | `add_and_show_a_lesson`, `a_journal_written_before_reads_back` |
+| 9. `lesson` | 4 | `add_and_show_a_lesson`, `a_line_written_by_the_first_version_is_read_back_unchanged`, `unreadable_lines_are_skipped_and_unknown_kinds_shown` (unitaire) |
 | 10. wiki, table, schémas, CHANGELOG, rien de privé | 1, 2, 8 | `committed_schemas_are_up_to_date` ; relevés de la tâche 8 |
 | Décision du cadre (hors critères comptés de la spec) : conflit de page demandé au terminal, sinon `not-compiled` ; accord par `--confirm-docs`, jamais par `--force` | 6, 7 | `foreign_team_md_without_terminal`, `confirm_docs_writes_without_asking`, `force_is_no_consent_for_docs`, `symlinked_docs_dir`, `confirm_docs_flag_at_the_binary`, `force_flag_at_the_binary_is_no_consent` |
 
@@ -670,7 +680,7 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 
 1. **Link** : projet jetable (`init`), `docs: {}`, un agent `docs: write` ; `armadai link --target claude` puis `--target opencode`. Attendu : lignes `docs: team page: compiled …` et `docs instruction` ; tête de `team.md` affichée. Capture : rapport + 15 premières lignes de `team.md`.
 2. **En-tête cassé** : `docs/team/2026-12-18-demo-x.md` avec `etat: en-cours` ; `armadai validate`. Attendu : `error[doc-bad-state]`, sortie 1. Capture : la sortie.
-3. **Exclusion** : déplacer le fichier sous `old/`, `exclude: ["old/**"]` ; `validate`. Attendu : 0 erreur. Capture : la sortie.
+3. **Exclusion** : déplacer le fichier sous `old/`, `exclude: ["old"]` ; `validate`. Attendu : 0 erreur. Capture : la sortie.
 4. **Conflit** : `team.md` réécrit à la main ; `armadai link < /dev/null` (sans terminal) → ligne `not-compiled` qui cite `--confirm-docs` ; `armadai link --force < /dev/null` → même ligne, fichier inchangé ; puis, à la main dans le terminal de Dimitri, `armadai link` → la question, répondre non. Capture : les trois sorties. (Seule étape interactive.)
 5. **Unlink** : remettre `team.md` par `armadai link --confirm-docs` (attendu : `compiled`), ajouter un livrable valide, `armadai unlink` (toutes cibles). Attendu : `team.md` retiré, livrable et dossier laissés. Capture : `unlink` + liste du dossier.
 6. **Volume** (R3) : 300 livrables valides générés, `time armadai validate`. `OBSERVED:` la durée. Capture : la ligne de temps.
@@ -691,5 +701,7 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 6. Textes du §5 : validés tels quels avec ces changements ; issue du lot #632 (Dimitri, « Validés tels quels (Recommandé) »).
 
 7. Relecture du pilote de l'équipe d'origine : ajouts à la consigne complète (« Oui, ces ajouts (Recommandé) »), « (or have an agent run it) » à la version courte et phrase des leçons au wiki (« Oui, les deux (Recommandé) »), table de passage des états au wiki (« Oui, une table (Recommandé) ») ; tous reportés au §5.
+
+8. Motif `docs.exclude` finissant par `/` : lu sans la barre (« Retirer la barre (Recommandé) ») ; chemin illisible sous `doc-missing-header` (« Garder ce code (Recommandé) ») ; lien vers un fichier lu (« Lire le fichier lié (Recommandé) »).
 
 Aucune question ouverte.
