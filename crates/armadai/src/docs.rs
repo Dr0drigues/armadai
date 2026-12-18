@@ -204,6 +204,7 @@ mod tests {
         for p in [
             "journal/**",
             "old/*.md",
+            "old/",
             "a?.md",
             "**",
             "**/x.md",

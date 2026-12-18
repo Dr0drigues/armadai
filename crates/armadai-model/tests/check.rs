@@ -1928,7 +1928,14 @@ fn invalid_docs_exclude_cases() {
             "{bad}"
         );
     }
-    for ok in ["\"*\"", "\"**\"", "journal/**", "old/*.md", "\"a?.md\""] {
+    for ok in [
+        "\"*\"",
+        "\"**\"",
+        "journal/**",
+        "old/*.md",
+        "old/",
+        "\"a?.md\"",
+    ] {
         let ds = docs_diags(&format!("docs:\n  exclude: [{ok}]\n"), PLAIN);
         assert!(
             ds.iter().all(|d| d.code != "invalid-docs-exclude"),

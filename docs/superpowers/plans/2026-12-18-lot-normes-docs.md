@@ -340,9 +340,9 @@ Tests :
 | `validate_reports_doc_errors` : `docs: {}` + `docs/team/bad.md` (`etat: en-cours`) → ligne exacte `docs/team/bad.md:…: error[doc-bad-state]: …`, sortie 1 (critères 5) | ne pas ajouter les diagnostics des docs |
 | `an_excluded_file_is_not_reported` : même fichier, `exclude: [old/**]` placé sous `old/` → 0 ; sans motif → 1 (critère 6) | ignorer `exclude` |
 | `subfolders_are_checked` : `docs/team/a/b/c.md` cassé → signalé | lire le dossier sans récursion |
-| `an_unreadable_subfolder_names_itself_and_the_rest_is_checked` (unix, droits retirés) : `docs/team/locked/` illisible → un `doc-missing-header` exact `docs/team/locked cannot be read: …`, et un livrable cassé voisin est signalé | nommer la racine au lieu du dossier fautif ; abandonner au premier chemin illisible |
+| `an_unreadable_subfolder_names_itself_and_the_rest_is_checked` (unix, droits retirés) : `docs/team/sub/` illisible → un `doc-missing-header` exact `docs/team/sub cannot be read: …`, et un livrable cassé voisin est signalé | nommer la racine au lieu du dossier fautif ; abandonner au premier chemin illisible |
 | `an_unreadable_file_names_itself_and_the_rest_is_checked` (unix) : `docs/team/x.md` illisible → `docs/team/x.md cannot be read: …`, le voisin cassé signalé | abandonner au premier chemin illisible ; nommer le dossier au lieu du fichier |
-| `a_linked_file_is_checked_and_a_linked_folder_is_not_entered` (unix) : `l.md` lien vers un `.md` cassé hors du dossier → signalé ; `ld` lien vers un dossier contenant un `.md` cassé → rien | ignorer les fichiers liés ; suivre les dossiers liés |
+| `a_linked_file_is_checked_and_a_linked_folder_is_not_entered` (unix) : `linked.md` lien vers un `.md` cassé hors du dossier → signalé ; `dir` lien vers un dossier contenant un `.md` cassé → rien | ignorer les fichiers liés ; suivre les dossiers liés |
 | `a_pack_docs_is_read_from_the_real_project` : pack déclare `docs: {dir: notes}`, projet sans `docs` → `notes/x.md` du vrai projet contrôlé | lire depuis `sources` |
 | `docs_dir_is_relative_to_the_resolved_armadai` (unix) : `.armadai` lien vers un autre dossier → le dossier de docs est sous le parent de la cible | utiliser `root` au lieu de `project_base` |
 | `json_output_carries_doc_diagnostics` : `validate --json` contient l'objet exact du diagnostic | (ne rien filtrer en `--json`) |
