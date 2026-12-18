@@ -1,0 +1,52 @@
+version: 1
+targets:
+  claude:
+    linked_at: "2026-01-01T00:00:00Z"
+    root: .claude
+    created_dirs:
+    - .claude/agents
+    entries:
+    - path: .claude/agents/dev.md
+      produced_by:
+        kind: agent
+        name: dev
+      outcome: created
+      digest: sha256:e82b214cfa9f564cfd7c9b3b7a8c54eea62cbcdb0a07fea29d52f51cf9846b8c
+    patched:
+    - path: CLAUDE.md
+      kind:
+        type: markdown-block
+      created: true
+    - path: .claude/settings.json
+      kind:
+        type: settings-hooks
+        entries:
+        - event: SubagentStart
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: SubagentStop
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: PreToolUse
+          matcher: SubagentHandback
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: UserPromptExpansion
+          command: armadai __record-flow-event
+          native:
+            async: true
+        - event: PreToolUse
+          matcher: Agent|Task
+          command: armadai __record-flow-event
+          native:
+            async: true
+        containers:
+        - hooks
+        - hooks.PreToolUse
+        - hooks.SubagentStart
+        - hooks.SubagentStop
+        - hooks.UserPromptExpansion
+      created: true

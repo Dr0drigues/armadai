@@ -6,6 +6,7 @@ pub mod init;
 mod inspect;
 mod journal;
 mod link;
+mod link_docs;
 mod list;
 mod migrate;
 mod models;
@@ -573,7 +574,16 @@ pub fn handle(cli: Cli) -> anyhow::Result<()> {
             agents,
             json,
             adopt_hooks,
-        } => link::execute(target, dry_run, force, output, agents, json, adopt_hooks),
+        } => link::execute(
+            target,
+            dry_run,
+            force,
+            output,
+            agents,
+            json,
+            adopt_hooks,
+            false,
+        ),
         Command::Unlink {
             target,
             dry_run,

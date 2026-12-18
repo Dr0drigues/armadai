@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use armadai_model::Project;
 
+use super::link_docs;
 use crate::compile::claude_settings::{self, HookEntry};
 use crate::compile::json_keys::JsonKeys;
 use crate::compile::patch::{self, PatchKind, PatchedFile};
@@ -133,6 +134,13 @@ pub fn touched_paths() -> anyhow::Result<Vec<PathBuf>> {
             out.extend(m.entries.iter().map(|e| e.path.clone()));
             out.extend(m.patched.iter().map(|f| f.path.clone()));
         }
+    }
+    // the team page, and what the last link recorded for it
+    if let Some(d) = &project.manifest.docs {
+        out.insert(Path::new(d.dir().trim_end_matches('/')).join("team.md"));
+    }
+    if let manifest::Lookup::Found(t) = manifest::lookup_target(&root, "docs") {
+        out.extend(t.entries.iter().map(|e| e.path.clone()));
     }
     out.insert(PathBuf::from(".armadai/link-manifest.yaml"));
     out.insert(PathBuf::from(".armadai/.gitignore"));
@@ -951,6 +959,8 @@ pub(crate) fn check_outgoing_links(root: &Path, verb: &str, note: bool) -> anyho
     Ok(())
 }
 
+// one argument per flag of `armadai link`
+#[allow(clippy::too_many_arguments)]
 pub fn execute(
     targets: Vec<crate::linker::LinkTarget>,
     dry_run: bool,
@@ -959,6 +969,8 @@ pub fn execute(
     agents: Option<Vec<String>>,
     json: bool,
     adopt_hooks: bool,
+    // `--confirm-docs`: the flag itself is wired by the next task; callers pass false
+    confirm_docs: bool,
 ) -> anyhow::Result<()> {
     let found = compile::find_project(&std::env::current_dir()?)?;
     manifest::warn_if_tracked(&found);
@@ -993,6 +1005,26 @@ pub fn execute(
         eprintln!("{note}");
     }
 
+    // the team page: planned with the targets, before the first write (not with `--agents`)
+    let mut docs_report = Report::default();
+    let docs_step = match (&project.manifest.docs, agents.is_some()) {
+        (Some(docs), false) => {
+            let base = link_docs::base_of(&root)?;
+            // the terminal questions are wired by the next task: without them a conflict is
+            // never accepted here, only by `confirm_docs`
+            let consent = link_docs::Consent {
+                confirm: confirm_docs,
+                dry_run,
+                interactive: false,
+            };
+            let mut ask = |_: &str| -> anyhow::Result<bool> { Ok(false) };
+            Some(link_docs::plan_docs(
+                &root, &base, docs, &project, consent, &mut ask,
+            ))
+        }
+        _ => None,
+    };
+
     let mut lines = Vec::new();
     if dry_run {
         let mut skips = Vec::new();
@@ -1023,6 +1055,11 @@ pub fn execute(
                         .push(&target, element, Status::Compiled, Some(JSON_GONE));
                 }
             }
+        }
+        if let Some(step) = &docs_step {
+            link_docs::dry_run_lines(step, &mut lines, &mut docs_report);
+        } else if project.manifest.docs.is_none() && agents.is_none() {
+            link_docs::remove_stale_docs(&root, true, &mut docs_report)?;
         }
         for (p, skipped) in prepared.iter().zip(&skips) {
             lines.push(format!(
@@ -1087,12 +1124,18 @@ pub fn execute(
         for p in &mut prepared {
             write(&root, p, force, adopt_hooks, &mut lines)?;
         }
+        if let Some(step) = &docs_step {
+            link_docs::write_docs(&root, step, &mut lines, &mut docs_report)?;
+        } else if project.manifest.docs.is_none() && agents.is_none() {
+            link_docs::remove_stale_docs(&root, false, &mut docs_report)?;
+        }
     }
 
     let mut report = Report::default();
     for p in prepared {
         report.lines.extend(p.report.lines);
     }
+    report.lines.extend(docs_report.lines);
     if json {
         println!("{}", serde_json::to_string_pretty(&report.to_json())?);
     } else {
