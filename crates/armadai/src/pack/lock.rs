@@ -993,7 +993,7 @@ mod tests {
         std::fs::write(&p, "format: 1\n\"\u{202e}k\": 1\n").unwrap();
         assert_eq!(
             read_file(&p, "shown.lock").unwrap_err().to_string(),
-            "shown.lock: unknown field `\\u{202e}k`, expected one of format, pack, source, resolved, standards at line 2, column 1"
+            "shown.lock: unknown field `\\u{202e}k`, expected one of `format`, `pack`, `source`, `resolved`, `standards` at line 2, column 1"
         );
     }
 

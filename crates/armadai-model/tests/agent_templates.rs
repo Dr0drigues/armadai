@@ -378,7 +378,7 @@ fn unknown_key_of_the_template_is_reported_on_the_template() {
             "invalid-yaml",
             "checker.md".into(),
             Some(3),
-            "unknown field `bogus`, expected one of description, title, tier, temperature, tags, skills, slots, capabilities, journal, native".into(),
+            "unknown field `bogus`, expected one of `description`, `title`, `tier`, `temperature`, `tags`, `skills`, `slots`, `capabilities`, `journal`, `native`".into(),
             None,
         )]
     );

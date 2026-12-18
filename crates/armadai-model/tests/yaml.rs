@@ -170,20 +170,56 @@ fn kept_text_with_an_apostrophe_reads_unchanged() {
     }
 }
 
-/// A typed number field reads the kept text as saphyr reads it: `1_000`, `0X10` and
-/// `0b1_0` are accepted there (the previous reader refused them). Since serde-saphyr 2.1 a
-/// boolean accepts only the six YAML 1.2 Core spellings: `tRuE` is refused.
+/// A typed number field refuses the kept text, as the previous reader did: `1_000`, `0X10`
+/// and `0b1_0` stay text (serde-saphyr 3 reads a quoted scalar as a string, never a number),
+/// while a plain `1000` is a number. A boolean accepts only the six YAML 1.2 Core spellings:
+/// `tRuE` is refused.
 #[test]
-fn typed_fields_accept_what_saphyr_parses_from_kept_text() {
-    #[derive(serde::Deserialize)]
+fn typed_fields_refuse_what_the_kept_text_makes_a_string() {
+    #[derive(Debug, serde::Deserialize)]
     struct T {
-        n: Vec<u32>,
+        n: u32,
         b: bool,
     }
-    let t: T = from_str("n: [1_000, 0X10, 0b1_0]\nb: TRUE\n").unwrap();
-    assert_eq!(t.n, [1000, 16, 2]);
-    assert!(t.b);
-    assert!(from_str::<T>("n: []\nb: tRuE\n").is_err());
+    let t: T = from_str("n: 1000\nb: TRUE\n").unwrap();
+    assert_eq!((t.n, t.b), (1000, true));
+    for n in ["1_000", "0X10", "0b1_0"] {
+        let e = from_str::<T>(&format!("n: {n}\nb: true\n")).unwrap_err();
+        assert_eq!(e.to_string(), "invalid u32 at line 1, column 4", "{n}");
+    }
+    assert!(from_str::<T>("n: 1\nb: tRuE\n").is_err());
+}
+
+/// A quoted number or boolean is a string, and `!str` is an application tag (serde-saphyr 3).
+#[test]
+fn quoted_scalars_are_strings_and_a_local_str_tag_is_refused() {
+    #[derive(Debug, serde::Deserialize)]
+    struct T {
+        n: f64,
+        b: bool,
+    }
+    let t = from_str::<T>("n: 5\nb: true\n").unwrap();
+    assert_eq!((t.n, t.b), (5.0, true));
+    for (src, want) in [
+        (
+            "n: \"5\"\nb: true\n",
+            "invalid floating point at line 1, column 4",
+        ),
+        (
+            "n: '0.5'\nb: true\n",
+            "invalid floating point at line 1, column 4",
+        ),
+        ("n: 5\nb: \"true\"\n", "invalid boolean at line 2, column 4"),
+    ] {
+        let e = from_str::<T>(src).unwrap_err();
+        assert_eq!(e.to_string(), want, "{src:?}");
+    }
+    let e = from_str::<BTreeMap<String, String>>("a: !str x\n").unwrap_err();
+    assert_eq!(e.to_string(), "unsupported tag `!str` at line 1, column 9");
+    assert_eq!(
+        from_str::<BTreeMap<String, String>>("a: !!str x\n").unwrap()["a"],
+        "x"
+    );
 }
 
 /// `true`, `True` and `TRUE` (and the same spellings of `false`, `null`) keep their type.

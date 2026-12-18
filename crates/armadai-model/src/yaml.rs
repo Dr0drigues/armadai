@@ -8,9 +8,12 @@
 //!   would read a number, a boolean or null: leading zeros (`0123`), `_` separators
 //!   (`1_000`), upper-case prefixes (`0X1F`), mixed-case `tRuE`/`nUlL`, and number
 //!   literals beyond 64-bit integers or `f64` (kept as their exact text, never rounded);
-//!   A typed number field still parses that text as saphyr does: `1_000`, `0X10` and
-//!   `0b1_0` are accepted there (the previous reader refused them), `0123` is not; a
-//!   boolean field takes only the six YAML 1.2 Core spellings (`tRuE` is refused);
+//!   A typed number field refuses that text, as the previous reader did: `1_000`, `0X10`
+//!   and `0b1_0` are refused there, `0123` too; a boolean field takes only the six YAML 1.2
+//!   Core spellings (`tRuE` is refused);
+//! - a quoted scalar is a string, never a number or a boolean: `n: "5"` and `b: "true"` are
+//!   refused by a typed field (write `n: 5`); `!str` is an application tag and is refused
+//!   (write `!!str`);
 //! - a blank or `~` value where a list, map or struct is required is an error (write `[]`
 //!   or `{}`, or leave the key out);
 //! - in a free (`native`) value `.inf`/`.nan` are refused (JSON data has no such number);
@@ -47,7 +50,7 @@ impl fmt::Display for Error {
         f.write_str(
             &msg.replace(", set DuplicateKeyPolicy in Options if acceptable", "")
                 .replace("; use Option<String>", "")
-                // a blank or `~` value where a collection is required (serde-saphyr 2.1)
+                // a blank or `~` value where a collection is required (serde-saphyr 3.0)
                 .replace(
                     "expected sequence start",
                     "expected a list (an empty one is written `[]`)",
@@ -113,7 +116,13 @@ fn keep_text(s: &str, quote: impl Fn(&str) -> bool) -> Cow<'_, str> {
         let Ok((ev, span)) = ev else {
             return Cow::Borrowed(s);
         };
-        let Event::Scalar(text, ScalarStyle::Plain, _, None) = ev else {
+        let Event::Scalar {
+            value: text,
+            style: ScalarStyle::Plain { .. },
+            tag: None,
+            ..
+        } = ev
+        else {
             continue;
         };
         let (Some(a), Some(b)) = (span.start.byte_offset(), span.end.byte_offset()) else {

@@ -505,7 +505,7 @@ fn unknown_command_key_is_an_error() {
             Severity::Error,
             "invalid-yaml",
             Some(3),
-            "unknown field `agent`, expected one of description, argument_hint, native"
+            "unknown field `agent`, expected one of `description`, `argument_hint`, `native`"
         )]
     );
     assert!(

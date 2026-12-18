@@ -458,7 +458,7 @@ agents:
         std::fs::write(&p, "typo_top: 1\n").unwrap();
         let err = load(&p).unwrap_err().to_string();
         assert!(
-            err.contains("unknown field `typo_top`, expected one of defaults, agents"),
+            err.contains("unknown field `typo_top`, expected `defaults` or `agents`"),
             "the error must name the offending key: {err}"
         );
     }
