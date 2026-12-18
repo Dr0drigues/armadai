@@ -1,8 +1,10 @@
-## Unreleased
+## v1.0.0-rc.18 (2026-12-17)
+
+Eighteenth release candidate, a clean-up: the `ui` keys of `project.yaml` and the Herdr integration are removed (#626). Moving from rc.17: a project that still has a `ui:` or `herdr:` key keeps working; `validate`, `link` and `unlink` print one warning per key, so remove it from `.armadai/project.yaml`, and from the `project.yaml` of your packs; run `armadai link` once in each project that an earlier version linked with `ui` or `herdr` on, to remove the status line and the `armadai-ui` plugin it wrote and the Herdr instructions of `CLAUDE.md` (until then, the status line of that project shows nothing, not even your own status line that it chained; what you edited since stays and is named); `armadai herdr` no longer exists: delete the `herdr-armadai` mod by hand from your Herdr mods folder.
 
 ### Changed
 
-- The `ui` keys of `project.yaml` (`status_line`, `subagent_status_line`, `panel`, `flow_band`, `documents`) and the Herdr integration (the `herdr` key, `armadai herdr watch|open-team`, the terminal label set by the flow recorder) are removed. A `ui:` or `herdr:` key, in the project or its pack, is now read and ignored with one warning per key (`ignored-ui-key`, `ignored-herdr-key`): remove it from `.armadai/project.yaml`. The next `armadai link` or `armadai unlink` removes the status line and the `armadai-ui` plugin an earlier version wrote, except what you edited since, which it names. Delete the `herdr-armadai` mod by hand from your Herdr mods folder. The hidden status line commands print nothing and go in the next version. (#626)
+- The `ui` keys of `project.yaml` (`status_line`, `subagent_status_line`, `panel`, `flow_band`, `documents`) and the Herdr integration (the `herdr` key, `armadai herdr watch|open-team`, the terminal label set by the flow recorder) are removed. A `ui:` or `herdr:` key, in the project or its pack, is now read and ignored with one warning per key (`ignored-ui-key`, `ignored-herdr-key`): remove it from `.armadai/project.yaml` or from the `project.yaml` of the pack. The next `armadai link` or `armadai unlink` removes the status line and the `armadai-ui` plugin an earlier version wrote, and the Herdr instructions in `CLAUDE.md`, except what you edited since, which it names. Delete the `herdr-armadai` mod by hand from your Herdr mods folder. The hidden status line commands print nothing and go in the next version. (#626)
 
 ## v1.0.0-rc.17 (2026-12-14)
 
