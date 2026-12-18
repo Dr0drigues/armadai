@@ -2,6 +2,8 @@
 
 ### Changed
 
+- `docs` in `project.yaml` (opt-in, default folder `docs/team`): `armadai link` writes `team.md` there and compiles the doc-writing instruction into the agents marked `docs: write` (Claude Code, OpenCode); `armadai validate` checks the header, name and state of every document of the folder except those `docs.exclude` names. A `team.md` that link did not write, or a docs folder reached through a symbolic link, is replaced only after a yes in a terminal or with `armadai link --confirm-docs`. Without `docs`, nothing changes. (#632)
+- `armadai journal add --kind lesson`. (#632)
 - serde-saphyr is updated to 3.0, which changes four things you can see in `project.yaml`, agents, flows and pack files. (1) A quoted number or boolean is now a string, so a number or boolean field refuses it (`schema_version: "1"` gives `invalid u32`, `temperature: "0.5"` gives `invalid floating point`): remove the quotes. (2) A number field refuses `1_000`, `0X10` and `0b1_0`, as before the move to serde-saphyr; write the plain number. (3) `!str` is refused (`unsupported tag`): write `!!str`. (4) The error for an unknown key puts each expected name in backticks (`unknown field `bogus`, expected one of `description`, `title`, ...`); line and column are unchanged. (#625)
 
 ## v1.0.0-rc.18 (2026-12-17)

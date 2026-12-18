@@ -521,6 +521,8 @@ Exigences (transmises par le constructeur de la tâche 6, reprises par `lead`) :
   - racine de confiance calculée (`"."` sous la base), **jamais lue dans le manifeste**, et `root_confirmed(&base, ".", &prev.root)` obligatoire (sans lui, un `root: '/'` écrit à la main rendrait tout chemin « de confiance ») ;
   - page retirée si son condensat est celui inscrit ; dossiers créés retirés seulement s'ils sont vides (`deepest_first`) ; puis `manifest::remove_target(root, "docs")` ;
   - racine refusée : rien n'est touché, même ligne « not trusted » que `link` (§5), sur la sortie d'`unlink`.
+- [ ] (aligné sur le livré, `074f5f5` et `23abc11`) « La dernière cible » : `unlink` traite `docs` quand toute clé de cible restant au manifeste est une cible qu'il vient de traiter dans cet appel (il tolère ces clés, sans quoi la clé d'un `--dry-run` ou de la boucle en cours bloquerait l'étape) ; `docs` elle-même n'est pas une clé de cible.
+- [ ] Interface ajoutée : `linker::manifest::target_names(root: &Path) -> Vec<String>` (noms des cibles enregistrées, vide si pas de manifeste ou manifeste suivi par git), `link_docs::KEY` en `pub`, `link_docs::unlink_text(&Report) -> String` (libellé d'`unlink`, §5).
 - [ ] Limite à garder telle quelle (pas de correctif dans ce lot) : `created_dirs` mêlés relatifs et absolus, des dossiers vides peuvent rester.
 
 Tests :

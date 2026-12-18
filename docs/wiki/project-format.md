@@ -58,6 +58,9 @@ native: { claude: {} }       # optional, opaque
 sessions:                    # optional, opt-in session keys
   journal: true              # compile the lot-journal instructions for the coordinator (default false)
   journal_dir: ../lot-journal # folder of the journal files (default: the .armadai/state/ of the main checkout, or of this checkout without one)
+docs:                        # optional, opt-in: the team documents (see Team documents); `docs: {}` turns it on
+  dir: docs/team             # folder, relative to the folder that holds .armadai (default docs/team)
+  exclude: [INDEX.md, old]   # patterns relative to dir that validate skips
 ```
 
 With `pack:`, the project is built on a pack by reference: its files are the pack's, plus yours at
@@ -105,6 +108,15 @@ it. An agent (or template) may also declare `journal: read` or `journal: write` 
 reading) in its frontmatter; that key compiles the agent's own instructions even without
 `sessions.journal`.
 
+`docs` (a map, optional) turns on the team documents: `armadai link` writes `<dir>/team.md` and the
+doc-writing instruction, `armadai validate` checks every `.md` of the folder that `exclude` does not
+skip. `dir` is one line, relative, without `..`, outside `.armadai/` and `.git/`
+(`invalid-docs-dir`); `exclude` takes `*`, `**` and `?` only (`invalid-docs-exclude`). Absent,
+nothing is written or read. With `pack:`, a `docs` key of the project replaces the pack's as a whole.
+An agent (or template) marked `docs: write` in its frontmatter receives the full instruction
+(`docs-without-writer` warns when `docs` is declared and none is). See
+[Team documents](team-docs.md).
+
 `ui` and `herdr` are removed keys. A project (or a pack) that still carries one, with any value, loads and validates: each key gets one
 warning, `ignored-ui-key` or `ignored-herdr-key`, and is ignored. Remove it from `.armadai/project.yaml`. The writer never writes them back.
 
@@ -124,6 +136,7 @@ skills: [rust-conventions]              # skill ids of the project
 slots: [code-standards]                 # optional: slots other packs fill (see Slots)
 capabilities: { read: allow, write: ask, shell: ask, web: deny, delegate: allow }
 journal: read                           # optional: read | write, the lot-journal instructions (see Link)
+docs: write                             # optional: write, the doc-writing instruction (see Team documents)
 native: { claude: { model: claude-sonnet-4-5 } }
 ---
 You are the developer…
