@@ -58,7 +58,7 @@ Règle : l'extrait est consigné ici une fois ; les spécialistes le vérifient 
 
 ## 2. Choix de conception
 
-### 2.1 Le crate de globs (décision de Dimitri : « Nouvelle dépendance » ; crate à confirmer)
+### 2.1 Le crate de globs (décidé : Dimitri, 2026-12-18, « Nouvelle dépendance » puis « glob (Recommandé) »)
 
 | Option | Ce qu'il apporte | Coût au lock | Licence, entretien |
 |---|---|---|---|
@@ -66,7 +66,7 @@ Règle : l'extrait est consigné ici une fois ; les spécialistes le vérifient 
 | B. `globset` | ensembles de motifs compilés, plus rapide sur beaucoup de motifs | `globset` + `log` si absent ; `bstr` passe de dev à normal ; `regex-automata`, `regex-syntax`, `aho-corasick` déjà là | MIT OR Unlicense, tenu par l'auteur de ripgrep |
 | C. aucun crate, motifs écrits à la main | rien au lock | ~60 lignes de correspondance à tester (cas `**`) | à notre charge |
 
-Recommandation : **A**. Une liste de quelques motifs n'a pas besoin d'ensembles compilés ; `glob` n'ajoute qu'une ligne de paquet. La tâche 3 mesure le diff du lock avant d'écrire la moindre ligne de code et s'arrête si plus d'un paquet apparaît.
+Retenu : **A** (`glob`). Une liste de quelques motifs n'a pas besoin d'ensembles compilés ; `glob` n'ajoute qu'une ligne de paquet. La tâche 3 mesure le diff du lock avant d'écrire la moindre ligne de code et s'arrête si plus d'un paquet apparaît.
 
 **Syntaxe vérifiée dans le modèle, sans le crate** : le modèle refuse un motif vide, sur plusieurs lignes, absolu (`/`, `\`, `X:`), avec un segment `..`, contenant `[`, `]`, `{` ou `}` (seuls `*`, `**` et `?` sont des jokers, spec §4.2), ou un `**` qui n'est pas un segment entier (`a**`, `***`). Ce sont exactement les cas où `glob::Pattern::new` échouerait, plus ceux que la spec interdit : un motif que le modèle accepte compile toujours dans le binaire. Le binaire garde tout de même la conversion d'erreur en `invalid-docs-exclude` (jamais de panique), et un test le relie (tâche 3).
 
@@ -90,7 +90,7 @@ flowchart LR
 - **A** : `write_files(base, "docs", ".", base, …)` sans changer une ligne du manifeste ; mesure : aucun code ne parcourt `targets` en entier, rc.18 ignore donc la clé ; `docs` ne peut pas devenir un nom de cible (`LinkTarget` est fermé par clap). Coût : un lecteur humain voit une « cible » qui n'en est pas une.
 - **B** : un champ `#[serde(default, skip_serializing_if)]` ; plus lisible, mais `write_files`, `lookup_target`, `remove_target` vont par nom de cible : il faut les dédoubler ou les généraliser (~40 lignes et leurs tests).
 
-Recommandation : **A**. C'est un choix de format d'une sortie écrite sur disque : question 5 pour Dimitri.
+Retenu : **A** (décision interne de `lead` sous mandat, 2026-12-18, consignée au journal du lot).
 
 Genre `produced_by` de l'entrée : **un genre existant** (le spécialiste choisit celui dont `trust_root` vaut `"."` hors `.armadai`, `native` d'après la mesure `unlink.rs:763`, et le justifie dans son rapport), jamais un genre nouveau.
 
@@ -101,14 +101,14 @@ Genre `produced_by` de l'entrée : **un genre existant** (le spécialiste choisi
 | **A. `not-compiled`** (recommandé) | une ligne de rapport par cible ; la norme reste contrôlée par `validate` | une ligne de code par cible, comme le journal |
 | B. `approximated` : la consigne complète ajoutée au prompt passé aux anciens générateurs | la consigne dans `.codex/agents/<id>.toml` et `.github/agents/<id>.agent.md` | toucher les anciens générateurs, hors v1 ; leurs formats s'écartent déjà de la doc officielle (§0) |
 
-Recommandation : **A**, cohérent avec le journal (`Claude Code only`) et avec le gel de Codex et Copilot ; la mesure de la doc officielle est consignée pour le jour où ces cibles seront reprises. Question 3.
+Retenu : **A** (Dimitri, 2026-12-18, « Ouvrir un lot Codex/Copilot ») : `not-compiled` dans ce lot ; la mise en conformité des sorties Codex et Copilot avec leur documentation officielle, consigne de docs comprise, est l'issue #631. La mesure du §0 y sert d'entrée.
 
 ### 2.4 Quand demander, et comment accepter sans terminal
 
 ```mermaid
 stateDiagram-v2
   [*] --> Plan: link (docs déclaré, sans --agents)
-  Plan --> Ecrire: pas de conflit, ou --force
+  Plan --> Ecrire: pas de conflit, ou --confirm-docs
   Plan --> Question: conflit (team.md étranger ou modifié, ou lien sur le chemin) et terminal
   Plan --> NonCompile: conflit et pas de terminal (CI, agent, script, --dry-run)
   Question --> Ecrire: oui
@@ -120,12 +120,12 @@ stateDiagram-v2
 - Terminal : `stdin` et `stderr` sont des terminaux (forme de `cli/init.rs:24-27`), question par `dialoguer::Confirm`, défaut **non** ; une question interrompue vaut non (comme `should_link`).
 - Les questions sont posées pendant la planification, avant toute écriture (toutes les cibles sont planifiées avant d'écrire).
 - `--dry-run` ne pose aucune question et rapporte la ligne « sans terminal ».
-- Accepter sans terminal : **`--force`** (sens existant : « écrire même ce que link n'a pas écrit »). Question 4 : `--force` (recommandé) ou un drapeau dédié.
-- Un lien sur le chemin : chaque composant de `docs.dir` sous la base est examiné par `symlink_metadata`. Accepté (oui ou `--force`), la racine de confiance de `check_destination` devient le dossier de docs résolu ; `.git/` et `.armadai/` restent refusés sans recours (ligne `not-compiled`, pas d'erreur de `link`).
+- Accepter sans terminal : le drapeau dédié **`--confirm-docs`** de `link` (Dimitri, 2026-12-18, « Un drapeau dédié (Recommandé) » puis « --confirm-docs (Recommandé) »). Il couvre les deux conflits (page étrangère ou modifiée, lien sur le chemin) et rien d'autre. **`--force` ne vaut pas accord pour la page équipe** : sous `--force` seul, un conflit de docs suit le chemin ordinaire (question au terminal, sinon `not-compiled`) ; `--force` garde son sens pour les fichiers des cibles.
+- Un lien sur le chemin : chaque composant de `docs.dir` sous la base est examiné par `symlink_metadata`. Accepté (oui ou `--confirm-docs`), la racine de confiance de `check_destination` devient le dossier de docs résolu ; `.git/` et `.armadai/` restent refusés sans recours (ligne `not-compiled`, pas d'erreur de `link`).
 
 ### 2.5 Codes : un manque dans la liste gardée
 
-La liste gardée (`invalid-docs-dir`, `invalid-docs-exclude`, `docs-without-writer`, `doc-missing-header`, `doc-unknown-type`, `doc-bad-state`, `doc-bad-run`, `doc-bad-lot`, `doc-bad-name`) ne couvre pas une `date` absente ou mal formée d'un livrable. Options : **`doc-bad-date` nouveau** (recommandé : un code, un cas, un correctif) ou ranger la date sous `doc-bad-name` (la date sert au nom). Question 2. Le plan est écrit avec `doc-bad-date` ; l'autre réponse change une ligne dans la tâche 2.
+La liste gardée ne couvrait pas une `date` absente ou mal formée d'un livrable : code ajouté **`doc-bad-date`** (Dimitri, 2026-12-18, « Oui, doc-bad-date (Recommandé) »).
 
 Répartition des cas (une clé absente relève du code de cette clé, pour qu'une clé française `etat:` donne `doc-bad-state`, critère 5) :
 
@@ -318,7 +318,7 @@ pub fn root(&self) -> &Path;
 ```
 
 Étapes :
-- [ ] **Mesure du lock d'abord** : ajouter `glob = "0.3"` (ou le crate que Dimitri aura choisi) à `crates/armadai/Cargo.toml`, `cargo build`, puis `git diff Cargo.lock` : rapporter les blocs `[[package]]` ajoutés (attendu : `glob` seul). Plus d'un paquet : s'arrêter et le rendre à `lead`.
+- [ ] **Mesure du lock d'abord** : ajouter `glob = "0.3"` à `crates/armadai/Cargo.toml`, `cargo build`, puis `git diff Cargo.lock` : rapporter les blocs `[[package]]` ajoutés (attendu : `glob` seul). Plus d'un paquet : s'arrêter et le rendre à `lead`.
 - [ ] `project_base` extrait ; `journal.rs` l'appelle (le comportement du journal ne change pas : ses tests existants le prouvent).
 - [ ] `Excludes` avec `MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: false }`.
 - [ ] `check_docs` : dossier absent = aucun diagnostic ; chaque document lu, passé à `armadai_model::check_doc` avec un chemin relatif à la base.
@@ -407,11 +407,12 @@ Fichiers : `crates/armadai/src/cli/link.rs`, `crates/armadai/src/linker/manifest
 ```rust
 // cli/link.rs
 enum DocsConflict { Foreign, Edited, Symlink { at: PathBuf } }
-enum DocsDecision { Write { trust: PathBuf, force: bool }, Skip(String /* report reason, §5 */) }
+enum DocsDecision { Write { trust: PathBuf, overwrite: bool }, Skip(String /* report reason, §5 */) }
 struct DocsStep { base: PathBuf, dir: PathBuf, content: Vec<u8>, decision: DocsDecision }
 
 /// Planned before any write, with the targets. `ask` gets the question text (§5).
-fn plan_docs(base: &Path, docs: &Docs, project: &Project, force: bool, dry_run: bool,
+/// `confirm` is `--confirm-docs`; `--force` is deliberately not a parameter: it is no consent here.
+fn plan_docs(base: &Path, docs: &Docs, project: &Project, confirm: bool, dry_run: bool,
              interactive: bool, ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>)
              -> anyhow::Result<Option<DocsStep>>;
 fn write_docs(step: &DocsStep, lines: &mut Vec<String>, report: &mut Report) -> anyhow::Result<()>;
@@ -421,7 +422,8 @@ fn remove_stale_docs(base: &Path, dry_run: bool, report: &mut Report) -> anyhow:
 
 - Planification dans `execute` après `prepare` des cibles (avant toute écriture), sauf `--agents`. `interactive` et `ask` sont passés par l'appelant ; dans cette tâche, l'appel réel passe `interactive = false` (la tâche 7 branche le terminal) ; les tests injectent les deux.
 - Conflit `Foreign`/`Edited` : `manifest::left_in_place(path, content, false, previous_digest)` sur l'entrée `docs`. `Symlink` : premier composant de `docs.dir` sous la base qui est un lien (`symlink_metadata`).
-- Écriture : `check_destination(base, trust, rel)` (refus → ligne `not-compiled` avec le message, pas d'erreur de `link`), puis `write_files(base, "docs", Path::new("."), base, vec![(rel, content, <genre existant>)], force, &[])`.
+- Drapeau : `--confirm-docs` ajouté aux arguments de `link` (`cli/mod.rs:293-308`, transmis à `link::execute`), aide : `Accept writing the team page over a team.md link did not write, or through a symbolic link`. Les appels existants de `link::execute` (dont `init.rs:36`) passent `false`.
+- Écriture : `check_destination(base, trust, rel)` (refus → ligne `not-compiled` avec le message, pas d'erreur de `link`), puis `write_files(base, "docs", Path::new("."), base, vec![(rel, content, <genre existant>)], overwrite, &[])`, où `overwrite` vaut vrai seulement après un oui ou `--confirm-docs`, jamais du seul `--force`.
 - Rapport : cible `docs`, élément `team page` ; lignes d'action `  wrote …` / `  up-to-date …` comme les cibles.
 - `--dry-run` : aucune question, rien d'écrit ; la page apparaît dans la liste « files that would be generated » sous un titre `for 'docs'` ; le conflit donne sa ligne « sans terminal ».
 
@@ -435,8 +437,9 @@ Tests (intégration dans `tests/`, sous `HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CO
 | `foreign_team_md_without_terminal` : `team.md` écrit à la main, `interactive = false` → fichier inchangé, ligne `not-compiled` exacte (raison `Foreign`), le reste du rapport compilé, sortie 0 | écraser sans demander |
 | `foreign_team_md_answers` : `ask` rend oui → écrit ; non → ligne « you answered no » ; `ask` en erreur → comme non ; `ask` reçoit le texte exact du §5 | ignorer la réponse ; défaut à oui sur erreur |
 | `edited_team_md_is_a_conflict` : `team.md` écrit par link puis modifié → raison `Edited` | ne comparer qu'à l'absence d'entrée |
-| `force_writes_without_asking` : `--force` → écrit, `ask` jamais appelé | demander même sous `--force` |
-| `symlinked_docs_dir` (unix) : `docs` lien vers un dossier du projet → sans terminal `not-compiled` raison `Symlink` ; oui → écrit à travers le lien ; lien vers `.git/x` → `not-compiled` même après oui | ne regarder que le dernier composant ; ignorer `check_destination` |
+| `confirm_docs_writes_without_asking` : `--confirm-docs`, `team.md` étranger → écrit, `ask` jamais appelé ; idem pour un `team.md` modifié | ignorer `confirm` ; demander même sous `--confirm-docs` |
+| `force_is_no_consent_for_docs` : `--force` seul, `team.md` étranger, sans terminal → fichier inchangé, ligne `not-compiled` exacte qui cite `--confirm-docs` ; avec terminal simulé, `ask` est appelé | dériver `overwrite` de `--force` |
+| `symlinked_docs_dir` (unix) : `docs` lien vers un dossier du projet → sans terminal `not-compiled` raison `Symlink` ; oui → écrit à travers le lien ; `--confirm-docs` → écrit sans question ; `--force` seul → `not-compiled` ; lien vers `.git/x` → `not-compiled` même avec `--confirm-docs` | ne regarder que le dernier composant ; ignorer `check_destination` ; accepter le lien sous `--force` |
 | `dry_run_asks_nothing_and_writes_nothing` | poser la question en `--dry-run` |
 | `docs_removed_makes_team_md_stale` : `docs` retiré → `docs: stale docs/team/team.md: compiled (removed: no longer produced)`, dossiers vides retirés, clé `docs` retirée ; `team.md` modifié → laissé, ligne `approximated` existante | retirer sans garde de contenu |
 | `agents_flag_leaves_the_team_page` : `link --agents x` ne touche ni la page ni la clé | planifier les docs sous `--agents` |
@@ -450,14 +453,16 @@ Commit : `feat(link): write the team page under docs and record it in the manife
 Fichiers : `crates/armadai/src/cli/link.rs` (branchement), `crates/armadai/src/cli/unlink.rs`.
 
 Étapes :
-- [ ] Dans `execute` : `interactive = stdin().is_terminal() && stderr().is_terminal()` (forme de `init.rs:24-27`), `ask = |q| dialoguer::Confirm::new().with_prompt(q).default(false).interact()` ; passés à `plan_docs`.
+- [ ] Dans `execute` (le drapeau `--confirm-docs` existe depuis la tâche 6) : `interactive = stdin().is_terminal() && stderr().is_terminal()` (forme de `init.rs:24-27`), `ask = |q| dialoguer::Confirm::new().with_prompt(q).default(false).interact()` ; passés à `plan_docs`.
 - [ ] `unlink` : après la boucle des cibles, sans `--agents`, si le manifeste n'a plus d'autre cible que `docs`, retirer la page par le chemin de `unlink_from_manifest` (garde de contenu, `created_dirs` vides seulement), puis la clé ; les lignes d'action suivent la forme existante d'`unlink`.
 
 Tests :
 
 | Test | Mutation |
 |---|---|
-| `link_without_terminal_never_prompts` (intégration : `assert_cmd` n'a pas de terminal) : `team.md` étranger → sortie 0, ligne `not-compiled`, rien lu sur stdin | `interactive = true` |
+| `link_without_terminal_never_prompts` (intégration : `assert_cmd` n'a pas de terminal) : `team.md` étranger → sortie 0, ligne `not-compiled` exacte (qui cite `--confirm-docs`), rien lu sur stdin | `interactive = true` |
+| `confirm_docs_flag_at_the_binary` : `armadai link --confirm-docs` sur un `team.md` étranger → page écrite, ligne `compiled` ; `armadai link --help` liste `--confirm-docs` avec l'aide exacte | ne pas transmettre le drapeau de clap à `plan_docs` |
+| `force_flag_at_the_binary_is_no_consent` : `armadai link --force` sur un `team.md` étranger → fichier inchangé, ligne `not-compiled` ; un fichier de cible modifié à la main est bien réécrit (le sens de `--force` ne change pas) | brancher `--force` sur `confirm` |
 | `unlink_removes_the_team_page` : `link` puis `unlink` → `team.md`, `docs/team`, `docs` retirés, clé `docs` retirée, manifeste supprimé s'il est vide (critère 4) | ne pas traiter la clé `docs` |
 | `unlink_keeps_an_edited_team_page` : `team.md` modifié → laissé, dossier laissé (critère 4) | retirer sans `check_digest` |
 | `unlink_keeps_a_folder_with_a_deliverable` : un livrable dans `docs/team` → `team.md` retiré, dossier et livrable laissés (critère 4, anti-objectif) | `remove_dir_all` |
@@ -474,7 +479,8 @@ Fichiers : `docs/wiki/team-docs.md` (nouveau), `docs/wiki/SUMMARY.md`, `docs/wik
 
 Étapes :
 - [ ] Page `team-docs.md` avec les titres du §5, la note sur les dossiers non versionnés, l'adoption sur un dossier existant (`exclude`, migration des clés françaises), le journal local (R7), le conseil « rédacteur sans shell », la limite « docs contrôlés seulement si le projet est valide ».
-- [ ] `CHANGELOG.md` : section `## Unreleased` en tête, entrée du §5 (numéro d'issue donné par `lead`).
+- [ ] `CHANGELOG.md` : section `## Unreleased` en tête, entrée du §5 (issue #632).
+- [ ] `link.md` : `--confirm-docs` dans la liste des options de `link`, avec la phrase « `--force` does not confirm the team page ».
 - [ ] Recherche des noms de l'équipe d'origine dans le diff complet de la branche (liste donnée par `lead`) : 0 résultat, sortie rapportée (critère 10).
 
 Tests : aucun test de code. Vérification : liens relatifs du wiki valides (chaque cible existe, relevé rapporté) ; le texte des codes de la page égal à la table de `project-format.md`.
@@ -483,15 +489,17 @@ Commit : `docs: team documents norm, wiki and changelog`
 
 ## 5. Textes à valider par Dimitri
 
+Validés (Dimitri, 2026-12-18, « Validés tels quels (Recommandé) »), avec trois changements reportés ici : `--confirm-docs` au lieu de `--force` dans les raisons, issue #632 au CHANGELOG, `not-compiled` de Codex et Copilot suivi par #631.
+
 Tous en anglais (messages du binaire et wiki). `<dir>` = `docs.dir` effectif, ex. `docs/team`.
 
 ### Rapport de `link`
 
 ```
 docs: team page: compiled (docs/team/team.md)
-docs: team page: not-compiled (docs/team/team.md exists and was not written by link; run armadai link in a terminal to confirm, or use --force)
-docs: team page: not-compiled (docs/team/team.md was edited since the last link; run armadai link in a terminal to confirm, or use --force)
-docs: team page: not-compiled (docs/team is reached through a symbolic link at docs; run armadai link in a terminal to confirm, or use --force)
+docs: team page: not-compiled (docs/team/team.md exists and was not written by link; run armadai link in a terminal to confirm, or use --confirm-docs)
+docs: team page: not-compiled (docs/team/team.md was edited since the last link; run armadai link in a terminal to confirm, or use --confirm-docs)
+docs: team page: not-compiled (docs/team is reached through a symbolic link at docs; run armadai link in a terminal to confirm, or use --confirm-docs)
 docs: team page: not-compiled (docs/team/team.md left in place: you answered no)
 docs: team page: not-compiled (docs/team/team.md would write into .git/ or .armadai/)
 docs: stale docs/team/team.md: compiled (removed: no longer produced)
@@ -505,6 +513,12 @@ copilot: docs instruction: not-compiled (Claude Code and OpenCode only)
 ```
 
 (Les variantes OpenCode sans coordinateur ou sans rédacteur suivent celles de Claude, `.opencode/armadai-team.md` à la place de `CLAUDE.md`. La ligne `stale` réutilise le texte existant.)
+
+### Aide du drapeau (`armadai link --help`)
+
+```
+--confirm-docs  Accept writing the team page over a team.md link did not write, or through a symbolic link
+```
 
 ### Questions au terminal (défaut : non)
 
@@ -598,8 +612,8 @@ Generated by `armadai link` from `.armadai/`; do not edit.
 
 ### Changed
 
-- `docs` in `project.yaml` (opt-in, default folder `docs/team`): `armadai link` writes `team.md` there and compiles the doc-writing instruction into the agents marked `docs: write` (Claude Code, OpenCode); `armadai validate` checks the header, name and state of every document of the folder except those `docs.exclude` names. Without `docs`, nothing changes. (#<issue>)
-- `armadai journal add --kind lesson`. (#<issue>)
+- `docs` in `project.yaml` (opt-in, default folder `docs/team`): `armadai link` writes `team.md` there and compiles the doc-writing instruction into the agents marked `docs: write` (Claude Code, OpenCode); `armadai validate` checks the header, name and state of every document of the folder except those `docs.exclude` names. A `team.md` that link did not write, or a docs folder reached through a symbolic link, is replaced only after a yes in a terminal or with `armadai link --confirm-docs`. Without `docs`, nothing changes. (#632)
+- `armadai journal add --kind lesson`. (#632)
 ```
 
 ### Wiki : titres de `docs/wiki/team-docs.md`
@@ -634,6 +648,7 @@ Note de la section « Not versioned? » : `Choose a folder outside the applicati
 | 8. `docs-without-writer`, aucun avertissement de shell | 1 | `docs_without_writer_warns_only_without_a_writer` (et aucun code `*shell*` nouveau) |
 | 9. `lesson` | 4 | `add_and_show_a_lesson`, `a_journal_written_before_reads_back` |
 | 10. wiki, table, schémas, CHANGELOG, rien de privé | 1, 2, 8 | `committed_schemas_are_up_to_date` ; relevés de la tâche 8 |
+| Décision du cadre (hors critères comptés de la spec) : conflit de page demandé au terminal, sinon `not-compiled` ; accord par `--confirm-docs`, jamais par `--force` | 6, 7 | `foreign_team_md_without_terminal`, `confirm_docs_writes_without_asking`, `force_is_no_consent_for_docs`, `symlinked_docs_dir`, `confirm_docs_flag_at_the_binary`, `force_flag_at_the_binary_is_no_consent` |
 
 ## 7. Essai réel (`trial.sh` + `TRIAL.md`, par le validator)
 
@@ -642,8 +657,8 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 1. **Link** : projet jetable (`init`), `docs: {}`, un agent `docs: write` ; `armadai link --target claude` puis `--target opencode`. Attendu : lignes `docs: team page: compiled …` et `docs instruction` ; tête de `team.md` affichée. Capture : rapport + 15 premières lignes de `team.md`.
 2. **En-tête cassé** : `docs/team/2026-12-18-demo-x.md` avec `etat: en-cours` ; `armadai validate`. Attendu : `error[doc-bad-state]`, sortie 1. Capture : la sortie.
 3. **Exclusion** : déplacer le fichier sous `old/`, `exclude: ["old/**"]` ; `validate`. Attendu : 0 erreur. Capture : la sortie.
-4. **Conflit** : `team.md` réécrit à la main ; `armadai link < /dev/null` (sans terminal) → ligne `not-compiled` ; puis, à la main dans le terminal de Dimitri, `armadai link` → la question, répondre non. Capture : les deux sorties. (Seule étape interactive.)
-5. **Unlink** : remettre `team.md` par `link --force`, ajouter un livrable valide, `armadai unlink` (toutes cibles). Attendu : `team.md` retiré, livrable et dossier laissés. Capture : `unlink` + liste du dossier.
+4. **Conflit** : `team.md` réécrit à la main ; `armadai link < /dev/null` (sans terminal) → ligne `not-compiled` qui cite `--confirm-docs` ; `armadai link --force < /dev/null` → même ligne, fichier inchangé ; puis, à la main dans le terminal de Dimitri, `armadai link` → la question, répondre non. Capture : les trois sorties. (Seule étape interactive.)
+5. **Unlink** : remettre `team.md` par `armadai link --confirm-docs` (attendu : `compiled`), ajouter un livrable valide, `armadai unlink` (toutes cibles). Attendu : `team.md` retiré, livrable et dossier laissés. Capture : `unlink` + liste du dossier.
 6. **Volume** (R3) : 300 livrables valides générés, `time armadai validate`. `OBSERVED:` la durée. Capture : la ligne de temps.
 
 ## 8. Risques propres au plan
@@ -652,11 +667,13 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 - Option A du §2.2 : une version future qui parcourrait `targets` en entier devra savoir que `docs` n'est pas une cible ; un commentaire au champ `targets` le dit.
 - Lien qui sort du projet, accepté : `unlink` refuse alors de supprimer hors de la racine de confiance (`trust_root` vaut `"."`) et le dit ; la page reste. Limite à écrire au wiki.
 
-## Questions pour Dimitri
+## Décisions prises sur ce plan (2026-12-18)
 
-1. **Crate de globs** (décision « Nouvelle dépendance ») : A. `glob` (un seul paquet au lock, aucune dépendance, licence MIT/Apache, rust-lang), B. `globset` (plus rapide sur beaucoup de motifs, 1 à 2 paquets de plus et `bstr` en dépendance normale). **Recommandé : A.** Diagramme : aucun, tableau du §2.1.
-2. **Date d'un livrable absente ou mal formée** : A. un code de plus, `doc-bad-date`, B. la ranger sous `doc-bad-name`. **Recommandé : A** (un code, un cas ; la liste gardée n'avait pas prévu ce cas).
-3. **Consigne de docs pour Codex et Copilot** : A. `not-compiled` (« Claude Code and OpenCode only »), comme le journal, B. `approximated` en l'ajoutant au prompt des anciens générateurs. La doc officielle montre que leurs formats pourraient la porter, mais ces cibles sont gelées et leur sortie s'écarte déjà de cette doc. **Recommandé : A.**
-4. **Accepter sans terminal** (page étrangère ou lien sur le chemin) : A. `--force`, déjà connu (« écrire même ce que link n'a pas écrit »), B. un drapeau dédié (`--accept-docs`). **Recommandé : A** ; inconvénient : `--force` réécrit aussi les autres fichiers modifiés à la main.
-5. **Place de `team.md` dans le manifeste** : A. une clé `docs` à côté des cibles (aucun changement de format, mesuré inoffensif pour rc.18), B. un champ `docs` à part (plus lisible, ~40 lignes de plus). **Recommandé : A.** Diagramme : §2.2.
-6. **Textes du §5** : à valider tels quels, ou ligne par ligne.
+1. Crate de motifs : `glob` (Dimitri, « glob (Recommandé) »).
+2. Date : code `doc-bad-date` (Dimitri, « Oui, doc-bad-date (Recommandé) »).
+3. Codex et Copilot : `not-compiled` dans ce lot ; mise en conformité de ces deux sorties : issue #631 (Dimitri, « Ouvrir un lot Codex/Copilot »).
+4. Accord sans terminal : drapeau `--confirm-docs`, qui couvre page étrangère et lien ; `--force` ne vaut pas accord pour la page (Dimitri, « Un drapeau dédié (Recommandé) », « --confirm-docs (Recommandé) »).
+5. `team.md` dans le manifeste : entrée `docs` à côté des cibles (`lead`, sous mandat).
+6. Textes du §5 : validés tels quels avec ces changements ; issue du lot #632 (Dimitri, « Validés tels quels (Recommandé) »).
+
+Aucune question ouverte.
