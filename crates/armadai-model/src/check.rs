@@ -720,17 +720,18 @@ fn is_absolute(p: &str) -> bool {
 }
 
 /// Whether `docs.dir` can name a folder: relative, one line, no blank at either end, no `..`
-/// segment, and not inside `.armadai/` or `.git/` (first segment, any case).
+/// segment, at least one real segment (`.` and empty segments do not count: `.`, `./` name
+/// nothing), and not inside `.armadai/` or `.git/` (first real segment, any case).
 pub fn is_valid_docs_dir(d: &str) -> bool {
-    let mut segs = d.split(['/', '\\']);
+    let mut real = d.split(['/', '\\']).filter(|s| !s.is_empty() && *s != ".");
     !(d.is_empty()
         || d.contains(['\n', '\r'])
         || d.trim() != d
         || is_absolute(d)
         || d.split(['/', '\\']).any(|s| s == "..")
-        || segs
+        || real
             .next()
-            .is_some_and(|f| f.eq_ignore_ascii_case(".armadai") || f.eq_ignore_ascii_case(".git")))
+            .is_none_or(|f| f.eq_ignore_ascii_case(".armadai") || f.eq_ignore_ascii_case(".git")))
 }
 
 /// Why a `docs.exclude` pattern is refused (`None`: valid). Wildcards: `*`, `**` (a whole

@@ -1886,6 +1886,13 @@ fn invalid_docs_dir_cases() {
         "a/../b",
         ".armadai/d",
         ".GIT/d",
+        "./.armadai/d",
+        "./.git/d",
+        "\".\\\\.armadai\\\\d\"",
+        ".",
+        "./",
+        "\".\\\\\"",
+        "././",
     ] {
         let ds = docs_diags(&format!("docs: {{dir: {bad}}}\n"), PLAIN);
         let d = only(&ds, "invalid-docs-dir");
@@ -1898,6 +1905,7 @@ fn invalid_docs_dir_cases() {
         "a.b/c",
         ".armadai-docs",
         ".github/docs",
+        "docs/./team",
     ] {
         let ds = docs_diags(&format!("docs: {{dir: {ok}}}\n"), PLAIN);
         assert!(

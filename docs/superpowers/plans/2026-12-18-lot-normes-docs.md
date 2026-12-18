@@ -233,7 +233,7 @@ fn replace_docs(merged: &mut Value, project: &Value); // private, called by merg
 - [ ] Déplacer `MAX_LOT`/`is_valid_lot` dans `armadai-model` ; `marker.rs` réexporte la fonction (`pub use armadai_model::is_valid_lot;`, `marker.rs:5`), aucun autre appelant ne change.
 - [ ] Types, écrivain, rendu des modèles (`docs` d'un modèle passe à l'instance comme `journal`).
 - [ ] Dans `check` : `invalid-docs-dir` (clé `dir`, `locate_key`), `invalid-docs-exclude` (un diagnostic par motif fautif, localisé sur le motif), `docs-without-writer` (avertissement, clé `docs`, si aucun agent rendu n'a `docs: write`).
-- [ ] `is_valid_docs_dir` : refuse vide, espaces de bord, plusieurs lignes, absolu (`/`, `\`, `X:`), un segment `..`, un premier segment `.armadai` ou `.git` sans tenir compte de la casse.
+- [ ] `is_valid_docs_dir` : refuse vide, espaces de bord, plusieurs lignes, absolu (`/`, `\`, `X:`), un segment `..`, aucun vrai segment (`.`, `./`, `.\`, `././` : les segments `.` et vides ne comptent pas), un premier vrai segment `.armadai` ou `.git` sans tenir compte de la casse (`./.armadai/d` refusé ; `docs/./team` accepté).
 - [ ] `replace_docs` dans `merge_manifest_values`.
 - [ ] `cargo run -p armadai-model --example gen_schemas`, schémas commités ; `schema_version` reste 1.
 - [ ] Table de `project-format.md` : 3 lignes (§5).
@@ -245,7 +245,7 @@ Tests (tous dans `armadai-model` sauf mention) et mutation qui doit les faire ro
 |---|---|
 | `docs_block_reads_with_defaults` : `docs: {}` donne `dir() == "docs/team"`, `exclude` vide ; `docs: {dir: notes, exclude: [a/**]}` lu à l'égal | `Docs::dir` rend `""` ; retirer `#[serde(default)]` de `exclude` |
 | `an_unknown_docs_key_is_refused` : `docs: {dirr: x}` refusé | retirer `deny_unknown_fields` de `Docs` |
-| `invalid_docs_dir_cases` : une ligne par cas (`""`, `" x"`, `"a\nb"`, `"/abs"`, `"C:x"`, `"../x"`, `"a/../b"`, `".armadai/d"`, `".GIT/d"`) donne exactement un `invalid-docs-dir` ; `"docs/team"`, `"notes"`, `"a.b/c"`, `".armadai-docs"`, `".github/docs"` n'en donnent aucun | supprimer chaque branche du refus, une à une (le cas correspondant rougit) ; refuser le **préfixe** `.armadai` au lieu du segment (`starts_with(".armadai")`) : `.armadai-docs` doit rougir |
+| `invalid_docs_dir_cases` : une ligne par cas (`""`, `" x"`, `"a\nb"`, `"/abs"`, `"C:x"`, `"../x"`, `"a/../b"`, `".armadai/d"`, `".GIT/d"`, `"./.armadai/d"`, `"./.git/d"`, `".\\.armadai\\d"`, `"."`, `"./"`, `".\\"`, `"././"`) donne exactement un `invalid-docs-dir` ; `"docs/team"`, `"docs/./team"`, `"notes"`, `"a.b/c"`, `".armadai-docs"`, `".github/docs"` n'en donnent aucun | supprimer chaque branche du refus, une à une (le cas correspondant rougit) ; refuser le **préfixe** `.armadai` au lieu du segment (`starts_with(".armadai")`) : `.armadai-docs` doit rougir |
 | `invalid_docs_exclude_cases` : `""`, `"/a"`, `"../a"`, `"a/../b"`, `"[ab].md"`, `"{a,b}"`, `"a**"`, `"***"` refusés, avec la raison exacte du §5 ; `"*"`, `"**"`, `"journal/**"`, `"old/*.md"`, `"a?.md"`, `"old/"` acceptés | retirer le contrôle des crochets ; accepter `a**` |
 | `docs_without_writer_warns_only_without_a_writer` : `docs` + aucun `docs: write` → un avertissement exact ; + un agent `docs: write` → aucun ; sans `docs` → aucun | inverser la condition ; ne compter que les agents non rendus depuis un modèle |
 | `docs_write_reads_and_rewrites` : un agent `docs: write` relu et réécrit à l'identique ; `docs: read` refusé | retirer `docs` de l'écrivain |
