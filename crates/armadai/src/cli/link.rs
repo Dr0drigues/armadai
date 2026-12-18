@@ -962,7 +962,7 @@ pub fn execute(
     agents: Option<Vec<String>>,
     json: bool,
     adopt_hooks: bool,
-    // `--confirm-docs`: the flag itself is wired by the next task; callers pass false
+    // `--confirm-docs`: accepts a team page conflict without a terminal (`--force` never does)
     confirm_docs: bool,
 ) -> anyhow::Result<()> {
     let found = compile::find_project(&std::env::current_dir()?)?;

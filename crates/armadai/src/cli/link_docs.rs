@@ -146,7 +146,7 @@ pub struct Consent {
     /// `--confirm-docs`.
     pub confirm: bool,
     pub dry_run: bool,
-    /// Both stdin and stderr are terminals (set by the caller; task 7 wires it).
+    /// Both stdin and stderr are terminals (set by `link`).
     pub interactive: bool,
 }
 
