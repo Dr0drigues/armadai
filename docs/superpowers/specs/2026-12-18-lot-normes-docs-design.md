@@ -87,18 +87,18 @@ docs:                       # optional; absent = nothing written, nothing checke
 2. Écrit `<docs.dir>/team.md`, fichier entier, par `linker::manifest::write_files`, une fois pour le projet (indépendant des cibles). Contenu : agents (description, palier), un bloc Mermaid par flow, le graphe « qui délègue à qui », les commandes ; fonction pure du modèle, sans date, donc stable. En-tête : `type: team`, `state: final`, `generated: armadai`.
 3. Compile la consigne d'écriture des docs : dossier, nom `<AAAA-MM-JJ>-<lot>-<slug>.md`, champs d'en-tête (§4.5), états permis, règle « un livrable dit son run ». Version complète dans les agents qui déclarent `docs: write` (seule valeur acceptée), version courte dans le bloc du coordinateur.
 
-Ce que reçoit chaque cible (à confirmer au plan dans la documentation officielle de chaque format) :
+Ce que reçoit chaque cible (mesuré au plan dans la documentation officielle de chaque format, extraits au §0 du plan) :
 
 | Cible | Consigne | Page équipe |
 |---|---|---|
 | Claude Code | texte dans le corps de `.claude/agents/<id>.md` des agents `docs: write` et dans le bloc `CLAUDE.md` : `compiled` | fichier commun, hors cible |
-| OpenCode | même texte dans les fichiers d'agents et `.opencode/armadai-team.md` : `compiled` si le fichier natif porte un prompt (à vérifier), sinon `approximated` avec la raison | idem |
-| Codex | non mesuré. Hypothèse : `not-compiled`, raison « consigne de docs non couverte par cette cible » | idem |
-| Copilot | idem Codex | idem |
+| OpenCode | même texte dans `.opencode/agents/<id>.md` (le corps est le prompt système) et `.opencode/armadai-team.md` (chargé par `instructions`) : `compiled` | idem |
+| Codex | `not-compiled` (« Claude Code and OpenCode only ») ; mise en conformité de la sortie Codex suivie par #631 | idem |
+| Copilot | `not-compiled` (« Claude Code and OpenCode only ») ; mise en conformité de la sortie Copilot suivie par #631 | idem |
 
 Rapport : une ligne pour la page équipe (`docs team page`) et, par cible, une ligne `docs instruction` avec statut et raison ; texte exact proposé au plan et validé par Dimitri. Aucun élément n'est dégradé en silence.
 
-Manifeste : `team.md` y est inscrit comme tout fichier entier, le dossier créé dans les dossiers créés ; aucun champ obligatoire nouveau. `unlink` retire `team.md` si son contenu est celui que `link` a écrit (garde par contenu existante ; un fichier modifié à la main reste) et le dossier seulement s'il est vide. Si `docs` disparaît de `project.yaml`, `team.md` devient un fichier périmé que `link` retire (`--dry-run` l'annonce). `--agents` ne touche pas à `team.md`. `link` refuse d'écrire un `team.md` qu'il n'a pas écrit (`--force` pour passer outre).
+Manifeste : `team.md` y est inscrit comme tout fichier entier, le dossier créé dans les dossiers créés ; aucun champ obligatoire nouveau. `unlink` retire `team.md` si son contenu est celui que `link` a écrit (garde par contenu existante ; un fichier modifié à la main reste) et le dossier seulement s'il est vide. Si `docs` disparaît de `project.yaml`, `team.md` devient un fichier périmé que `link` retire (`--dry-run` l'annonce). `--agents` ne touche pas à `team.md`. `link` n'écrit pas un `team.md` qu'il n'a pas écrit (ou modifié depuis), ni à travers un lien symbolique sur le chemin du dossier, sans accord : au terminal, il demande ; sans terminal, une ligne `not-compiled` dit la raison et comment accepter, le reste est compilé. Seul `--confirm-docs` vaut accord sans terminal, jamais `--force`.
 
 ```mermaid
 flowchart LR
@@ -155,6 +155,7 @@ La lecture du disque se fait dans le binaire ; l'analyse d'un en-tête et ses r�
 | `doc-bad-state` | erreur | `state` hors de la liste ; le message donne la liste |
 | `doc-bad-run` | erreur | `run` n'est pas `<flow>#<lot>`, ou son lot n'est ni `lot` ni dans `lots` |
 | `doc-bad-lot` | erreur | un lot que `is_valid_lot` refuse, ou `lot` absent de `lots` |
+| `doc-bad-date` | erreur | `date` absente d'un livrable, ou pas `YYYY-MM-DD` |
 | `doc-bad-name` | erreur | le nom d'un livrable ne redit pas la date et le lot de l'en-tête |
 | `docs-without-writer` | avertissement | `docs` déclaré, aucun agent `docs: write` |
 
@@ -171,7 +172,7 @@ Les messages disent fichier, ligne et quoi corriger. L'auteur n'est pas contrôl
 | Élément | Décision |
 |---|---|
 | Commande | `armadai docs` écrit les fiches de run et l'index ; `--check` n'écrit rien et sort 1 si l'un serait différent ou manquant (pour la CI) ; ne réécrit pas `team.md` (c'est `link`) |
-| Fiche de run | **une fiche par lot** (`runs/<lot>.md`), une section par flow, avec un **bloc libre** que l'équipe complète (MR, base, statut) et que la régénération conserve ; `type: run`, `generated: armadai`, `state` `draft` tant qu'un run est en cours ou interrompu, `final` ensuite |
+| Fiche de run | **une fiche par lot** (`runs/<lot>.md`), une section par flow, avec un **bloc libre** que l'équipe complète (MR, base, statut) et que la régénération conserve ; une fiche `runs/<lot>.md` existante et non générée (sans `generated: armadai`) voit son contenu passer dans le bloc libre conservé, à la première génération ; `type: run`, `generated: armadai`, `state` `draft` tant qu'un run est en cours ou interrompu, `final` ensuite |
 | Contenu d'une section | tableau des étapes (agent, marque, `STATE:`, `REF:`, premier et dernier instant en UTC), boucles prises, liens vers les livrables dont `run:` désigne ce flow et ce lot |
 | Index | regroupé **par type puis par `kind`**, pas une table à plat ; liens Markdown standard ; un index écrit à la main par l'équipe est à exclure (`exclude`) ou à remplacer, jamais écrasé en silence (marqueur `generated: armadai`) |
 | Garde | compteur `events` dans l'en-tête de la fiche ; refus de remplacer une fiche par une qui repose sur moins d'événements, sauf `--force` |

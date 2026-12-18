@@ -245,7 +245,7 @@ Tests (tous dans `armadai-model` sauf mention) et mutation qui doit les faire ro
 |---|---|
 | `docs_block_reads_with_defaults` : `docs: {}` donne `dir() == "docs/team"`, `exclude` vide ; `docs: {dir: notes, exclude: [a/**]}` lu à l'égal | `Docs::dir` rend `""` ; retirer `#[serde(default)]` de `exclude` |
 | `an_unknown_docs_key_is_refused` : `docs: {dirr: x}` refusé | retirer `deny_unknown_fields` de `Docs` |
-| `invalid_docs_dir_cases` : une ligne par cas (`""`, `" x"`, `"a\nb"`, `"/abs"`, `"C:x"`, `"../x"`, `"a/../b"`, `".armadai/d"`, `".GIT/d"`) donne exactement un `invalid-docs-dir` ; `"docs/team"`, `"notes"`, `"a.b/c"` n'en donnent aucun | supprimer chaque branche du refus, une à une (le cas correspondant rougit) |
+| `invalid_docs_dir_cases` : une ligne par cas (`""`, `" x"`, `"a\nb"`, `"/abs"`, `"C:x"`, `"../x"`, `"a/../b"`, `".armadai/d"`, `".GIT/d"`) donne exactement un `invalid-docs-dir` ; `"docs/team"`, `"notes"`, `"a.b/c"`, `".armadai-docs"`, `".github/docs"` n'en donnent aucun | supprimer chaque branche du refus, une à une (le cas correspondant rougit) ; refuser le **préfixe** `.armadai` au lieu du segment (`starts_with(".armadai")`) : `.armadai-docs` doit rougir |
 | `invalid_docs_exclude_cases` : `""`, `"/a"`, `"../a"`, `"a/../b"`, `"[ab].md"`, `"{a,b}"`, `"a**"`, `"***"` refusés, avec la raison exacte du §5 ; `"*"`, `"**"`, `"journal/**"`, `"old/*.md"`, `"a?.md"` acceptés | retirer le contrôle des crochets ; accepter `a**` |
 | `docs_without_writer_warns_only_without_a_writer` : `docs` + aucun `docs: write` → un avertissement exact ; + un agent `docs: write` → aucun ; sans `docs` → aucun | inverser la condition ; ne compter que les agents non rendus depuis un modèle |
 | `docs_write_reads_and_rewrites` : un agent `docs: write` relu et réécrit à l'identique ; `docs: read` refusé | retirer `docs` de l'écrivain |
@@ -478,7 +478,7 @@ Commit : `feat(link): ask before replacing team.md, and unlink it with the last 
 Fichiers : `docs/wiki/team-docs.md` (nouveau), `docs/wiki/SUMMARY.md`, `docs/wiki/link.md` (section), `docs/wiki/project-format.md` (prose de la clé `docs` et de `docs: write`, à côté de `journal_dir`), `docs/wiki/agent-format.md` (clé `docs`), `CHANGELOG.md`.
 
 Étapes :
-- [ ] Page `team-docs.md` avec les titres du §5, la note sur les dossiers non versionnés, l'adoption sur un dossier existant (`exclude`, migration des clés françaises), le journal local (R7), le conseil « rédacteur sans shell », la limite « docs contrôlés seulement si le projet est valide ».
+- [ ] Page `team-docs.md` avec les titres du §5, la phrase de « Lessons in the journal » et la table de passage des états de « Adopting an existing folder » (§5, mot pour mot), la note sur les dossiers non versionnés, l'adoption sur un dossier existant (`exclude`, migration des clés françaises), le journal local (R7), le conseil « rédacteur sans shell », la limite « docs contrôlés seulement si le projet est valide ».
 - [ ] `CHANGELOG.md` : section `## Unreleased` en tête, entrée du §5 (issue #632).
 - [ ] `link.md` : `--confirm-docs` dans la liste des options de `link`, avec la phrase « `--force` does not confirm the team page ».
 - [ ] Recherche des noms de l'équipe d'origine dans le diff complet de la branche (liste donnée par `lead`) : 0 résultat, sortie rapportée (critère 10).
@@ -550,7 +550,7 @@ Ligne de table `project-format.md` (Meaning / Fix) : reprend message et conseil 
 ```
 ## Docs
 
-Write each document you produce under `docs/team/`, named `<YYYY-MM-DD>-<lot>-<slug>.md` (slug in a-z, 0-9 and -), and start it with this header:
+Write each document you produce under `docs/team/` (if your coordinator gives a path, use that path as is), named `<YYYY-MM-DD>-<lot>-<slug>.md` (slug in a-z, 0-9 and -), and start it with this header:
 
 ---
 type: deliverable
@@ -560,7 +560,7 @@ state: draft
 date: <YYYY-MM-DD>
 ---
 
-`state` is draft, final or obsolete. `run` names the flow and the lot of your step, so the deliverable says which run produced it. Add `lots: [<lot>, <other>]` when the document serves several lots, `lot` first, and `kind: <label>` if useful. Link other documents with relative Markdown links, never `[[...]]`. Do not edit `team.md`: `armadai link` writes it. `armadai validate` checks every header.
+`run` is `<flow>#<lot>`, taken from your delegation marker `[<flow>/<step>#<lot>]` without the step, so the deliverable says which run produced it. Without a lot, use the cross-lot id your coordinator gives. `state` is draft, final or obsolete: write `draft`; the coordinator, or the step that approves the document, sets `final`. `date` is the creation date: keep it when you edit the document. Add `lots: [<lot>, <other>]` when the document serves several lots, `lot` first, and `kind: <label>` if useful. Link other documents with relative Markdown links, never `[[...]]`. Do not edit `team.md`: `armadai link` writes it. `armadai validate` checks every header.
 ```
 
 ### Version courte (bloc du coordinateur, `### Docs`)
@@ -568,7 +568,7 @@ date: <YYYY-MM-DD>
 ```
 ### Docs
 
-Team documents live in `docs/team/`; `team.md` is written by `armadai link`. The agents marked `docs: write` write the step deliverables, named `<YYYY-MM-DD>-<lot>-<slug>.md`, with a header (`type`, `lot`, `run`, `state` draft|final|obsolete, `date`); `armadai validate` checks them. A lesson learned goes to the journal: `armadai journal add --lot <lot> --kind lesson "<one line>"`.
+Team documents live in `docs/team/`; `team.md` is written by `armadai link`. The agents marked `docs: write` write the step deliverables, named `<YYYY-MM-DD>-<lot>-<slug>.md`, with a header (`type`, `lot`, `run`, `state` draft|final|obsolete, `date`); `armadai validate` checks them. A lesson learned goes to the journal: `armadai journal add --lot <lot> --kind lesson "<one line>"` (or have an agent run it).
 ```
 
 ### `team.md` (forme)
@@ -634,6 +634,20 @@ Generated by `armadai link` from `.armadai/`; do not edit.
 
 Note de la section « Not versioned? » : `Choose a folder outside the application if the documents must not be versioned in it: ArmadAI never touches git.`
 
+Phrase de la section « Lessons in the journal » (Dimitri, 2026-12-18, « Oui, les deux (Recommandé) ») : `A pack that already keeps its own decision journal says where lessons go, so agents write them in one place.`
+
+Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « Oui, une table (Recommandé) ») :
+
+```
+| Old status | state |
+|---|---|
+| in progress | draft |
+| done | final |
+| abandoned | obsolete |
+
+`state` is not the status of your task board: keep the board status in the body of the document.
+```
+
 ## 6. Critères d'acceptation et tâches
 
 | Critère (spec §5) | Tâches | Tests |
@@ -675,5 +689,7 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 4. Accord sans terminal : drapeau `--confirm-docs`, qui couvre page étrangère et lien ; `--force` ne vaut pas accord pour la page (Dimitri, « Un drapeau dédié (Recommandé) », « --confirm-docs (Recommandé) »).
 5. `team.md` dans le manifeste : entrée `docs` à côté des cibles (`lead`, sous mandat).
 6. Textes du §5 : validés tels quels avec ces changements ; issue du lot #632 (Dimitri, « Validés tels quels (Recommandé) »).
+
+7. Relecture du pilote de l'équipe d'origine : ajouts à la consigne complète (« Oui, ces ajouts (Recommandé) »), « (or have an agent run it) » à la version courte et phrase des leçons au wiki (« Oui, les deux (Recommandé) »), table de passage des états au wiki (« Oui, une table (Recommandé) ») ; tous reportés au §5.
 
 Aucune question ouverte.
