@@ -135,13 +135,6 @@ pub fn touched_paths() -> anyhow::Result<Vec<PathBuf>> {
             out.extend(m.patched.iter().map(|f| f.path.clone()));
         }
     }
-    // the team page, and what the last link recorded for it
-    if let Some(d) = &project.manifest.docs {
-        out.insert(Path::new(d.dir().trim_end_matches('/')).join("team.md"));
-    }
-    if let manifest::Lookup::Found(t) = manifest::lookup_target(&root, "docs") {
-        out.extend(t.entries.iter().map(|e| e.path.clone()));
-    }
     out.insert(PathBuf::from(".armadai/link-manifest.yaml"));
     out.insert(PathBuf::from(".armadai/.gitignore"));
     // a path outside the project is none of ours to copy back
@@ -1057,9 +1050,11 @@ pub fn execute(
             }
         }
         if let Some(step) = &docs_step {
+            let key = link_docs::entry_key(&root, step);
+            link_docs::remove_stale_docs(&root, Some(&key), true, &mut docs_report)?;
             link_docs::dry_run_lines(step, &mut lines, &mut docs_report);
         } else if project.manifest.docs.is_none() && agents.is_none() {
-            link_docs::remove_stale_docs(&root, true, &mut docs_report)?;
+            link_docs::remove_stale_docs(&root, None, true, &mut docs_report)?;
         }
         for (p, skipped) in prepared.iter().zip(&skips) {
             lines.push(format!(
@@ -1124,10 +1119,13 @@ pub fn execute(
         for p in &mut prepared {
             write(&root, p, force, adopt_hooks, &mut lines)?;
         }
+        // `docs` is the last thing written: a link that fails earlier has not touched the page
         if let Some(step) = &docs_step {
+            let key = link_docs::entry_key(&root, step);
+            link_docs::remove_stale_docs(&root, Some(&key), false, &mut docs_report)?;
             link_docs::write_docs(&root, step, &mut lines, &mut docs_report)?;
         } else if project.manifest.docs.is_none() && agents.is_none() {
-            link_docs::remove_stale_docs(&root, false, &mut docs_report)?;
+            link_docs::remove_stale_docs(&root, None, false, &mut docs_report)?;
         }
     }
 

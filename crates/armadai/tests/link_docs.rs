@@ -253,7 +253,7 @@ mod tests {
         let out = link(&env, &["--force"]);
         assert!(!env.root.join("elsewhere/team/team.md").exists());
         assert!(
-            out.contains("is reached through a symbolic link at docs"),
+            lines(&out).contains(&"docs: team page: not-compiled (docs/team is reached through a symbolic link at docs; run armadai link in a terminal to confirm, or use --confirm-docs)"),
             "{out}"
         );
     }
@@ -349,5 +349,124 @@ mod tests {
         let (ok, out, err) = run(&env, &["unlink", "--target", "claude"]);
         assert!(ok, "{out}\n{err}");
         assert!(!env.root.join(".claude/agents/dev.md").exists());
+    }
+
+    fn set_dir(env: &Env, dir: &str) {
+        std::fs::write(
+            env.root.join(".armadai/project.yaml"),
+            format!("schema_version: 1\ncoordinator: lead\ndocs:\n  dir: {dir}\n"),
+        )
+        .unwrap();
+    }
+
+    fn docs_section(env: &Env) -> String {
+        let m = manifest(env);
+        m.split("\n  docs:\n")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{m}"))
+            .to_string()
+    }
+
+    #[test]
+    fn changing_docs_dir_retires_the_old_page() {
+        let env = project(true);
+        link(&env, &[]);
+        set_dir(&env, "notes");
+        let out = link(&env, &["--dry-run"]);
+        assert!(
+            lines(&out).contains(
+                &"docs: stale docs/team/team.md: compiled (would be removed: no longer produced)"
+            ),
+            "{out}"
+        );
+        assert!(env.root.join(PAGE).exists());
+        let out = link(&env, &[]);
+        assert!(
+            lines(&out)
+                .contains(&"docs: stale docs/team/team.md: compiled (removed: no longer produced)"),
+            "{out}"
+        );
+        assert!(
+            lines(&out).contains(&"docs: team page: compiled (notes/team.md)"),
+            "{out}"
+        );
+        assert!(!env.root.join("docs").exists());
+        assert!(env.root.join("notes/team.md").exists());
+        let section = docs_section(&env);
+        assert!(
+            section.contains(
+                "    created_dirs:\n    - notes\n    entries:\n    - path: notes/team.md\n"
+            ),
+            "{section}"
+        );
+        assert!(!section.contains("docs/team"), "{section}");
+    }
+
+    #[test]
+    fn changing_docs_dir_keeps_an_edited_old_page_and_says_so() {
+        let env = project(true);
+        link(&env, &[]);
+        std::fs::write(env.root.join(PAGE), "my page\n").unwrap();
+        set_dir(&env, "notes");
+        let out = link(&env, &[]);
+        assert_eq!(
+            std::fs::read_to_string(env.root.join(PAGE)).unwrap(),
+            "my page\n"
+        );
+        assert!(
+            lines(&out).contains(&"docs: stale docs/team/team.md: approximated (stale file left in place: edited since link wrote it)"),
+            "{out}"
+        );
+        assert!(env.root.join("notes/team.md").exists());
+    }
+
+    #[test]
+    fn a_forged_docs_entry_outside_the_project_is_never_removed() {
+        let env = project(true);
+        link(&env, &[]);
+        let outside = env.root.parent().unwrap().join("outside.txt");
+        std::fs::write(&outside, "victim\n").unwrap();
+        let page = std::fs::read(env.root.join(PAGE)).unwrap();
+        let path = env.root.join(".armadai/link-manifest.yaml");
+        let forged = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace(&format!("- path: {PAGE}"), "- path: ../outside.txt")
+            .replace(&sha256(&page), &sha256(b"victim\n"));
+        std::fs::write(&path, forged).unwrap();
+        set_docs(&env, false);
+        link(&env, &[]);
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "victim\n");
+    }
+
+    /// `.armadai` is a link to a folder whose parent is not the project root (a worktree that
+    /// shares the sources of a main checkout): the page lives with the real `.armadai`.
+    #[cfg(unix)]
+    #[test]
+    fn a_shared_armadai_keeps_a_record_that_cleaning_can_use() {
+        let main = project(true);
+        let wt = main.root.parent().unwrap().join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::os::unix::fs::symlink(main.root.join(".armadai"), wt.join(".armadai")).unwrap();
+        let shared = Env {
+            _dir: tempfile::tempdir().unwrap(),
+            root: wt.clone(),
+            config: main.config.clone(),
+        };
+        link(&shared, &[]);
+        let page = main.root.join(PAGE);
+        assert!(page.exists());
+        set_docs(&main, false);
+        let out = link(&shared, &[]);
+        assert!(
+            lines(&out).contains(
+                &format!(
+                    "docs: stale {}: compiled (removed: no longer produced)",
+                    page.display()
+                )
+                .as_str()
+            ),
+            "{out}"
+        );
+        assert!(!main.root.join("docs").exists());
     }
 }

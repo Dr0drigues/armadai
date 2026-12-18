@@ -58,6 +58,15 @@ pub fn base_of(root: &Path) -> anyhow::Result<PathBuf> {
     })
 }
 
+/// How the manifest names the page: relative to the project root when it lives there, else
+/// the absolute path (the same rule `write_files` applies).
+pub fn entry_key(root: &Path, step: &DocsStep) -> PathBuf {
+    let path = step.base.join(&step.rel);
+    path.strip_prefix(root)
+        .map(Path::to_path_buf)
+        .unwrap_or(path)
+}
+
 /// The question put to the terminal for a conflict (default: no).
 pub fn question(c: &DocsConflict, rel: &Path, dir: &str) -> String {
     match c {
@@ -214,10 +223,17 @@ pub fn write_docs(
         report.push(KEY, ELEMENT, Status::NotCompiled, Some(&e.to_string()));
         return Ok(());
     }
+    // the record's root: `.` for a page under the project, else the folder that holds it, so
+    // the cleaning and `unlink` trust the absolute entries of a shared `.armadai`
+    let record_root = if step.base == root {
+        Path::new(".")
+    } else {
+        step.base.as_path()
+    };
     let outcomes = manifest::write_files(
         root,
         KEY,
-        Path::new("."),
+        record_root,
         &step.base,
         vec![(
             step.base.join(&step.rel),
@@ -277,14 +293,23 @@ pub fn dry_run_lines(step: &DocsStep, lines: &mut Vec<String>, report: &mut Repo
     }
 }
 
-/// `docs` gone from `project.yaml` while the manifest still has the `docs` key: the page is
-/// removed if it is still what link wrote, the folders link created if they are empty, then
-/// the key. A page edited since stays, with the line the targets use.
-pub fn remove_stale_docs(root: &Path, dry_run: bool, report: &mut Report) -> anyhow::Result<()> {
+/// What the manifest holds for the page that the project no longer produces: `docs` gone from
+/// `project.yaml`, or `docs.dir` changed (`keep` is the entry key of the page now planned).
+/// The old page is removed if it is still what link wrote, the folders link created if they
+/// are empty, then the record. A page edited since stays, with the line the targets use.
+pub fn remove_stale_docs(
+    root: &Path,
+    keep: Option<&Path>,
+    dry_run: bool,
+    report: &mut Report,
+) -> anyhow::Result<()> {
     let Lookup::Found(prev) = manifest::lookup_target(root, KEY) else {
         return Ok(());
     };
-    let trust = Path::new(".");
+    if keep.is_some_and(|k| prev.entries.iter().any(|e| e.path == k)) {
+        return Ok(());
+    }
+    let trust = prev.root.as_path();
     for e in prev
         .entries
         .iter()
