@@ -1050,8 +1050,7 @@ pub fn execute(
             }
         }
         if let Some(step) = &docs_step {
-            let key = link_docs::entry_key(&root, step);
-            link_docs::remove_stale_docs(&root, Some(&key), true, &mut docs_report)?;
+            link_docs::remove_stale_docs(&root, Some(&step.rel), true, &mut docs_report)?;
             link_docs::dry_run_lines(step, &mut lines, &mut docs_report);
         } else if project.manifest.docs.is_none() && agents.is_none() {
             link_docs::remove_stale_docs(&root, None, true, &mut docs_report)?;
@@ -1121,8 +1120,7 @@ pub fn execute(
         }
         // `docs` is the last thing written: a link that fails earlier has not touched the page
         if let Some(step) = &docs_step {
-            let key = link_docs::entry_key(&root, step);
-            link_docs::remove_stale_docs(&root, Some(&key), false, &mut docs_report)?;
+            link_docs::remove_stale_docs(&root, Some(&step.rel), false, &mut docs_report)?;
             link_docs::write_docs(&root, step, &mut lines, &mut docs_report)?;
         } else if project.manifest.docs.is_none() && agents.is_none() {
             link_docs::remove_stale_docs(&root, None, false, &mut docs_report)?;

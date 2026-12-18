@@ -17,6 +17,7 @@ use crate::linker::manifest::{self, DigestCheck, FileOutcome, Lookup, Outcome, P
 /// The manifest key (and report target) of the team page.
 const KEY: &str = "docs";
 const ELEMENT: &str = "team page";
+const UNTRUSTED_RECORD: &str = "previous record not trusted: its root is not this project; remove the file by hand if it is stale";
 const CONFIRM: &str = "run armadai link in a terminal to confirm, or use --confirm-docs";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,13 +59,11 @@ pub fn base_of(root: &Path) -> anyhow::Result<PathBuf> {
     })
 }
 
-/// How the manifest names the page: relative to the project root when it lives there, else
-/// the absolute path (the same rule `write_files` applies).
-pub fn entry_key(root: &Path, step: &DocsStep) -> PathBuf {
-    let path = step.base.join(&step.rel);
-    path.strip_prefix(root)
-        .map(Path::to_path_buf)
-        .unwrap_or(path)
+/// The page an entry of the record names, as an absolute path. The record is shared by every
+/// checkout of one `.armadai`, and each wrote its entry its own way (relative to its own
+/// root, or absolute), so entries are compared resolved against the base, never as text.
+fn entry_path(base: &Path, p: &Path) -> PathBuf {
+    manifest::resolve_real(base, p)
 }
 
 /// The question put to the terminal for a conflict (default: no).
@@ -108,11 +107,10 @@ fn previous_digest(root: &Path, base: &Path, rel: &Path) -> Option<String> {
     let Lookup::Found(t) = manifest::lookup_target(root, KEY) else {
         return None;
     };
-    let path = base.join(rel);
-    let key = path.strip_prefix(root).unwrap_or(&path);
+    let page = entry_path(base, rel);
     t.entries
         .into_iter()
-        .find(|e| e.outcome == Outcome::Created && e.path == key)
+        .find(|e| e.outcome == Outcome::Created && entry_path(base, &e.path) == page)
         .and_then(|e| e.digest)
 }
 
@@ -191,10 +189,12 @@ pub fn plan_docs(
     }
     let decision = decision.unwrap_or(DocsDecision::Write {
         trust,
-        // only a page that is in the way is replaced; a link alone replaces nothing
+        // a page in the way is replaced once accepted; so is a page that is still link's own
+        // output but out of date (no conflict was found, so its recorded digest matched)
         overwrite: found
             .iter()
-            .any(|c| matches!(c, DocsConflict::Foreign | DocsConflict::Edited)),
+            .any(|c| matches!(c, DocsConflict::Foreign | DocsConflict::Edited))
+            || (found.is_empty() && std::fs::read(base.join(&rel)).is_ok_and(|b| b != content)),
     });
     DocsStep {
         base: base.to_path_buf(),
@@ -294,9 +294,11 @@ pub fn dry_run_lines(step: &DocsStep, lines: &mut Vec<String>, report: &mut Repo
 }
 
 /// What the manifest holds for the page that the project no longer produces: `docs` gone from
-/// `project.yaml`, or `docs.dir` changed (`keep` is the entry key of the page now planned).
+/// `project.yaml`, or `docs.dir` changed (`keep` is the page now planned, relative to the base).
 /// The old page is removed if it is still what link wrote, the folders link created if they
 /// are empty, then the record. A page edited since stays, with the line the targets use.
+/// Everything is resolved against the base (the folder holding the real `.armadai`), because
+/// the record is shared by every checkout of it.
 pub fn remove_stale_docs(
     root: &Path,
     keep: Option<&Path>,
@@ -306,29 +308,41 @@ pub fn remove_stale_docs(
     let Lookup::Found(prev) = manifest::lookup_target(root, KEY) else {
         return Ok(());
     };
-    if keep.is_some_and(|k| prev.entries.iter().any(|e| e.path == k)) {
+    let base = base_of(root)?;
+    if keep.is_some_and(|k| {
+        let page = entry_path(&base, k);
+        prev.entries
+            .iter()
+            .any(|e| entry_path(&base, &e.path) == page)
+    }) {
         return Ok(());
     }
     // the trusted root is computed here, never read from the manifest: a forged `root` would
-    // make every entry trusted; a record whose root is not ours is left alone
-    let Ok(expected) = base_of(root) else {
-        return Ok(());
-    };
-    if !manifest::root_confirmed(root, &expected, &prev.root) {
+    // make every entry trusted. A record whose root is not this project's is not trusted: it
+    // is left as it is, and each of its entries says so.
+    let trust = Path::new(".");
+    if !manifest::root_confirmed(&base, trust, &prev.root) {
+        for e in &prev.entries {
+            report.push(
+                KEY,
+                format!("stale {}", e.path.display()),
+                Status::Approximated,
+                Some(UNTRUSTED_RECORD),
+            );
+        }
         return Ok(());
     }
-    let trust = expected.as_path();
     for e in prev
         .entries
         .iter()
         .filter(|e| e.outcome == Outcome::Created)
     {
-        let path = manifest::resolve_real(root, &e.path);
+        let path = entry_path(&base, &e.path);
         if !path.exists() {
             continue;
         }
         let element = format!("stale {}", e.path.display());
-        let own = manifest::is_trusted(root, trust, &e.path)
+        let own = manifest::is_trusted(&base, trust, &e.path)
             && (e.digest.as_deref())
                 .is_some_and(|d| manifest::check_digest(d, &path) == DigestCheck::Matches);
         if own && dry_run {
@@ -358,11 +372,11 @@ pub fn remove_stale_docs(
         return Ok(());
     }
     for dir in manifest::deepest_first(&prev.created_dirs) {
-        if manifest::decide_created_dir(root, trust, &dir, &prev.entries)
+        if manifest::decide_created_dir(&base, trust, &dir, &prev.entries)
             == manifest::CreatedDirDecision::Eligible
         {
             // `remove_dir` refuses a folder that is not empty: a deliverable stays
-            let _ = std::fs::remove_dir(manifest::resolve_real(root, &dir));
+            let _ = std::fs::remove_dir(entry_path(&base, &dir));
         }
     }
     manifest::remove_target(root, KEY)?;

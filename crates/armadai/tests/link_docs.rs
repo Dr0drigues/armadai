@@ -508,8 +508,62 @@ mod tests {
         std::fs::write(&path, format!("{head}{docs}")).unwrap();
         set_docs(&env, false);
         let out = link(&env, &[]);
-        // the entry itself is fine, but the record is not this project's: nothing is removed
+        // the entry itself is fine, but the record is not this project's: nothing is removed,
+        // and the entry says so
         assert!(env.root.join(PAGE).exists(), "{out}");
-        assert!(!out.contains("docs: stale"), "{out}");
+        assert!(
+            lines(&out).contains(&"docs: stale docs/team/team.md: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)"),
+            "{out}"
+        );
+        let (ok, json, _) = run(&env, &["link", "--json"]);
+        assert!(ok);
+        assert!(
+            json.contains("\"element\": \"stale docs/team/team.md\"")
+                && json.contains("previous record not trusted: its root is not this project; remove the file by hand if it is stale"),
+            "{json}"
+        );
+    }
+
+    /// One page, one key: the main checkout and a worktree sharing its `.armadai` take turns,
+    /// and neither sees the page the other wrote as stale or as someone else's.
+    #[cfg(unix)]
+    #[test]
+    fn main_and_a_worktree_take_turns_on_one_page() {
+        let main = project(true);
+        let wt = main.root.parent().unwrap().join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::os::unix::fs::symlink(main.root.join(".armadai"), wt.join(".armadai")).unwrap();
+        let shared = Env {
+            _dir: tempfile::tempdir().unwrap(),
+            root: wt,
+            config: main.config.clone(),
+        };
+        let page = main.root.join(PAGE);
+        for (i, env) in [&main, &shared, &main, &shared].into_iter().enumerate() {
+            let out = link(env, &[]);
+            assert!(!out.contains("stale"), "link {i}:\n{out}");
+            let rewritten = lines(&out)
+                .iter()
+                .any(|l| l.starts_with("  wrote ") && l.ends_with(PAGE));
+            assert_eq!(rewritten, i == 0, "link {i}:\n{out}");
+            assert!(lines(&out).contains(&COMPILED), "link {i}:\n{out}");
+            assert!(page.exists());
+        }
+        // the sources change: each checkout regenerates the page, also the one the other wrote
+        let source = main.root.join(".armadai/agents/dev.md");
+        for (env, text) in [(&main, "other"), (&shared, "more"), (&main, "last")] {
+            std::fs::write(
+                &source,
+                format!("---\ndescription: Writes {text} code\ntier: pro\ndocs: write\n---\nYou write code.\n"),
+            )
+            .unwrap();
+            let out = link(env, &[]);
+            assert!(lines(&out).contains(&COMPILED), "{text}:\n{out}");
+            let now = std::fs::read_to_string(&page).unwrap();
+            assert!(
+                now.contains(&format!("Writes {text} code")),
+                "{text}:\n{out}"
+            );
+        }
     }
 }
