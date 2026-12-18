@@ -26,12 +26,15 @@ const OPTIONS: MatchOptions = MatchOptions {
 pub struct Excludes(Vec<Pattern>);
 
 impl Excludes {
+    /// A trailing `/` is dropped: `old/` reads as `old`, the folder.
     /// `Err((pattern, why))` for the first pattern the crate refuses (the model already
     /// refuses the same ones, so this is a guard, never a panic).
     pub fn new(patterns: &[String]) -> Result<Self, (String, String)> {
         patterns
             .iter()
-            .map(|p| Pattern::new(p).map_err(|e| (p.clone(), e.msg.to_string())))
+            .map(|p| {
+                Pattern::new(p.trim_end_matches('/')).map_err(|e| (p.clone(), e.msg.to_string()))
+            })
             .collect::<Result<_, _>>()
             .map(Excludes)
     }
@@ -189,6 +192,11 @@ mod tests {
         assert!(hit("journal", "journal/a.md"));
         assert!(!hit("**", "team.md"));
         assert!(hit("**", "other.md"));
+        // a trailing slash names the folder: it excludes the folder and what is in it
+        assert!(hit("old/", "old/a.md"));
+        assert!(hit("old/", "old/x/b.md"));
+        assert!(hit("old/", "old"));
+        assert!(!hit("old/", "older/a.md"));
     }
 
     #[test]
