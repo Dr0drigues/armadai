@@ -210,6 +210,7 @@ impl Compiler for LegacyCompiler {
         }
         super::journal_not_compiled(r, t, project);
         super::session_link_not_compiled(r, t, project);
+        super::docs::docs_instruction_not_compiled(r, t, project);
         for id in project.automations.keys() {
             r.push(
                 t,
@@ -546,6 +547,36 @@ mod tests {
                     .filter(|l| l.element.contains("journal"))
                     .count(),
                 2,
+                "{t}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_docs_instruction_is_not_compiled_for_codex_and_copilot_and_only_with_docs() {
+        let (dir, _) = migrated();
+        let (p, _) = armadai_model::load_checked(dir.path()).unwrap();
+        for t in TARGETS {
+            let plan = LegacyCompiler { target: t }
+                .compile(&p, dir.path(), dir.path())
+                .unwrap();
+            assert!(line(&plan, "docs instruction").is_none(), "{t}");
+        }
+        let manifest = std::fs::read_to_string(dir.path().join(".armadai/project.yaml")).unwrap();
+        std::fs::write(
+            dir.path().join(".armadai/project.yaml"),
+            format!("{manifest}docs: {{}}\n"),
+        )
+        .unwrap();
+        let (p, _) = armadai_model::load_checked(dir.path()).unwrap();
+        for t in TARGETS {
+            let plan = LegacyCompiler { target: t }
+                .compile(&p, dir.path(), dir.path())
+                .unwrap();
+            let l = line(&plan, "docs instruction").unwrap_or_else(|| panic!("{t}"));
+            assert_eq!(
+                (l.status, l.reason.as_deref()),
+                (Status::NotCompiled, Some("Claude Code and OpenCode only")),
                 "{t}"
             );
         }

@@ -9,6 +9,9 @@ pub const RECORDING_CLAUDE_ONLY: &str = "Claude Code only for now";
 /// compiled for the targets other than Claude Code.
 pub const UI_CLAUDE_ONLY: &str = "Claude Code only";
 
+/// Why the `docs instruction` is not compiled for Codex and Copilot (tracked by #631).
+pub const DOCS_CLAUDE_OPENCODE_ONLY: &str = "Claude Code and OpenCode only";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Status {

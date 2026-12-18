@@ -92,6 +92,16 @@ fn compile_with(
     let coordinator = project.manifest.coordinator.as_deref();
     let strict = project.manifest.policy.delegation == Delegation::Strict;
     informational(&mut plan.report, project);
+    super::docs::docs_instruction_line(
+        &mut plan.report,
+        T,
+        project,
+        project
+            .agents
+            .keys()
+            .any(|id| super::docs::writes_docs(project, id)),
+        (coordinator.is_some() || !project.flows.is_empty()).then_some(team),
+    );
     for id in project.agents.keys() {
         if BUILTIN_AGENTS.contains(&id.as_str()) {
             bail!(
@@ -364,6 +374,9 @@ fn team_file(project: &Project, strict: bool) -> String {
             out.push_str(&super::claude::flow_section(fid, flow));
         }
     }
+    if let Some(dir) = super::docs::docs_dir(project) {
+        out.push_str(&super::docs::coordinator_docs_section(dir));
+    }
     out
 }
 
@@ -549,6 +562,15 @@ fn agent_file(
         r.push(T, format!("agent {id} skills"), Status::Compiled, Some(why));
     }
     super::slot_lines(r, T, project, id, f, None, skill_packs);
+    if let Some(dir) =
+        super::docs::docs_dir(project).filter(|_| super::docs::writes_docs(project, id))
+    {
+        body = format!(
+            "{}{}",
+            body.trim_end(),
+            super::docs::agent_docs_section(dir)
+        );
+    }
     if let Some(v) = super::verdict_instruction(project, id) {
         body = format!("{}{v}", body.trim_end());
     }
@@ -1697,6 +1719,83 @@ mod tests {
         )
         .unwrap();
         assert!(!dev.contains("Journal"), "{dev}");
+    }
+
+    fn docs_team(manifest: &'static [u8]) -> Vec<(&'static str, &'static [u8])> {
+        vec![
+            (".armadai/project.yaml", manifest),
+            (
+                ".armadai/agents/lead.md",
+                b"---\ndescription: Leads\n---\nYou lead.\n",
+            ),
+            (
+                ".armadai/agents/dev.md",
+                b"---\ndescription: Builds\ndocs: write\n---\nYou build.\n",
+            ),
+            (
+                ".armadai/agents/qa.md",
+                b"---\ndescription: Tests\n---\nYou test.\n",
+            ),
+        ]
+    }
+
+    #[test]
+    fn opencode_writer_gets_the_full_section() {
+        use crate::compile::docs::tests::{FULL_TEXT, SHORT_TEXT};
+        let plan = compile(&docs_team(
+            b"schema_version: 1\ncoordinator: lead\ndocs: {}\n",
+        ))
+        .unwrap();
+        let t = text(&plan, "agents/dev.md");
+        let (_, body, _) = armadai_model::split_frontmatter(&t).unwrap();
+        assert_eq!(body, format!("You build.\n\n{}\n", FULL_TEXT.trim_end()));
+        assert!(!text(&plan, "agents/qa.md").contains("## Docs"));
+        assert!(!text(&plan, "agents/lead.md").contains("## Docs"));
+        let team = text(&plan, "armadai-team.md");
+        assert!(team.ends_with(&format!("\n{SHORT_TEXT}")), "{team}");
+        assert_eq!(team.matches("### Docs").count(), 1);
+        assert_eq!(
+            line(&plan, "docs instruction"),
+            (
+                Status::Compiled,
+                Some(
+                    "full text in the agents marked docs: write, short text in .opencode/armadai-team.md"
+                        .into()
+                )
+            )
+        );
+    }
+
+    #[test]
+    fn opencode_docs_without_a_team_file_or_a_writer_is_not_compiled() {
+        let plan = compile(&[
+            (".armadai/project.yaml", b"schema_version: 1\ndocs: {}\n"),
+            (".armadai/agents/qa.md", b"---\ndescription: d\n---\nB\n"),
+        ])
+        .unwrap();
+        assert_eq!(
+            line(&plan, "docs instruction"),
+            (
+                Status::NotCompiled,
+                Some(
+                    "no coordinator and no agent marked docs: write: nothing carries the instruction"
+                        .into()
+                )
+            )
+        );
+    }
+
+    #[test]
+    fn opencode_without_docs_has_no_section_and_no_line() {
+        let plan = compile(&docs_team(b"schema_version: 1\ncoordinator: lead\n")).unwrap();
+        assert!(!text(&plan, "agents/dev.md").contains("## Docs"));
+        assert!(!text(&plan, "armadai-team.md").contains("### Docs"));
+        assert!(
+            plan.report
+                .lines
+                .iter()
+                .all(|l| l.element != "docs instruction")
+        );
     }
 
     #[test]
