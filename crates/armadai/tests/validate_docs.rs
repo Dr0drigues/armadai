@@ -269,3 +269,91 @@ fn many_documents_validate_fast() {
     eprintln!("OBSERVED: 300 documents validated in {took:?}");
     assert!(took.as_secs() < 5, "{took:?}");
 }
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    fn chmod(p: &Path, mode: u32) {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// Whether this process still reads a `chmod 000` folder (root does): the test is moot.
+    fn permissions_hold(p: &Path) -> bool {
+        std::fs::read_dir(p).is_err()
+    }
+
+    #[test]
+    fn an_unreadable_subfolder_names_itself_and_the_rest_is_checked() {
+        let env = Env::new("schema_version: 1\ndocs: {}\n");
+        put(&env.root(), "docs/team/a.md", BAD_DOC);
+        put(&env.root(), "docs/team/sub/b.md", BAD_DOC);
+        let sub = env.root().join("docs/team/sub");
+        chmod(&sub, 0o000);
+        let held = permissions_hold(&sub);
+        let (code, out) = env.run(&["validate"]);
+        chmod(&sub, 0o755);
+        if !held {
+            return;
+        }
+        assert_eq!(code, Some(1));
+        let lines: Vec<&str> = out.lines().filter(|l| !l.starts_with("  hint")).collect();
+        assert_eq!(
+            lines,
+            [
+                format!("docs/team/a.md:1: {BAD_STATE_LINE}").as_str(),
+                "docs/team/sub: error[doc-missing-header]: docs/team/sub cannot be read: Permission denied (os error 13)",
+                "2 error(s), 0 warning(s)",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_file_names_itself_and_the_rest_is_checked() {
+        let env = Env::new("schema_version: 1\ndocs: {}\n");
+        put(&env.root(), "docs/team/a.md", BAD_DOC);
+        put(&env.root(), "docs/team/b.md", OK_DOC);
+        let b = env.root().join("docs/team/b.md");
+        chmod(&b, 0o000);
+        let held = std::fs::read(&b).is_err();
+        let (code, out) = env.run(&["validate"]);
+        chmod(&b, 0o644);
+        if !held {
+            return;
+        }
+        assert_eq!(code, Some(1));
+        let lines: Vec<&str> = out.lines().filter(|l| !l.starts_with("  hint")).collect();
+        assert_eq!(
+            lines,
+            [
+                format!("docs/team/a.md:1: {BAD_STATE_LINE}").as_str(),
+                "docs/team/b.md: error[doc-missing-header]: docs/team/b.md cannot be read: Permission denied (os error 13)",
+                "2 error(s), 0 warning(s)",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_linked_file_is_checked_and_a_linked_folder_is_not_entered() {
+        let env = Env::new("schema_version: 1\ndocs: {}\n");
+        put(&env.root(), "outside.md", BAD_DOC);
+        put(&env.root(), "docs/team/ok.md", OK_DOC);
+        std::fs::create_dir_all(env.root().join("docs/team")).unwrap();
+        symlink("../../outside.md", env.root().join("docs/team/linked.md")).unwrap();
+        // a loop back to the parent, and a link to a folder holding a broken document
+        symlink("..", env.root().join("docs/team/loop")).unwrap();
+        put(&env.root(), "elsewhere/c.md", BAD_DOC);
+        symlink("../../elsewhere", env.root().join("docs/team/dir")).unwrap();
+        let (code, out) = env.run(&["validate"]);
+        assert_eq!(code, Some(1));
+        let lines: Vec<&str> = out.lines().filter(|l| !l.starts_with("  hint")).collect();
+        assert_eq!(
+            lines,
+            [
+                format!("docs/team/linked.md:1: {BAD_STATE_LINE}").as_str(),
+                "1 error(s), 0 warning(s)",
+            ]
+        );
+    }
+}

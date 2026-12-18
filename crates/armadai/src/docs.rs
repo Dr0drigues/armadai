@@ -47,29 +47,65 @@ impl Excludes {
     }
 }
 
-/// Every `*.md` under `dir`, sorted, symbolic links not followed, minus the excluded ones.
-/// A missing `dir` has none.
-pub fn documents(dir: &Path, ex: &Excludes) -> std::io::Result<Vec<PathBuf>> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
-        for e in std::fs::read_dir(dir)? {
-            let e = e?;
-            let t = e.file_type()?; // does not follow a link
-            if t.is_dir() {
-                walk(&e.path(), out)?;
-            } else if t.is_file() && e.path().extension().is_some_and(|x| x == "md") {
-                out.push(e.path());
+/// What `documents` finds: a document to check, or a path it could not read.
+pub type Found = Result<PathBuf, (PathBuf, std::io::Error)>;
+
+/// Every `*.md` under `dir`, sorted by path, minus the excluded ones. A symbolic link to a
+/// file is a document (read through the link); a symbolic link to a folder is never entered
+/// (no loop). A file or folder that cannot be read is an `Err` naming it; the rest is still
+/// listed. A missing `dir` has none.
+pub fn documents(dir: &Path, ex: &Excludes) -> Vec<Found> {
+    fn walk(root: &Path, dir: &Path, ex: &Excludes, out: &mut Vec<Found>) {
+        let entries = match std::fs::read_dir(dir) {
+            Ok(r) => r,
+            Err(_) if dir == root && !dir.exists() => return,
+            Err(e) => return out.push(Err((dir.to_path_buf(), e))),
+        };
+        for e in entries {
+            let e = match e {
+                Ok(e) => e,
+                Err(err) => {
+                    out.push(Err((dir.to_path_buf(), err)));
+                    continue;
+                }
+            };
+            let path = e.path();
+            let rel = path.strip_prefix(root).unwrap_or(&path);
+            let kind = match e.file_type() {
+                Ok(t) if t.is_symlink() => std::fs::metadata(&path).map(|m| (m.is_file(), false)),
+                Ok(t) => Ok((t.is_file(), t.is_dir())),
+                Err(err) => Err(err),
+            };
+            match kind {
+                Ok((_, true)) => {
+                    if !ex.excludes(rel) {
+                        walk(root, &path, ex, out);
+                    }
+                }
+                Ok((true, false)) => {
+                    if path.extension().is_some_and(|x| x == "md") && !ex.excludes(rel) {
+                        out.push(Ok(path));
+                    }
+                }
+                Ok(_) => {}
+                // a link that leads nowhere: only a `.md` one is a document that fails
+                Err(err) => {
+                    if path.extension().is_some_and(|x| x == "md") && !ex.excludes(rel) {
+                        out.push(Err((path, err)));
+                    }
+                }
             }
         }
-        Ok(())
     }
     let mut all = Vec::new();
-    match walk(dir, &mut all) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !dir.exists() => return Ok(all),
-        r => r?,
-    }
-    all.retain(|p| p.strip_prefix(dir).is_ok_and(|rel| !ex.excludes(rel)));
-    all.sort();
-    Ok(all)
+    walk(dir, dir, ex, &mut all);
+    all.sort_by(|a, b| {
+        let key = |f: &Found| match f {
+            Ok(p) | Err((p, _)) => p.clone(),
+        };
+        key(a).cmp(&key(b))
+    });
+    all
 }
 
 fn error(code: &'static str, file: &Path, message: String) -> Diagnostic {
@@ -98,18 +134,23 @@ pub fn check_docs(base: &Path, docs: &armadai_model::Docs) -> Vec<Diagnostic> {
             )];
         }
     };
-    let files = match documents(&dir, &ex) {
-        Ok(f) => f,
-        Err(e) => {
-            return vec![error(
-                "doc-missing-header",
-                Path::new(docs.dir()),
-                format!("{} cannot be read: {e}", docs.dir()),
-            )];
-        }
-    };
     let mut ds = Vec::new();
-    for f in files {
+    let unreadable = |p: &Path, e: &std::io::Error| {
+        let shown = p.strip_prefix(base).unwrap_or(p);
+        error(
+            "doc-missing-header",
+            shown,
+            format!("{} cannot be read: {e}", shown.display()),
+        )
+    };
+    for found in documents(&dir, &ex) {
+        let f = match found {
+            Ok(f) => f,
+            Err((p, e)) => {
+                ds.push(unreadable(&p, &e));
+                continue;
+            }
+        };
         let shown = f.strip_prefix(base).unwrap_or(&f);
         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         match std::fs::read(&f) {
@@ -119,11 +160,7 @@ pub fn check_docs(base: &Path, docs: &armadai_model::Docs) -> Vec<Diagnostic> {
                 name,
                 &String::from_utf8_lossy(&b),
             )),
-            Err(e) => ds.push(error(
-                "doc-missing-header",
-                shown,
-                format!("{} cannot be read: {e}", shown.display()),
-            )),
+            Err(e) => ds.push(unreadable(&f, &e)),
         }
     }
     ds
