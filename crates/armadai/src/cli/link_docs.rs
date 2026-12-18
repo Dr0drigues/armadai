@@ -309,7 +309,15 @@ pub fn remove_stale_docs(
     if keep.is_some_and(|k| prev.entries.iter().any(|e| e.path == k)) {
         return Ok(());
     }
-    let trust = prev.root.as_path();
+    // the trusted root is computed here, never read from the manifest: a forged `root` would
+    // make every entry trusted; a record whose root is not ours is left alone
+    let Ok(expected) = base_of(root) else {
+        return Ok(());
+    };
+    if !manifest::root_confirmed(root, &expected, &prev.root) {
+        return Ok(());
+    }
+    let trust = expected.as_path();
     for e in prev
         .entries
         .iter()

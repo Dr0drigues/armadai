@@ -469,4 +469,47 @@ mod tests {
         );
         assert!(!main.root.join("docs").exists());
     }
+
+    #[test]
+    fn a_forged_docs_root_is_not_trusted() {
+        let env = project(true);
+        link(&env, &[]);
+        let outside = env.root.parent().unwrap().join("outside.txt");
+        std::fs::write(&outside, "victim\n").unwrap();
+        let page = std::fs::read(env.root.join(PAGE)).unwrap();
+        let path = env.root.join(".armadai/link-manifest.yaml");
+        let forged = std::fs::read_to_string(&path).unwrap();
+        let at = forged.find("\n  docs:\n").unwrap();
+        let (head, docs) = forged.split_at(at);
+        let docs = docs
+            .replace("root: '.'", "root: '/'")
+            .replace(
+                &format!("- path: {PAGE}"),
+                &format!("- path: {}", outside.display()),
+            )
+            .replace(&sha256(&page), &sha256(b"victim\n"));
+        std::fs::write(&path, format!("{head}{docs}")).unwrap();
+        set_docs(&env, false);
+        link(&env, &[]);
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "victim\n");
+        // nothing was touched: the real page and its folders are still there
+        assert!(env.root.join(PAGE).exists());
+    }
+
+    #[test]
+    fn a_record_whose_root_is_not_ours_is_left_alone() {
+        let env = project(true);
+        link(&env, &[]);
+        let path = env.root.join(".armadai/link-manifest.yaml");
+        let forged = std::fs::read_to_string(&path).unwrap();
+        let at = forged.find("\n  docs:\n").unwrap();
+        let (head, docs) = forged.split_at(at);
+        let docs = docs.replace("root: '.'", "root: '/'");
+        std::fs::write(&path, format!("{head}{docs}")).unwrap();
+        set_docs(&env, false);
+        let out = link(&env, &[]);
+        // the entry itself is fine, but the record is not this project's: nothing is removed
+        assert!(env.root.join(PAGE).exists(), "{out}");
+        assert!(!out.contains("docs: stale"), "{out}");
+    }
 }
