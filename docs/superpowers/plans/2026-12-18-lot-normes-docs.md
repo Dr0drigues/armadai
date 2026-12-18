@@ -427,7 +427,7 @@ Commit : `feat(link): compile the team page and the doc-writing instruction`
 
 Fichiers (tels que livrés) : `crates/armadai/src/cli/link_docs.rs` (nouveau), `crates/armadai/src/cli/link.rs`, `crates/armadai/tests/link_docs.rs`.
 
-Interface livrée (relevée dans `cli/link_docs.rs`, tête `3f810eb`) :
+Interface livrée (relevée dans `cli/link_docs.rs`, tête `725fb80`) :
 
 ```rust
 // cli/link_docs.rs
@@ -450,19 +450,27 @@ pub fn plan_docs(root: &Path, base: &Path, docs: &Docs, project: &Project, conse
                  ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>) -> DocsStep;
 pub fn write_docs(root: &Path, step: &DocsStep, lines: &mut Vec<String>, report: &mut Report) -> anyhow::Result<()>;
 pub fn dry_run_lines(step: &DocsStep, lines: &mut Vec<String>, report: &mut Report);
-/// `docs` gone from project.yaml while the manifest still has the `docs` key.
-pub fn remove_stale_docs(root: &Path, dry_run: bool, report: &mut Report) -> anyhow::Result<()>;
+/// What the manifest holds for the page the project no longer produces: `docs` gone from
+/// `project.yaml`, or `docs.dir` changed (`keep` is the page now planned, relative to the base).
+/// Everything is resolved against the base, because the record is shared by every checkout.
+pub fn remove_stale_docs(root: &Path, keep: Option<&Path>, dry_run: bool, report: &mut Report) -> anyhow::Result<()>;
+const UNTRUSTED_RECORD: &str = "previous record not trusted: its root is not this project; remove the file by hand if it is stale";
 // cli/link.rs
 pub fn execute(targets, dry_run, force, output, agents, json, adopt_hooks, confirm_docs: bool) -> anyhow::Result<()>;
 ```
 
 - Planification dans `execute` après `prepare` des cibles (avant toute écriture), sauf `--agents` : `Consent { confirm: confirm_docs, dry_run, interactive: false }` et `ask = |_| Ok(false)` ; la tâche 7 branche le terminal et la vraie question. Les appels existants de `link::execute` passent `confirm_docs = false`.
 - Conflits (`conflicts`) : le lien sur le chemin d'abord, puis `Foreign`/`Edited` par le condensat précédent de l'entrée `docs` ; deux conflits se demandent l'un après l'autre.
-- Écriture : `check_destination` (refus → ligne `not-compiled`, pas d'erreur de `link`), puis `write_files(root, "docs", Path::new("."), &step.base, vec![(step.base.join(&step.rel), content, ProducedBy::native(&shown))], overwrite, &[])` ; `overwrite` vaut vrai seulement après un oui ou `--confirm-docs`, jamais du seul `--force`. Genre `produced_by` : **`native`** (genre existant).
+- Écriture : `check_destination` (refus → ligne `not-compiled`, pas d'erreur de `link`), puis `write_files(root, "docs", Path::new("."), &step.base, vec![(step.base.join(&step.rel), content, ProducedBy::native(&shown))], overwrite, &[])`. `overwrite` est vrai après un conflit `Foreign`/`Edited` accepté (oui ou `--confirm-docs`, jamais le seul `--force`), ou quand il n'y a aucun conflit et que le contenu sur disque diffère (page encore à link mais périmée). Genre `produced_by` : **`native`** (genre existant). Le manifeste enregistre toujours `root: '.'` pour la clé `docs`.
 - `created_dirs` inscrits du plus profond au moins profond : `[docs/team, docs]` ; `unlink` et le retrait de page périmée les retrient par `deepest_first`.
-- Page périmée : `remove_stale_docs` retire la page si elle est de confiance (`is_trusted(root, ".", …)`) et intacte, sinon ligne `approximated` existante ; puis les dossiers créés vides ; puis `remove_target(root, "docs")`.
+- Page périmée (`remove_stale_docs(root, keep, dry_run, report)`, appelée avant `write_docs`, ou seule si `docs` a disparu) : les entrées sont résolues contre la base (`resolve_real(base, …)`, base = `base_of`), car l'enregistrement est partagé par tous les checkouts d'un même `.armadai`. La racine de confiance est **calculée** (`"."` sous la base), jamais lue dans le manifeste, et confirmée par `root_confirmed(&base, ".", &prev.root)`. Enregistrement confirmé : la page (sauf `keep`, la page encore produite quand `docs.dir` change) est retirée si elle est intacte, sinon ligne `approximated` existante ; puis les dossiers créés vides ; puis `remove_target(root, "docs")`. Enregistrement refusé : rien n'est touché, et chaque entrée a la ligne « not trusted » du §5.
+- `docs` est la dernière chose écrite par `link` (`cli/link.rs:1121`) : un `link` qui échoue avant n'a pas touché la page.
 - Le drapeau clap `--confirm-docs` n'est **pas** dans cette tâche : il passe à la tâche 7.
-- `touched_paths()` (`cli/link.rs:115`, lu par `cli/pack.rs:231`) ne cite pas encore la page : à vérifier à la tâche 7 (voir plus bas).
+- `touched_paths()` (`cli/link.rs:115`, lu par `cli/pack.rs:231`) ne cite pas la page, et c'est voulu (l'ajout a été retiré à la relecture). Raison donnée par `lead` : `docs` est écrit en dernier par `link`, après tout ce que `touched_paths` liste.
+- Limites connues, décidées :
+  - un `link` qui échoue au milieu de l'étape docs peut perdre la page ; le `link` suivant la réécrit (MANDATE de `lead`) ;
+  - `created_dirs` mêlés, relatifs et absolus (deux checkouts d'un `.armadai` partagé) : des dossiers vides peuvent rester ;
+  - `.armadai` déplacé à la main vers un partage : l'ancienne page reste, sans ligne de rapport.
 - Rapport : cible `docs`, élément `team page` ; lignes d'action `  wrote …` / `  up-to-date …` comme les cibles.
 - `--dry-run` : aucune question, rien d'écrit ; la page apparaît dans la liste « files that would be generated » sous un titre `for 'docs'` ; le conflit donne sa ligne « sans terminal ».
 
@@ -490,20 +498,30 @@ Tests (intégration dans `tests/`, sous `HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CO
 | `docs_removed_keeps_an_edited_page_and_a_deliverable` : page modifiée → laissée, ligne `approximated` existante ; livrable et dossier laissés | `remove_dir_all` ; retirer sans garde de contenu |
 | `agents_flag_leaves_the_team_page` : `link --agents x` ne touche ni la page ni la clé | planifier les docs sous `--agents` |
 | `a_manifest_with_the_docs_key_is_read_back_by_the_targets` et `a_rc15_manifest_still_reads` (existant, `manifest.rs:1686`) | ajouter un genre `produced_by` |
+| `changing_docs_dir_retires_the_old_page` : `docs.dir` change → l'ancienne page intacte retirée (ligne `stale`), la nouvelle écrite | ignorer `keep` (la nouvelle page retirée) ; ne pas retirer l'ancienne |
+| `changing_docs_dir_keeps_an_edited_old_page_and_says_so` : ancienne page modifiée → laissée, ligne `approximated` existante | retirer sans garde de contenu |
+| `a_shared_armadai_keeps_a_record_that_cleaning_can_use` : `.armadai` partagé, base ≠ racine → l'enregistrement se relit et se nettoie depuis la base | résoudre contre `root` au lieu de la base |
+| `a_forged_docs_entry_outside_the_project_is_never_removed` : entrée ajoutée à la main hors de la base → fichier intact | accepter tout chemin absolu |
+| `a_forged_docs_root_is_not_trusted` : `root: '/'` écrit à la main → rien supprimé, ligne « not trusted » exacte | lire la racine de confiance dans le manifeste |
+| `a_record_whose_root_is_not_ours_is_left_alone` : racine d'un autre projet → enregistrement laissé, ligne « not trusted » | supprimer l'appel à `root_confirmed` |
+| `main_and_a_worktree_take_turns_on_one_page` : le checkout principal et un worktree liés au même `.armadai` lancent `link` tour à tour → une seule page, pas de conflit ni de ligne `stale` parasite | comparer les entrées comme texte au lieu de les résoudre contre la base |
 | golden existants inchangés | |
 
 Commit : `feat(link): write the team page under docs and record it in the manifest`
 
 ### Tâche 7 (cli-specialist) : les questions au terminal, et `unlink`
 
-Fichiers : `crates/armadai/src/cli/mod.rs` (drapeau), `crates/armadai/src/cli/link.rs` (branchement), `crates/armadai/src/cli/link_docs.rs` (`remove_stale_docs`, chemins absolus), `crates/armadai/src/cli/unlink.rs`.
+Fichiers : `crates/armadai/src/cli/mod.rs` (drapeau), `crates/armadai/src/cli/link.rs` (branchement), `crates/armadai/src/cli/unlink.rs`.
 
-Étapes :
+Exigences (transmises par le constructeur de la tâche 6, reprises par `lead`) :
 - [ ] Drapeau clap `--confirm-docs` sur `link` (`cli/mod.rs`, à côté de `--force`), avec l'aide validée du §5, transmis à `link::execute(.., confirm_docs)` au lieu du `false` actuel (`cli/mod.rs:576-585`).
-- [ ] Dans `execute` : `Consent { confirm: confirm_docs, dry_run, interactive }` avec `interactive = stdin().is_terminal() && stderr().is_terminal()` (forme de `init.rs:24-27`), et `ask = |q| dialoguer::Confirm::new().with_prompt(q).default(false).interact()` à la place de `|_| Ok(false)`. Le texte vient de `link_docs::question`.
-- [ ] **`.armadai` lié hors de la racine** : quand la base (parent du `.armadai` résolu, `link_docs::base_of`) n'est pas `root`, `write_files` inscrit l'entrée et les `created_dirs` de la clé `docs` en **chemins absolus** (`strip_prefix(root)` échoue, `manifest.rs:1049`, `:1109`), alors que la racine inscrite reste `"."`. `remove_stale_docs` (`is_trusted(root, ".", …)`, `decide_created_dir(root, ".", …)`) et `unlink` (qui refuse tout chemin absolu hors de la cible, doc de `unlink.rs:138`) doivent traiter ces entrées avec **la base comme racine de confiance**, pas `"."`. Rien n'est supprimé hors de la base ; une page intacte sous la base est retirée.
-- [ ] `unlink` : après la boucle des cibles, sans `--agents`, si le manifeste n'a plus d'autre cible que `docs`, retirer la page (garde de contenu, racine de confiance = base), les `created_dirs` vides par `deepest_first`, puis la clé ; les lignes d'action suivent la forme existante d'`unlink`.
-- [ ] `touched_paths()` (`cli/link.rs:115`, lu par `cli/pack.rs:231`) : vérifier s'il doit citer la page et ses dossiers (il liste « every path a plain link may write ») ; si oui, l'ajouter avec un test, sinon dire pourquoi dans le rapport.
+- [ ] Dans `execute` : `Consent { confirm: confirm_docs, dry_run, interactive }` avec `interactive` = stdin **et** stderr sont des terminaux (forme de `init.rs:24-27`), et `ask = |q| dialoguer::Confirm::new().with_prompt(q).default(false).interact()` à la place de `|_| Ok(false)`. Les textes viennent de `link_docs::question`, jamais retapés.
+- [ ] `unlink` traite la clé `docs` seulement avec la dernière cible (après sa boucle, s'il ne reste aucune autre clé de cible), jamais sous `--agents`, en suivant `remove_stale_docs` :
+  - entrées résolues contre la base (`resolve_real(base, …)`, base = `link_docs::base_of`) ;
+  - racine de confiance calculée (`"."` sous la base), **jamais lue dans le manifeste**, et `root_confirmed(&base, ".", &prev.root)` obligatoire (sans lui, un `root: '/'` écrit à la main rendrait tout chemin « de confiance ») ;
+  - page retirée si son condensat est celui inscrit ; dossiers créés retirés seulement s'ils sont vides (`deepest_first`) ; puis `manifest::remove_target(root, "docs")` ;
+  - racine refusée : rien n'est touché, même ligne « not trusted » que `link` (§5), sur la sortie d'`unlink`.
+- [ ] Limite à garder telle quelle (pas de correctif dans ce lot) : `created_dirs` mêlés relatifs et absolus, des dossiers vides peuvent rester.
 
 Tests :
 
@@ -517,9 +535,8 @@ Tests :
 | `unlink_keeps_a_folder_with_a_deliverable` : un livrable dans `docs/team` → `team.md` retiré, dossier et livrable laissés (critère 4, anti-objectif) | `remove_dir_all` |
 | `unlink_one_target_of_two_keeps_the_page` : cibles claude et opencode, `unlink --target claude` → page laissée ; `unlink --target opencode` ensuite → page retirée | traiter `docs` à chaque `unlink` |
 | `unlink_agents_keeps_the_page` | traiter `docs` sous `--agents` |
-| `a_linked_armadai_outside_root_unlinks_its_page` (unix) : `.armadai` lien vers `<tmp>/shared/.armadai` (base ≠ racine) ; `link` écrit `<tmp>/shared/docs/team/team.md`, le manifeste a des chemins absolus ; `unlink` retire la page et ses dossiers vides ; un fichier hors de la base inscrit à la main dans le manifeste n'est pas supprimé | garder `"."` comme racine de confiance (la page reste) ; accepter tout chemin absolu |
-| `a_linked_armadai_outside_root_makes_its_page_stale` (unix) : même montage, `docs` retiré → ligne `stale … compiled (removed: no longer produced)`, pas `approximated` | garder `is_trusted(root, ".")` |
-| `touched_paths_names_the_team_page` (si l'étape `touched_paths` conclut oui) | retirer la page de la liste |
+| `a_linked_armadai_outside_root_unlinks_its_page` (unix) : `.armadai` lien vers `<tmp>/shared/.armadai` (base ≠ racine) ; `link` puis `unlink` → la page et ses dossiers vides retirés ; un fichier hors de la base inscrit à la main dans le manifeste n'est pas supprimé | résoudre contre `root` au lieu de la base ; accepter tout chemin absolu |
+| `unlink_does_not_trust_a_forged_docs_root` : `root: '/'` écrit à la main dans la clé `docs` → rien supprimé, ligne « not trusted » exacte | lire la racine de confiance dans le manifeste ; retirer `root_confirmed` |
 
 Le chemin interactif (oui au terminal) se vérifie à l'essai réel (étape 4 du §7) : aucun test automatique ne dispose d'un terminal.
 
@@ -533,6 +550,7 @@ Fichiers : `docs/wiki/team-docs.md` (nouveau), `docs/wiki/SUMMARY.md`, `docs/wik
 - [ ] Page `team-docs.md` avec les titres du §5, la phrase de « Lessons in the journal » et la table de passage des états de « Adopting an existing folder » (§5, mot pour mot), la note sur les dossiers non versionnés, l'adoption sur un dossier existant (`exclude`, migration des clés françaises), le journal local (R7), le conseil « rédacteur sans shell », la limite « docs contrôlés seulement si le projet est valide ».
 - [ ] Section « Excluding files » : pour exclure un dossier entier, écrire `data` plutôt que `data/**`, car `x/**` ne couvre pas le dossier `x` lui-même, qui reste ouvert et est signalé s'il est illisible ; `old/` vaut `old`. L'exemple d'adoption exclut `decisions`, `data`, `scripts`, `runs`.
 - [ ] Section « The folder » : `docs.dir` peut être lui-même un lien symbolique ; `validate` le lit à travers lui, seul `link` demande une confirmation (`--confirm-docs` sans terminal). Un lien vers un fichier `.md` dans le dossier est contrôlé ; un lien vers un dossier n'est pas parcouru.
+- [ ] Limites à dire (section « The folder » ou « Turning it on ») : deux checkouts qui partagent un `.armadai` peuvent laisser des dossiers vides de la page ; un `.armadai` déplacé à la main vers un dossier partagé laisse l'ancienne page en place, sans ligne de rapport (à retirer à la main).
 - [ ] `CHANGELOG.md` : section `## Unreleased` en tête, entrée du §5 (issue #632).
 - [ ] `link.md` : `--confirm-docs` dans la liste des options de `link`, avec la phrase « `--force` does not confirm the team page ».
 - [ ] Recherche des noms de l'équipe d'origine dans le diff complet de la branche (liste donnée par `lead`) : 0 résultat, sortie rapportée (critère 10).
@@ -557,6 +575,7 @@ docs: team page: not-compiled (docs/team is reached through a symbolic link at d
 docs: team page: not-compiled (docs/team/team.md left in place: you answered no)
 docs: team page: not-compiled (docs/team/team.md would write into .git/ or .armadai/)
 docs: stale docs/team/team.md: compiled (removed: no longer produced)
+docs: stale <path>: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)
 claude: docs instruction: compiled (full text in the agents marked docs: write, short text in CLAUDE.md)
 claude: docs instruction: compiled (full text in the agents marked docs: write; no coordinator: no short text)
 claude: docs instruction: compiled (short text in CLAUDE.md; no agent is marked docs: write)
@@ -566,7 +585,7 @@ codex: docs instruction: not-compiled (Claude Code and OpenCode only)
 copilot: docs instruction: not-compiled (Claude Code and OpenCode only)
 ```
 
-(Les variantes OpenCode sans coordinateur ou sans rédacteur suivent celles de Claude, `.opencode/armadai-team.md` à la place de `CLAUDE.md`. La ligne `stale` réutilise le texte existant.)
+(Les variantes OpenCode sans coordinateur ou sans rédacteur suivent celles de Claude, `.opencode/armadai-team.md` à la place de `CLAUDE.md`. La première ligne `stale` réutilise le texte existant ; la ligne « not trusted » est validée par Dimitri, 2026-12-18, « Ligne de rapport (Recommandé) », et `unlink` la reprend pour une racine refusée.)
 
 ### Aide du drapeau (`armadai link --help`)
 
@@ -749,5 +768,6 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 8. Motif `docs.exclude` finissant par `/` : lu sans la barre (« Retirer la barre (Recommandé) ») ; chemin illisible sous `doc-missing-header` (« Garder ce code (Recommandé) ») ; lien vers un fichier lu (« Lire le fichier lié (Recommandé) »).
 9. Coordinateur Claude marqué `docs: write` : consigne complète en plus de la courte dans le bloc `CLAUDE.md` (« Consigne complète (Recommandé) ») ; `### Docs` reste en fin de `armadai-team.md` (« Garder tel quel (Recommandé) »).
 10. Drapeau `--confirm-docs` livré par la tâche 7 (découpage gardé par `lead`).
+11. Enregistrement `docs` dont la racine n'est pas ce projet : ligne `approximated` « previous record not trusted … » (Dimitri, « Ligne de rapport (Recommandé) ») ; page perdue sur un `link` interrompu dans l'étape docs, réécrite au suivant (MANDATE de `lead`).
 
 Aucune question ouverte.
