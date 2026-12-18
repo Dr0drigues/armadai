@@ -52,6 +52,7 @@ pub fn execute(
             }
         }
     }
+    let done = targets.clone();
     for target_name in targets {
         let output_dir = match &project {
             Some(p) => crate::cli::link::output_of(&target_name, output.as_deref(), p),
@@ -103,6 +104,16 @@ pub fn execute(
                     agents_filter.as_deref(),
                 )?
             }
+        }
+    }
+    // the team page goes with the last target, never under `--agents`
+    if agents_filter.is_none() {
+        let left = linker::manifest::target_names(&root);
+        let docs = crate::cli::link_docs::KEY;
+        if left.iter().all(|k| k == docs || done.contains(k)) {
+            let mut report = compile::report::Report::default();
+            crate::cli::link_docs::remove_stale_docs(&root, None, dry_run, &mut report)?;
+            anstream::print!("{}", report.render_text());
         }
     }
     Ok(())

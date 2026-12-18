@@ -1003,14 +1003,19 @@ pub fn execute(
     let docs_step = match (&project.manifest.docs, agents.is_some()) {
         (Some(docs), false) => {
             let base = link_docs::base_of(&root)?;
-            // the terminal questions are wired by the next task: without them a conflict is
-            // never accepted here, only by `confirm_docs`
+            use std::io::IsTerminal;
             let consent = link_docs::Consent {
                 confirm: confirm_docs,
                 dry_run,
-                interactive: false,
+                interactive: std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
             };
-            let mut ask = |_: &str| -> anyhow::Result<bool> { Ok(false) };
+            // `--force` is no consent here; the default answer is no
+            let mut ask = |q: &str| -> anyhow::Result<bool> {
+                Ok(dialoguer::Confirm::new()
+                    .with_prompt(q)
+                    .default(false)
+                    .interact()?)
+            };
             Some(link_docs::plan_docs(
                 &root, &base, docs, &project, consent, &mut ask,
             ))

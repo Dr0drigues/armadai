@@ -15,7 +15,7 @@ use crate::compile::{Report, Status};
 use crate::linker::manifest::{self, DigestCheck, FileOutcome, Lookup, Outcome, ProducedBy};
 
 /// The manifest key (and report target) of the team page.
-const KEY: &str = "docs";
+pub const KEY: &str = "docs";
 const ELEMENT: &str = "team page";
 const UNTRUSTED_RECORD: &str = "previous record not trusted: its root is not this project; remove the file by hand if it is stale";
 const CONFIRM: &str = "run armadai link in a terminal to confirm, or use --confirm-docs";
