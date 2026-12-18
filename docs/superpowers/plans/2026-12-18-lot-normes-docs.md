@@ -197,7 +197,7 @@ Types :
 #[serde(default, skip_serializing_if = "Option::is_none")]
 pub docs: Option<Docs>,
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Docs {
     /// Relative to the real folder holding `.armadai`; default `docs/team`.
@@ -224,13 +224,13 @@ pub fn docs_exclude_problem(p: &str) -> Option<&'static str>; // None = valid; S
 pub const MAX_LOT: usize = 40;
 pub fn is_valid_lot(l: &str) -> bool;
 // pack.rs
-fn replace_docs(pack: &Value, project: &Value, merged: &mut Value); // called by merge_manifest_values
+fn replace_docs(merged: &mut Value, project: &Value); // private, called by merge_manifest_values (pack.rs:54)
 ```
 
 `docs: {}` doit se lire (bloc vide = défauts) et l'écrivain canonique le réécrire `docs: {}` (pas le faire disparaître) : le spécialiste vérifie le comportement de `skip_serializing_if` sur le `Manifest` et le dit.
 
 Étapes :
-- [ ] Déplacer `MAX_LOT`/`is_valid_lot` dans `armadai-model` ; `marker.rs` les réexporte (`pub use armadai_model::{MAX_LOT, is_valid_lot};`), aucun autre appelant ne change.
+- [ ] Déplacer `MAX_LOT`/`is_valid_lot` dans `armadai-model` ; `marker.rs` réexporte la fonction (`pub use armadai_model::is_valid_lot;`, `marker.rs:5`), aucun autre appelant ne change.
 - [ ] Types, écrivain, rendu des modèles (`docs` d'un modèle passe à l'instance comme `journal`).
 - [ ] Dans `check` : `invalid-docs-dir` (clé `dir`, `locate_key`), `invalid-docs-exclude` (un diagnostic par motif fautif, localisé sur le motif), `docs-without-writer` (avertissement, clé `docs`, si aucun agent rendu n'a `docs: write`).
 - [ ] `is_valid_docs_dir` : refuse vide, espaces de bord, plusieurs lignes, absolu (`/`, `\`, `X:`), un segment `..`, un premier segment `.armadai` ou `.git` sans tenir compte de la casse.
@@ -251,9 +251,13 @@ Tests (tous dans `armadai-model` sauf mention) et mutation qui doit les faire ro
 | `docs_write_reads_and_rewrites` : un agent `docs: write` relu et réécrit à l'identique ; `docs: read` refusé | retirer `docs` de l'écrivain |
 | `a_template_passes_docs_to_its_instance` | ne pas recopier `docs` au rendu |
 | `the_project_replaces_the_pack_docs` (pack.rs) : pack `exclude: [a]`, projet `exclude: [b]` → `[b]` ; pack `dir: p`, projet sans `docs` → `dir: p` ; projet `docs: {}` sur pack `dir: p` → `{}` | retirer l'appel à `replace_docs` (le premier rend `[a, b]`) |
-| `is_valid_lot_moved` (binaire, `--bin armadai`) : les tests existants de `marker.rs` passent sans changement | (pas de mutation : déplacement pur ; le compilateur fait foi) |
+| `lot_names_moved_to_the_model` (`armadai-model/tests/check.rs`) ; les tests existants de `marker.rs` passent sans changement | (déplacement pur ; le compilateur fait foi) |
+| `docs_empty_block_is_rewritten_as_is` (`armadai-model/tests/check.rs`) : `docs: {}` réécrit `docs: {}` | sauter `docs` vide à l'écriture |
+| `docs_hints_and_multiline_reason` (`armadai-model/tests/check.rs`) : conseils exacts du §5 et raison `it spans several lines` | changer un conseil ; accepter un motif sur plusieurs lignes |
 | `committed_schemas_are_up_to_date` (existant) | ne pas régénérer les schémas |
-| Le test d'un manifeste `project.yaml` sans `docs` réécrit à l'octet (test existant de l'écrivain, nommé par le spécialiste) | sérialiser `docs: null` |
+| Un `project.yaml` sans `docs` réécrit à l'octet : couvert par les golden existants (`link_golden.rs` et les autres fichiers du §1, contrainte 1), aucun test nommé ajouté | sérialiser `docs: null` |
+
+Ces tests sont dans `crates/armadai-model/tests/check.rs`, sauf `the_project_replaces_the_pack_docs` (`pack.rs:564`).
 
 Commit : `feat(model): add the docs key and the docs: write agent key`
 
@@ -294,6 +298,9 @@ Tests (fixtures à valeurs distinctes, égalité exacte sur `(code, line, messag
 | `a_dotted_lot_name` : lot `v1.2-a`, nom `2026-12-18-v1.2-a-x.md` → 0 | découper le nom sur `-` |
 | `team_run_index_check_type_and_state_only` : `type: run` sans lot ni date → 0 ; `type: team` sans `state` → `doc-bad-state` | appliquer les règles de livrable à tout type |
 | `diagnostics_point_to_the_key_line` : `state` en ligne 6 → `line == Some(6)` | rendre toujours 2 |
+| `every_code_is_an_error_with_its_validated_hint` : chaque code `doc-*` est une erreur et porte le conseil exact du §5 | rendre un code en avertissement ; changer un conseil |
+
+Ces tests sont dans `crates/armadai-model/tests/docs.rs`.
 
 Commit : `feat(model): check the header, name and state of a team document`
 
@@ -304,7 +311,7 @@ Fichiers : `crates/armadai/Cargo.toml`, `Cargo.lock`, `crates/armadai/src/docs.r
 ```rust
 // docs.rs (binary)
 /// The parent of the resolved `.armadai`: the base of journal_dir and docs.dir.
-pub fn project_base(root: &Path) -> anyhow::Result<PathBuf>;   // extracted from journal.rs:127-128, journal.rs calls it
+pub fn project_base(root: &Path) -> anyhow::Result<PathBuf>;   // extracted from journal.rs, which calls it (journal.rs:129)
 pub struct Excludes(Vec<glob::Pattern>);
 impl Excludes {
     pub fn new(patterns: &[String]) -> Result<Self, (String, String)>; // trailing `/` dropped (`old/` = `old`); (pattern, glob error) -> invalid-docs-exclude
@@ -346,7 +353,13 @@ Tests :
 | `a_pack_docs_is_read_from_the_real_project` : pack déclare `docs: {dir: notes}`, projet sans `docs` → `notes/x.md` du vrai projet contrôlé | lire depuis `sources` |
 | `docs_dir_is_relative_to_the_resolved_armadai` (unix) : `.armadai` lien vers un autre dossier → le dossier de docs est sous le parent de la cible | utiliser `root` au lieu de `project_base` |
 | `json_output_carries_doc_diagnostics` : `validate --json` contient l'objet exact du diagnostic | (ne rien filtrer en `--json`) |
-| `journal_tests` existants passent | (extraction sans effet) |
+| tests existants du journal (`journal.rs`, `mod tests` ; `tests/journal.rs`) passent | (extraction sans effet) |
+| `an_invalid_docs_is_not_read` : `docs` invalide → seul `invalid-docs-*`, aucun document lu | lire le dossier malgré l'erreur |
+| `a_custom_dir_is_read` : `docs: {dir: notes}` → `notes/` contrôlé | ignorer `dir` |
+| `an_existing_team_folder_with_its_exclusions` : dossier d'adoption (`exclude: [INDEX.md, decisions, data, scripts, runs]`) → 0 erreur | ignorer un motif de nom de dossier |
+| `many_documents_validate_fast` : 300 livrables sous une borne liée au seuil du défaut, pas au temps nominal (R3) | lecture quadratique |
+
+`exclude_patterns` et `every_model_valid_pattern_compiles` sont dans `crates/armadai/src/docs.rs` ; les autres dans `crates/armadai/tests/validate_docs.rs`.
 
 Commit : `feat(validate): check the team documents named by docs`
 
@@ -356,7 +369,7 @@ Fichiers : `crates/armadai/src/journal.rs` (`Kind`), tests du journal.
 
 Étapes :
 - [ ] `Kind::Lesson` (`as_str` = `"lesson"`), ordre : `decision`, `state`, `note`, `lesson`. Aucun autre changement de format.
-- [ ] Vérifié au plan : les instructions compilées ne listent aucun genre (`claude.rs:614-621`) ; elles ne changent pas.
+- [ ] Vérifié au plan : les instructions compilées ne listent aucun genre (`agent_journal_section` et `coordinator_journal_section` dans `claude.rs`) ; elles ne changent pas.
 
 Tests :
 
@@ -419,7 +432,10 @@ Tests :
 | `the_docs_instruction_is_not_compiled_for_codex_and_copilot_and_only_with_docs` (`legacy_targets.rs`) : avec `docs` une ligne `not-compiled` exacte par cible, sans `docs` aucune | pousser la ligne sans `docs` |
 | `docs_instruction_report_lines` : rapport texte exact, 4 cibles, toutes les variantes (§5) | inverser `compiled`/`not-compiled` pour Codex |
 | `no_docs_no_section_no_line` (`compile/docs.rs`) : `writes_docs` faux sans `docs` ; aucune ligne | rendre `writes_docs` vrai dès `docs: write` |
-| golden existants (`link_golden`, `link_migrated_golden`, `init_pack_golden`, `legacy_targets`) inchangés, sans `UPDATE_GOLDEN` | (tout changement visible sans `docs` les rougit) |
+| `a_project_without_flows_or_commands_has_neither_section` (`compile/docs.rs`) : ni `## Flows` ni `## Commands`, palier `-` | écrire les sections vides |
+| golden existants inchangés, sans `UPDATE_GOLDEN` : fichiers `tests/link_golden.rs`, `tests/link_migrated_golden.rs`, `tests/init_pack_golden.rs` et le module `src/compile/legacy_targets.rs` (test `the_legacy_targets_match_the_old_link_output_and_ignore_the_models_cache`) | (tout changement visible sans `docs` les rougit) |
+
+Golden de la tâche : `tests/golden/docs/team.md` ; le golden `tests/golden/docs/link-team.md` existe aussi au dépôt (livré par la tâche 6, commit 679286f).
 
 Commit : `feat(link): compile the team page and the doc-writing instruction`
 
@@ -431,7 +447,7 @@ Interface livrée (relevée dans `cli/link_docs.rs`, tête `725fb80`) :
 
 ```rust
 // cli/link_docs.rs
-const KEY: &str = "docs";               // manifest key
+pub const KEY: &str = "docs";           // manifest key (pub since task 7)
 const ELEMENT: &str = "team page";      // report element
 pub enum DocsConflict { Foreign, Edited, Symlink { at: PathBuf } }
 pub enum DocsDecision { Write { trust: PathBuf, overwrite: bool }, Skip(String /* report reason, §5 */) }
@@ -464,7 +480,7 @@ pub fn execute(targets, dry_run, force, output, agents, json, adopt_hooks, confi
 - Écriture : `check_destination` (refus → ligne `not-compiled`, pas d'erreur de `link`), puis `write_files(root, "docs", Path::new("."), &step.base, vec![(step.base.join(&step.rel), content, ProducedBy::native(&shown))], overwrite, &[])`. `overwrite` est vrai après un conflit `Foreign`/`Edited` accepté (oui ou `--confirm-docs`, jamais le seul `--force`), ou quand il n'y a aucun conflit et que le contenu sur disque diffère (page encore à link mais périmée). Genre `produced_by` : **`native`** (genre existant). Le manifeste enregistre toujours `root: '.'` pour la clé `docs`.
 - `created_dirs` inscrits du plus profond au moins profond : `[docs/team, docs]` ; `unlink` et le retrait de page périmée les retrient par `deepest_first`.
 - Page périmée (`remove_stale_docs(root, keep, dry_run, report)`, appelée avant `write_docs`, ou seule si `docs` a disparu) : les entrées sont résolues contre la base (`resolve_real(base, …)`, base = `base_of`), car l'enregistrement est partagé par tous les checkouts d'un même `.armadai`. La racine de confiance est **calculée** (`"."` sous la base), jamais lue dans le manifeste, et confirmée par `root_confirmed(&base, ".", &prev.root)`. Enregistrement confirmé : la page (sauf `keep`, la page encore produite quand `docs.dir` change) est retirée si elle est intacte, sinon ligne `approximated` existante ; puis les dossiers créés vides ; puis `remove_target(root, "docs")`. Enregistrement refusé : rien n'est touché, et chaque entrée a la ligne « not trusted » du §5.
-- `docs` est la dernière chose écrite par `link` (`cli/link.rs:1121`) : un `link` qui échoue avant n'a pas touché la page.
+- `docs` est la dernière chose écrite par `link` (`cli/link.rs:1128-1131`) : un `link` qui échoue avant n'a pas touché la page.
 - Le drapeau clap `--confirm-docs` n'est **pas** dans cette tâche : il passe à la tâche 7.
 - `touched_paths()` (`cli/link.rs:115`, lu par `cli/pack.rs:231`) ne cite pas la page, et c'est voulu (l'ajout a été retiré à la relecture). Raison donnée par `lead` : `docs` est écrit en dernier par `link`, après tout ce que `touched_paths` liste.
 - Limites connues, décidées :
@@ -497,7 +513,7 @@ Tests (intégration dans `tests/`, sous `HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CO
 | `docs_removed_makes_team_md_stale` : `docs` retiré → `docs: stale docs/team/team.md: compiled (removed: no longer produced)`, dossiers vides retirés, clé `docs` retirée | retirer sans garde de contenu |
 | `docs_removed_keeps_an_edited_page_and_a_deliverable` : page modifiée → laissée, ligne `approximated` existante ; livrable et dossier laissés | `remove_dir_all` ; retirer sans garde de contenu |
 | `agents_flag_leaves_the_team_page` : `link --agents x` ne touche ni la page ni la clé | planifier les docs sous `--agents` |
-| `a_manifest_with_the_docs_key_is_read_back_by_the_targets` et `a_rc15_manifest_still_reads` (existant, `manifest.rs:1686`) | ajouter un genre `produced_by` |
+| `a_manifest_with_the_docs_key_is_read_back_by_the_targets` et `a_manifest_written_by_rc15_still_reads` (existant, `manifest.rs:1694`) | ajouter un genre `produced_by` |
 | `changing_docs_dir_retires_the_old_page` : `docs.dir` change → l'ancienne page intacte retirée (ligne `stale`), la nouvelle écrite | ignorer `keep` (la nouvelle page retirée) ; ne pas retirer l'ancienne |
 | `changing_docs_dir_keeps_an_edited_old_page_and_says_so` : ancienne page modifiée → laissée, ligne `approximated` existante | retirer sans garde de contenu |
 | `a_shared_armadai_keeps_a_record_that_cleaning_can_use` : `.armadai` partagé, base ≠ racine → l'enregistrement se relit et se nettoie depuis la base | résoudre contre `root` au lieu de la base |
@@ -522,7 +538,7 @@ Exigences (transmises par le constructeur de la tâche 6, reprises par `lead`) :
   - page retirée si son condensat est celui inscrit ; dossiers créés retirés seulement s'ils sont vides (`deepest_first`) ; puis `manifest::remove_target(root, "docs")` ;
   - racine refusée : rien n'est touché, même ligne « not trusted » que `link` (§5), sur la sortie d'`unlink`.
 - [ ] (aligné sur le livré, `074f5f5` et `23abc11`) « La dernière cible » : `unlink` traite `docs` quand toute clé de cible restant au manifeste est une cible qu'il vient de traiter dans cet appel (il tolère ces clés, sans quoi la clé d'un `--dry-run` ou de la boucle en cours bloquerait l'étape) ; `docs` elle-même n'est pas une clé de cible.
-- [ ] Interface ajoutée : `linker::manifest::target_names(root: &Path) -> Vec<String>` (noms des cibles enregistrées, vide si pas de manifeste ou manifeste suivi par git), `link_docs::KEY` en `pub`, `link_docs::unlink_text(&Report) -> String` (libellé d'`unlink`, §5).
+- [ ] Interface ajoutée : `linker::manifest::target_names(root: &Path) -> Vec<String>` (noms des cibles enregistrées, vide si pas de manifeste ou manifeste suivi par git), `link_docs::KEY` en `pub`, `pub fn unlink_text(base: &Path, report: &Report) -> String` dans `link_docs.rs:370` (libellé d'`unlink`, §5).
 - [ ] Limite à garder telle quelle (pas de correctif dans ce lot) : `created_dirs` mêlés relatifs et absolus, des dossiers vides peuvent rester.
 
 Tests :
@@ -539,6 +555,10 @@ Tests :
 | `unlink_agents_keeps_the_page` | traiter `docs` sous `--agents` |
 | `a_linked_armadai_outside_root_unlinks_its_page` (unix) : `.armadai` lien vers `<tmp>/shared/.armadai` (base ≠ racine) ; `link` puis `unlink` → la page et ses dossiers vides retirés ; un fichier hors de la base inscrit à la main dans le manifeste n'est pas supprimé | résoudre contre `root` au lieu de la base ; accepter tout chemin absolu |
 | `unlink_does_not_trust_a_forged_docs_root` : `root: '/'` écrit à la main dans la clé `docs` → rien supprimé, ligne « not trusted » exacte | lire la racine de confiance dans le manifeste ; retirer `root_confirmed` |
+| `confirm_docs_covers_an_edited_page` : `armadai link --confirm-docs` sur une page modifiée → réécrite | limiter `confirm` au cas `Foreign` |
+| `unlink_dry_run_names_the_page_and_removes_nothing` : `unlink --dry-run` → ligne `docs: would remove docs/team/team.md`, rien supprimé | supprimer en `--dry-run` |
+
+Tous ces tests sont dans `crates/armadai/tests/unlink_docs.rs`.
 
 Le chemin interactif (oui au terminal) se vérifie à l'essai réel (étape 4 du §7) : aucun test automatique ne dispose d'un terminal.
 
@@ -546,7 +566,7 @@ Commit : `feat(link): ask before replacing team.md, and unlink it with the last 
 
 ### Tâche 8 (cli-specialist) : wiki, CHANGELOG
 
-Fichiers : `docs/wiki/team-docs.md` (nouveau), `docs/wiki/SUMMARY.md`, `docs/wiki/link.md` (section), `docs/wiki/project-format.md` (prose de la clé `docs` et de `docs: write`, à côté de `journal_dir`), `docs/wiki/agent-format.md` (clé `docs`), `CHANGELOG.md`.
+Fichiers : `docs/wiki/team-docs.md` (nouveau), `docs/wiki/SUMMARY.md`, `docs/wiki/link.md` (section), `docs/wiki/project-format.md` (prose de la clé `docs` et de `docs: write`, à côté de `journal_dir`), `CHANGELOG.md`. `docs/wiki/agent-format.md` n'est **pas** touchée : elle est sous « Legacy (migrate) », lue seulement par `migrate` ; la clé `docs: write` est documentée dans `project-format.md`.
 
 Étapes :
 - [ ] Page `team-docs.md` avec les titres du §5, la phrase de « Lessons in the journal » et la table de passage des états de « Adopting an existing folder » (§5, mot pour mot), la note sur les dossiers non versionnés, l'adoption sur un dossier existant (`exclude`, migration des clés françaises), le journal local (R7), le conseil « rédacteur sans shell », la limite « docs contrôlés seulement si le projet est valide ».
@@ -710,6 +730,8 @@ Generated by `armadai link` from `.armadai/`; do not edit.
 # Team documents
 ## Turning it on
 ## The folder
+### Turning it off
+### Known limits
 ## Not versioned? Pick a folder outside the application
 ## The header
 ## Names
@@ -724,14 +746,25 @@ Note de la section « Not versioned? » : `Choose a folder outside the applicati
 
 Phrase de la section « Lessons in the journal » (Dimitri, 2026-12-18, « Oui, les deux (Recommandé) ») : `A pack that already keeps its own decision journal says where lessons go, so agents write them in one place.`
 
-Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « Oui, une table (Recommandé) ») :
+Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « Oui, une table (Recommandé) », puis `held` vers `draft` et `closed` ambigu ; lignes planned, todo, in review, blocked, merged, cancelled ajoutées sur note de `lead`). Recopiée telle que livrée dans `docs/wiki/team-docs.md` :
 
 ```
 | Old status | state |
 |---|---|
+| planned | draft |
+| todo | draft |
 | in progress | draft |
+| in review | draft |
+| blocked | draft |
+| held (committed, not pushed) | draft |
 | done | final |
+| merged | final |
 | abandoned | obsolete |
+| cancelled | obsolete |
+| closed | ambiguous: choose per document |
+
+`closed` has no single target. A pull request closed without being merged is `obsolete`; a
+finished pilot that was closed is `final`. Decide for each document.
 
 `state` is not the status of your task board: keep the board status in the body of the document.
 ```
