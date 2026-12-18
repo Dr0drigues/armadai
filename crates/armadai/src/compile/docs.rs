@@ -293,8 +293,15 @@ Team documents live in `docs/team/`; `team.md` is written by `armadai link`. The
         let p = team();
         let a = team_page(&p);
         assert_eq!(a, team_page(&p));
-        // no year-shaped number: the page never reads the clock
-        assert!(!a.contains("2026") && !a.contains("2027"), "{a}");
+        // no date-shaped text (YYYY-MM-DD): the page never reads the clock
+        let b = a.as_bytes();
+        let dated = b.windows(10).any(|w| {
+            w.iter().enumerate().all(|(i, c)| match i {
+                4 | 7 => *c == b'-',
+                _ => c.is_ascii_digit(),
+            })
+        });
+        assert!(!dated, "{a}");
     }
 
     #[test]

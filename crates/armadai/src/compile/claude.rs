@@ -46,14 +46,16 @@ impl Compiler for ClaudeCompiler {
         let strict = project.manifest.policy.delegation == Delegation::Strict;
 
         informational(&mut plan.report, project);
-        // the coordinator is no agent file here: it carries the short text in CLAUDE.md
+        // the coordinator is no agent file here: CLAUDE.md carries its text (the full one too
+        // when it is marked docs: write)
         super::docs::docs_instruction_line(
             &mut plan.report,
             T,
             project,
-            project.agents.keys().any(|id| {
-                Some(id.as_str()) != coordinator && super::docs::writes_docs(project, id)
-            }),
+            project
+                .agents
+                .keys()
+                .any(|id| super::docs::writes_docs(project, id)),
             coordinator.map(|_| "CLAUDE.md"),
         );
         for (id, agent) in &project.agents {
@@ -562,6 +564,11 @@ fn claude_md(coordinator: &str, lead: &Agent, project: &Project) -> String {
     }
     if let Some(dir) = super::docs::docs_dir(project) {
         out.push_str(&super::docs::coordinator_docs_section(dir));
+        // a coordinator marked docs: write has no agent file here: its full text goes in the block
+        if super::docs::writes_docs(project, coordinator) {
+            out.push('\n');
+            out.push_str(super::docs::agent_docs_section(dir).trim_start_matches('\n'));
+        }
     }
     out.push_str(&sessions_section(project));
     if !project.flows.is_empty() {
@@ -1811,6 +1818,34 @@ mod tests {
                 Some("full text in the agents marked docs: write, short text in CLAUDE.md")
             )
         );
+    }
+
+    #[test]
+    fn a_coordinator_marked_docs_write_gets_the_full_text_in_the_block() {
+        use crate::compile::docs::tests::{FULL_TEXT, SHORT_TEXT};
+        let mut files = docs_team("schema_version: 1\ncoordinator: lead\ndocs: {}\n", "");
+        files[1].1 = b"---\ndescription: Leads\ndocs: write\n---\nYou lead.\n".to_vec();
+        let plan = compile_owned(&files);
+        let block = &plan.blocks[0].1;
+        assert!(
+            block.ends_with(&format!("\n{SHORT_TEXT}\n{FULL_TEXT}{MARKING}\n")),
+            "{block}"
+        );
+        assert_eq!(block.matches("## Docs").count(), 2);
+        let l = line(&plan, "docs instruction");
+        assert_eq!(
+            (l.status, l.reason.as_deref()),
+            (
+                Status::Compiled,
+                Some("full text in the agents marked docs: write, short text in CLAUDE.md")
+            )
+        );
+        // a coordinator that is not marked gets the short text only
+        let plan = compile_owned(&docs_team(
+            "schema_version: 1\ncoordinator: lead\ndocs: {}\n",
+            "docs: write\n",
+        ));
+        assert!(!plan.blocks[0].1.contains("Write each document"));
     }
 
     #[test]
