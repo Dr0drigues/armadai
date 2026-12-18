@@ -2,7 +2,7 @@
 
 ### Changed
 
-- serde-saphyr is updated to 3.0, which changes four things you can see in `project.yaml`, agents, flows and pack files. (1) A quoted number or boolean is now a string, so a number or boolean field refuses it (`schema_version: "1"`, `temperature: "0.5"`, `enabled: "true"` give `invalid u32`, `invalid floating point`, ...): remove the quotes. (2) A number field refuses `1_000`, `0X10` and `0b1_0`, as before the move to serde-saphyr; write the plain number. (3) `!str` is refused (`unsupported tag`): write `!!str`. (4) The error for an unknown key puts each expected name in backticks (`unknown field `bogus`, expected one of `description`, `title`, ...`); line and column are unchanged. (#625)
+- serde-saphyr is updated to 3.0, which changes four things you can see in `project.yaml`, agents, flows and pack files. (1) A quoted number or boolean is now a string, so a number or boolean field refuses it (`schema_version: "1"` gives `invalid u32`, `temperature: "0.5"` gives `invalid floating point`): remove the quotes. (2) A number field refuses `1_000`, `0X10` and `0b1_0`, as before the move to serde-saphyr; write the plain number. (3) `!str` is refused (`unsupported tag`): write `!!str`. (4) The error for an unknown key puts each expected name in backticks (`unknown field `bogus`, expected one of `description`, `title`, ...`); line and column are unchanged. (#625)
 
 ## v1.0.0-rc.18 (2026-12-17)
 

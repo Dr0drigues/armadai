@@ -200,12 +200,19 @@ fn quoted_scalars_are_strings_and_a_local_str_tag_is_refused() {
     }
     let t = from_str::<T>("n: 5\nb: true\n").unwrap();
     assert_eq!((t.n, t.b), (5.0, true));
-    for src in [
-        "n: \"5\"\nb: true\n",
-        "n: '0.5'\nb: true\n",
-        "n: 5\nb: \"true\"\n",
+    for (src, want) in [
+        (
+            "n: \"5\"\nb: true\n",
+            "invalid floating point at line 1, column 4",
+        ),
+        (
+            "n: '0.5'\nb: true\n",
+            "invalid floating point at line 1, column 4",
+        ),
+        ("n: 5\nb: \"true\"\n", "invalid boolean at line 2, column 4"),
     ] {
-        assert!(from_str::<T>(src).is_err(), "{src:?}");
+        let e = from_str::<T>(src).unwrap_err();
+        assert_eq!(e.to_string(), want, "{src:?}");
     }
     let e = from_str::<BTreeMap<String, String>>("a: !str x\n").unwrap_err();
     assert_eq!(e.to_string(), "unsupported tag `!str` at line 1, column 9");
