@@ -285,4 +285,23 @@ fn every_code_is_an_error_with_its_validated_hint() {
             h("rename the file, or fix date and lot in the header")
         )]
     );
+    // an unreadable header carries the missing-header hint
+    let bad = check_doc(Path::new("a.md"), "a.md", "---\ntype: [\n---\n");
+    assert_eq!(bad.len(), 1);
+    assert_eq!(
+        (bad[0].code, bad[0].hint.clone()),
+        ("doc-missing-header", h(missing))
+    );
+    // a malformed date, and an invalid entry of lots, carry no hint
+    assert_eq!(
+        full("a.md", &d("lot: x\ndate: 18/12/2026\n"))[0],
+        ("doc-bad-date", Error, None)
+    );
+    assert_eq!(
+        full(
+            "2026-12-18-x-y.md",
+            &d("lot: x\nlots: [x, \"b c\"]\ndate: 2026-12-18\n")
+        ),
+        vec![("doc-bad-lot", Error, None)]
+    );
 }
