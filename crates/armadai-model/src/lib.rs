@@ -17,8 +17,8 @@ pub mod types;
 pub mod write;
 pub mod yaml;
 pub use check::{
-    JOURNAL_DIR_RULE, check, entry_steps, has_errors, is_valid_id, is_valid_journal_dir,
-    load_checked, validate,
+    DOCS_DIR_RULE, JOURNAL_DIR_RULE, MAX_LOT, check, docs_exclude_problem, entry_steps, has_errors,
+    is_valid_docs_dir, is_valid_id, is_valid_journal_dir, is_valid_lot, load_checked, validate,
 };
 pub use delegation::{TeamAgent, TeamEdge, TeamGraph, allowed_targets, team_graph};
 pub use diag::{Diagnostic, Severity, locate, locate_key};

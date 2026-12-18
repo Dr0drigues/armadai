@@ -97,6 +97,7 @@ pub fn convert(old: &OldProject) -> (Project, Vec<SkillCopy>, Report) {
         native: Default::default(),
         ui: false,
         sessions: Default::default(),
+        docs: None,
         herdr: false,
     };
     convert_link(old, &resolve, &mut manifest, &mut r);
@@ -270,6 +271,7 @@ fn convert_agent(id: &str, a: &OldAgent, old: &OldProject, r: &mut Report) -> (A
         slots: Vec::new(),
         capabilities: Default::default(),
         journal: None,
+        docs: None,
         native: Default::default(),
         from: None,
         vars: BTreeMap::new(),

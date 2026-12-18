@@ -2,22 +2,13 @@
 //! `Agent` call's `description`, so the run a delegation belongs to is read
 //! from what the coordinator wrote, not guessed from the order of events.
 
-/// Longest `lot` accepted, in characters.
-pub const MAX_LOT: usize = 40;
+pub use armadai_model::is_valid_lot;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Marker {
     pub flow: String,
     pub step: String,
     pub lot: Option<String>,
-}
-
-/// A lot is a free name: 1 to `MAX_LOT` ASCII letters (either case), digits, `.` or `-`.
-/// `Y2` and `y2` are two lots (no normalization).
-pub fn is_valid_lot(l: &str) -> bool {
-    (1..=MAX_LOT).contains(&l.len())
-        && l.chars()
-            .all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
 }
 
 /// `[<flow>/<step>]` or `[<flow>/<step>#<lot>]` at the very start of `description`;

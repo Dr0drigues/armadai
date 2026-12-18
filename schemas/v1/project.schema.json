@@ -7,6 +7,27 @@
       ],
       "type": "string"
     },
+    "Docs": {
+      "additionalProperties": false,
+      "description": "The `docs` block of `project.yaml`; `docs: {}` turns the feature on with the defaults.",
+      "properties": {
+        "dir": {
+          "description": "Relative to the real folder holding `.armadai`; default `docs/team`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exclude": {
+          "description": "Globs relative to `dir`, skipped by validate.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Grant": {
       "additionalProperties": false,
       "description": "A named permission level: native permission rules a user may switch on for a while.",
@@ -107,6 +128,17 @@
         "string",
         "null"
       ]
+    },
+    "docs": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Docs"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The team documents folder (`armadai link` writes the team page there, `validate` reads it)."
     },
     "herdr": {
       "deprecated": true,

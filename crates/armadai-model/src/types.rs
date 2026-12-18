@@ -119,6 +119,9 @@ pub struct Manifest {
     pub ui: bool,
     #[serde(default, skip_serializing_if = "Sessions::is_default")]
     pub sessions: Sessions,
+    /// The team documents folder (`armadai link` writes the team page there, `validate` reads it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<Docs>,
     /// Removed key, same as `ui`.
     #[serde(default, deserialize_with = "present", skip_serializing)]
     #[schemars(with = "serde_json::Value", description = "Removed key: any value is accepted and ignored, with a warning; remove it.", extend("deprecated" = true))]
@@ -146,6 +149,35 @@ impl Sessions {
     fn is_default(&self) -> bool {
         *self == Sessions::default()
     }
+}
+
+/// Default folder of the team documents.
+pub const DEFAULT_DOCS_DIR: &str = "docs/team";
+
+/// The `docs` block of `project.yaml`; `docs: {}` turns the feature on with the defaults.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Docs {
+    /// Relative to the real folder holding `.armadai`; default `docs/team`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// Globs relative to `dir`, skipped by validate.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
+}
+
+impl Docs {
+    /// `dir`, or `DEFAULT_DOCS_DIR`.
+    pub fn dir(&self) -> &str {
+        self.dir.as_deref().unwrap_or(DEFAULT_DOCS_DIR)
+    }
+}
+
+/// What an agent does with the team documents: it writes the deliverables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DocsAccess {
+    Write,
 }
 
 /// What an agent does with the lot journal; `write` includes reading.
@@ -275,6 +307,9 @@ pub struct AgentFront {
     /// Access to the lot journal (`armadai journal`): `read`, or `write` (which includes reading).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub journal: Option<JournalAccess>,
+    /// `write`: the agent writes deliverables in the folder named by `docs` in `project.yaml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<DocsAccess>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub native: Native,
@@ -332,6 +367,9 @@ pub struct TemplateFront {
     /// Access to the lot journal (`armadai journal`): `read`, or `write` (which includes reading).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub journal: Option<JournalAccess>,
+    /// `write`: the agent writes deliverables in the folder named by `docs` in `project.yaml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<DocsAccess>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub native: Native,

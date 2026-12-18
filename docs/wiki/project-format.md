@@ -554,6 +554,8 @@ warning on stderr.
 | `unreachable-step` | warning | A step cannot be reached from any entry step (every link and `on_failure` counts here) | Link it, or remove it |
 | `invalid-session-link` | error | A flow's `session_link.to` is empty, has a line break (`\n` or `\r`), a backtick or a blank at either end, or its `when` is empty or blank | Name the session as you start it (`claude --name <name>`), and say when to write to it |
 | `invalid-journal-dir` | error | `sessions.journal_dir` is empty, has a line break (`\n` or `\r`) or a blank at either end | Give a path relative to the folder that holds `.armadai`, such as `../lot-journal` |
+| `invalid-docs-dir` | error | `docs.dir` is empty, has a line break or a blank at either end, is absolute, has a `..` segment, or starts with `.armadai` or `.git` (any case) | Give a folder relative to the folder that holds `.armadai`, such as `docs/team` |
+| `invalid-docs-exclude` | error | A `docs.exclude` pattern is empty, spans several lines, is absolute, contains `..`, uses a wildcard other than `*`, `**` and `?`, or has `**` inside a path segment | Give a pattern relative to `docs.dir`, such as `journal/**` or `old/*.md` |
 | `ignored-ui-key` | warning | The project (or its pack) has a `ui` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `ignored-herdr-key` | warning | The project (or its pack) has a `herdr` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `empty-command` | error | An automation's `run` is empty | Give the command to run |
@@ -573,6 +575,7 @@ warning on stderr.
 | `command-shadows-skill` | error | A command has the id of a skill | Rename one of them (Claude Code would run the skill and ignore the command) |
 | `command-shadows-builtin` | warning | A command has the name of a built-in command of Claude Code or OpenCode | Pick another name: one of them hides the other |
 | `journal-without-shell` | warning | An agent declares `journal` and `capabilities.shell: deny`, so it cannot run `armadai journal` (`shell` absent, `ask` or `allow` is not reported) | Allow shell (`ask` or `allow`), or drop `journal` |
+| `docs-without-writer` | warning | `docs` is declared but no agent is marked `docs: write`, so no agent receives the doc-writing instruction | Add `docs: write` to the agents that write deliverables |
 | `pack-empty-source` | error | `pack.source` is empty | Give the URL of the pack's source, as in `registries.yaml` |
 | `pack-empty-version` | error | `pack.version` is empty | Write `latest`, a version such as `1.2.3`, or a range such as `^1.3` |
 | `standards-empty-source` | error | `standards[i].source` is empty | Give the URL of the pack's source, as in `registries.yaml` |

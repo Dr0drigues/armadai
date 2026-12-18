@@ -46,12 +46,21 @@ pub struct Stacked {
 
 /// Two `project.yaml` values merged: maps key by key (recursively), lists completed
 /// (the pack's items, then the project's absent from them, order kept), any other
-/// value taken from the project; a `policy.grants` level is the exception, see
-/// `replace_grants`.
+/// value taken from the project; a `policy.grants` level and `docs` are the exceptions, see
+/// `replace_grants` and `replace_docs`.
 pub fn merge_manifest_values(pack: &Value, project: &Value) -> Value {
     let mut merged = merge_values(pack, project);
     replace_grants(&mut merged, project);
+    replace_docs(&mut merged, project);
     merged
+}
+
+/// `docs` is one unit: the project's block replaces the pack's whole, so a project
+/// `exclude` is not completed with the pack's patterns.
+fn replace_docs(merged: &mut Value, project: &Value) {
+    if let (Some(mine), Some(out)) = (project.get("docs"), merged.as_object_mut()) {
+        out.insert("docs".into(), mine.clone());
+    }
 }
 
 fn merge_values(pack: &Value, project: &Value) -> Value {
@@ -549,5 +558,19 @@ mod tests {
             y(std::str::from_utf8(bytes).unwrap()),
             json!({"standards": [{"name": "x", "source": "s2", "version": "2"}]})
         );
+    }
+
+    #[test]
+    fn the_project_replaces_the_pack_docs() {
+        let merge = |pack: &str, project: &str| merge_manifest_values(&y(pack), &y(project));
+        assert_eq!(
+            merge("docs: { exclude: [a] }", "docs: { exclude: [b] }"),
+            json!({"docs": {"exclude": ["b"]}})
+        );
+        assert_eq!(
+            merge("docs: { dir: p }", "name: x"),
+            json!({"docs": {"dir": "p"}, "name": "x"})
+        );
+        assert_eq!(merge("docs: { dir: p }", "docs: {}"), json!({"docs": {}}));
     }
 }

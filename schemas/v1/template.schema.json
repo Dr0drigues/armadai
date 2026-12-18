@@ -64,6 +64,13 @@
       },
       "type": "object"
     },
+    "DocsAccess": {
+      "description": "What an agent does with the team documents: it writes the deliverables.",
+      "enum": [
+        "write"
+      ],
+      "type": "string"
+    },
     "JournalAccess": {
       "description": "What an agent does with the lot journal; `write` includes reading.",
       "enum": [
@@ -93,6 +100,17 @@
         "string",
         "null"
       ]
+    },
+    "docs": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocsAccess"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "`write`: the agent writes deliverables in the folder named by `docs` in `project.yaml`."
     },
     "journal": {
       "anyOf": [
