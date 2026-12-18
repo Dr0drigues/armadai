@@ -341,7 +341,7 @@ Tests :
 | `an_excluded_file_is_not_reported` : même fichier, `exclude: [old/**]` placé sous `old/` → 0 ; sans motif → 1 (critère 6) | ignorer `exclude` |
 | `subfolders_are_checked` : `docs/team/a/b/c.md` cassé → signalé | lire le dossier sans récursion |
 | `an_unreadable_subfolder_names_itself_and_the_rest_is_checked` (unix, droits retirés) : `docs/team/sub/` illisible → un `doc-missing-header` exact `docs/team/sub cannot be read: …`, et un livrable cassé voisin est signalé | nommer la racine au lieu du dossier fautif ; abandonner au premier chemin illisible |
-| `an_unreadable_file_names_itself_and_the_rest_is_checked` (unix) : `docs/team/x.md` illisible → `docs/team/x.md cannot be read: …`, le voisin cassé signalé | abandonner au premier chemin illisible ; nommer le dossier au lieu du fichier |
+| `an_unreadable_file_names_itself_and_the_rest_is_checked` (unix) : `docs/team/b.md` illisible → `docs/team/b.md cannot be read: …`, le voisin cassé signalé | abandonner au premier chemin illisible ; nommer le dossier au lieu du fichier |
 | `a_linked_file_is_checked_and_a_linked_folder_is_not_entered` (unix) : `linked.md` lien vers un `.md` cassé hors du dossier → signalé ; `dir` lien vers un dossier contenant un `.md` cassé → rien | ignorer les fichiers liés ; suivre les dossiers liés |
 | `a_pack_docs_is_read_from_the_real_project` : pack déclare `docs: {dir: notes}`, projet sans `docs` → `notes/x.md` du vrai projet contrôlé | lire depuis `sources` |
 | `docs_dir_is_relative_to_the_resolved_armadai` (unix) : `.armadai` lien vers un autre dossier → le dossier de docs est sous le parent de la cible | utiliser `root` au lieu de `project_base` |
@@ -381,15 +381,23 @@ pub fn team_page(project: &Project) -> String;
 pub fn agent_docs_section(dir: &str) -> String;
 /// Short instruction for the coordinator's block.
 pub fn coordinator_docs_section(dir: &str) -> String;
-/// One report line `docs instruction` for target `t`.
-pub fn docs_instruction_line(report: &mut Report, t: &str, project: &Project, where_full: &str, where_short: Option<&str>);
+/// The `docs.dir` of the project, when the feature is on.
+pub fn docs_dir(project: &Project) -> Option<&str>;
+/// Whether the agent carries the full instruction: `docs: write`, and `docs` declared.
+pub fn writes_docs(project: &Project, id: &str) -> bool;
+/// The `docs instruction` line of a target that compiles it. `has_writers`: some agent file
+/// of this target carries the full text; `where_short`: the file holding the short text, if
+/// the target writes one. No line without `docs`.
+pub fn docs_instruction_line(report: &mut Report, t: &str, project: &Project, has_writers: bool, where_short: Option<&str>);
+/// The `docs instruction` line of a target that does not compile it (Codex, Copilot; #631).
+pub fn docs_instruction_not_compiled(report: &mut Report, t: &str, project: &Project);
 // report.rs
 pub const DOCS_CLAUDE_OPENCODE_ONLY: &str = "Claude Code and OpenCode only";
 ```
 
 - `team_page` réutilise `flow_to_mermaid` et `team_to_mermaid` (le `TeamGraph` se construit comme pour `armadai graph` ; le spécialiste réutilise ce constructeur, il n'en écrit pas un second). Cellules de table : `|` échappé.
-- Claude : `agent_file` ajoute `agent_docs_section` après `## Journal` et avant le verdict, seulement pour `docs: write` et seulement si `docs` est déclaré ; `claude_md` ajoute `coordinator_docs_section` après `### Journal`.
-- OpenCode : `agent_file` ajoute la section après `## Skills` et avant le verdict ; `team_file` ajoute la version courte en fin de fichier (quand ce fichier existe, coordinateur ou flows).
+- Claude : `agent_file` ajoute `agent_docs_section` après `## Journal` et avant le verdict, seulement pour `docs: write` et seulement si `docs` est déclaré ; `claude_md` ajoute `coordinator_docs_section` après `### Journal`. Un coordinateur marqué `docs: write` reçoit en plus la consigne complète dans le bloc `CLAUDE.md` (Dimitri, 2026-12-18, « Consigne complète (Recommandé) »).
+- OpenCode : `agent_file` ajoute la section après `## Skills` et avant le verdict ; `team_file` ajoute la version courte `### Docs` en fin de fichier (quand ce fichier existe, coordinateur ou flows) (Dimitri, 2026-12-18, « Garder tel quel (Recommandé) »).
 - Codex, Copilot : une ligne `not-compiled` (option A du §2.3).
 - Sans `docs` : aucune section, aucune ligne.
 
@@ -400,38 +408,61 @@ Tests :
 | `team_page_golden` : nouveau golden `tests/golden/docs/team.md` sur un projet de 3 agents (paliers distincts, un `|` dans une description), 2 flows, 1 commande (critère 2) | retirer le bloc d'un flow ; ne pas échapper `|` |
 | `team_page_is_stable` : deux appels égaux, aucun chiffre de date (`team_page` ne lit pas l'horloge) | insérer la date du jour |
 | `team_page_header_passes_check_doc` : `check_doc("docs/team/team.md", "team.md", team_page(p))` est vide | écrire `state: done` |
+| `the_instruction_texts_are_the_validated_ones` et `the_instruction_texts_carry_the_directory` (`compile/docs.rs`) : texte complet et texte court égaux à ceux du §5, retapés dans le test ; `{dir}` remplacé | changer un mot de la source ; ne pas remplacer `{dir}` |
 | `claude_writer_gets_the_full_section` : fichier d'agent `docs: write` = texte attendu exact du §5 à sa place (entre `## Journal` et le verdict) ; un agent sans `docs: write` n'a pas `## Docs` ; bloc `CLAUDE.md` avec `### Docs` exact (critère 3) | ajouter la section à tous les agents ; l'oublier dans le bloc |
-| `opencode_writer_gets_the_full_section` : idem pour `.opencode/agents/<id>.md` et `armadai-team.md` (critère 3) | ne rien ajouter côté OpenCode |
-| `docs_instruction_report_lines` : rapport texte exact, 4 cibles, une ligne chacune (§5) ; variantes sans coordinateur et sans rédacteur | inverser `compiled`/`not-compiled` pour Codex |
-| `no_docs_no_section_no_line` : projet sans `docs` avec un agent `docs: write` → ni section ni ligne (le golden `link` existant le couvre aussi) | ajouter la section dès `docs: write` |
+| `a_coordinator_marked_docs_write_gets_the_full_text_in_the_block` : coordinateur `docs: write` → bloc `CLAUDE.md` avec la consigne complète et la version courte | ne pas ajouter la consigne complète au bloc |
+| `claude_docs_without_a_writer_or_a_coordinator_says_so` : sans rédacteur, puis sans coordinateur ni rédacteur → ligne de rapport exacte de chaque variante | inverser `has_writers` |
+| `claude_docs_key_off_adds_no_section_and_no_line` : sans `docs`, un agent `docs: write` → ni section ni ligne | ajouter la section dès `docs: write` |
+| `opencode_writer_gets_the_full_section` : idem pour `.opencode/agents/<id>.md` et `### Docs` en fin de `armadai-team.md` (critère 3) | ne rien ajouter côté OpenCode |
+| `opencode_docs_without_a_team_file_or_a_writer_is_not_compiled` : ni `armadai-team.md` ni rédacteur → `not-compiled` exact | passer `where_short` même sans fichier d'équipe |
+| `opencode_without_docs_has_no_section_and_no_line` | ajouter la section sans `docs` |
+| `the_docs_instruction_is_not_compiled_for_codex_and_copilot_and_only_with_docs` (`legacy_targets.rs`) : avec `docs` une ligne `not-compiled` exacte par cible, sans `docs` aucune | pousser la ligne sans `docs` |
+| `docs_instruction_report_lines` : rapport texte exact, 4 cibles, toutes les variantes (§5) | inverser `compiled`/`not-compiled` pour Codex |
+| `no_docs_no_section_no_line` (`compile/docs.rs`) : `writes_docs` faux sans `docs` ; aucune ligne | rendre `writes_docs` vrai dès `docs: write` |
 | golden existants (`link_golden`, `link_migrated_golden`, `init_pack_golden`, `legacy_targets`) inchangés, sans `UPDATE_GOLDEN` | (tout changement visible sans `docs` les rougit) |
 
 Commit : `feat(link): compile the team page and the doc-writing instruction`
 
 ### Tâche 6 (adapter-specialist) : l'étape docs de `link`
 
-Fichiers : `crates/armadai/src/cli/link.rs`, `crates/armadai/src/linker/manifest.rs` (lecture seule sauf besoin mesuré), `crates/armadai/src/compile/docs.rs`.
+Fichiers (tels que livrés) : `crates/armadai/src/cli/link_docs.rs` (nouveau), `crates/armadai/src/cli/link.rs`, `crates/armadai/tests/link_docs.rs`.
+
+Interface livrée (relevée dans `cli/link_docs.rs`, tête `3f810eb`) :
 
 ```rust
-// cli/link.rs
-enum DocsConflict { Foreign, Edited, Symlink { at: PathBuf } }
-enum DocsDecision { Write { trust: PathBuf, overwrite: bool }, Skip(String /* report reason, §5 */) }
-struct DocsStep { base: PathBuf, dir: PathBuf, content: Vec<u8>, decision: DocsDecision }
+// cli/link_docs.rs
+const KEY: &str = "docs";               // manifest key
+const ELEMENT: &str = "team page";      // report element
+pub enum DocsConflict { Foreign, Edited, Symlink { at: PathBuf } }
+pub enum DocsDecision { Write { trust: PathBuf, overwrite: bool }, Skip(String /* report reason, §5 */) }
+pub struct DocsStep { pub base: PathBuf, pub rel: PathBuf, pub content: Vec<u8>, pub decision: DocsDecision }
+/// `confirm` is `--confirm-docs`; `interactive`: stdin and stderr are terminals (set by the caller).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Consent { pub confirm: bool, pub dry_run: bool, pub interactive: bool }
 
-/// Planned before any write, with the targets. `ask` gets the question text (§5).
-/// `confirm` is `--confirm-docs`; `--force` is deliberately not a parameter: it is no consent here.
-fn plan_docs(base: &Path, docs: &Docs, project: &Project, confirm: bool, dry_run: bool,
-             interactive: bool, ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>)
-             -> anyhow::Result<Option<DocsStep>>;
-fn write_docs(step: &DocsStep, lines: &mut Vec<String>, report: &mut Report) -> anyhow::Result<()>;
+/// `root` itself when it is the parent of the resolved `.armadai`, else that parent.
+pub fn base_of(root: &Path) -> anyhow::Result<PathBuf>;
+/// The question text of a conflict (§5), default answer no.
+pub fn question(c: &DocsConflict, rel: &Path, dir: &str) -> String;
+/// Planned before any write; `--force` is deliberately not a parameter: it is no consent here.
+/// Dry run or no terminal: `Skip(reason)`; a failed `ask` counts as no.
+pub fn plan_docs(root: &Path, base: &Path, docs: &Docs, project: &Project, consent: Consent,
+                 ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>) -> DocsStep;
+pub fn write_docs(root: &Path, step: &DocsStep, lines: &mut Vec<String>, report: &mut Report) -> anyhow::Result<()>;
+pub fn dry_run_lines(step: &DocsStep, lines: &mut Vec<String>, report: &mut Report);
 /// `docs` gone from project.yaml while the manifest still has the `docs` key.
-fn remove_stale_docs(base: &Path, dry_run: bool, report: &mut Report) -> anyhow::Result<()>;
+pub fn remove_stale_docs(root: &Path, dry_run: bool, report: &mut Report) -> anyhow::Result<()>;
+// cli/link.rs
+pub fn execute(targets, dry_run, force, output, agents, json, adopt_hooks, confirm_docs: bool) -> anyhow::Result<()>;
 ```
 
-- Planification dans `execute` après `prepare` des cibles (avant toute écriture), sauf `--agents`. `interactive` et `ask` sont passés par l'appelant ; dans cette tâche, l'appel réel passe `interactive = false` (la tâche 7 branche le terminal) ; les tests injectent les deux.
-- Conflit `Foreign`/`Edited` : `manifest::left_in_place(path, content, false, previous_digest)` sur l'entrée `docs`. `Symlink` : premier composant de `docs.dir` sous la base qui est un lien (`symlink_metadata`).
-- Drapeau : `--confirm-docs` ajouté aux arguments de `link` (`cli/mod.rs:293-308`, transmis à `link::execute`), aide : `Accept writing the team page over a team.md link did not write, or through a symbolic link`. Les appels existants de `link::execute` (dont `init.rs:36`) passent `false`.
-- Écriture : `check_destination(base, trust, rel)` (refus → ligne `not-compiled` avec le message, pas d'erreur de `link`), puis `write_files(base, "docs", Path::new("."), base, vec![(rel, content, <genre existant>)], overwrite, &[])`, où `overwrite` vaut vrai seulement après un oui ou `--confirm-docs`, jamais du seul `--force`.
+- Planification dans `execute` après `prepare` des cibles (avant toute écriture), sauf `--agents` : `Consent { confirm: confirm_docs, dry_run, interactive: false }` et `ask = |_| Ok(false)` ; la tâche 7 branche le terminal et la vraie question. Les appels existants de `link::execute` passent `confirm_docs = false`.
+- Conflits (`conflicts`) : le lien sur le chemin d'abord, puis `Foreign`/`Edited` par le condensat précédent de l'entrée `docs` ; deux conflits se demandent l'un après l'autre.
+- Écriture : `check_destination` (refus → ligne `not-compiled`, pas d'erreur de `link`), puis `write_files(root, "docs", Path::new("."), &step.base, vec![(step.base.join(&step.rel), content, ProducedBy::native(&shown))], overwrite, &[])` ; `overwrite` vaut vrai seulement après un oui ou `--confirm-docs`, jamais du seul `--force`. Genre `produced_by` : **`native`** (genre existant).
+- `created_dirs` inscrits du plus profond au moins profond : `[docs/team, docs]` ; `unlink` et le retrait de page périmée les retrient par `deepest_first`.
+- Page périmée : `remove_stale_docs` retire la page si elle est de confiance (`is_trusted(root, ".", …)`) et intacte, sinon ligne `approximated` existante ; puis les dossiers créés vides ; puis `remove_target(root, "docs")`.
+- Le drapeau clap `--confirm-docs` n'est **pas** dans cette tâche : il passe à la tâche 7.
+- `touched_paths()` (`cli/link.rs:115`, lu par `cli/pack.rs:231`) ne cite pas encore la page : à vérifier à la tâche 7 (voir plus bas).
 - Rapport : cible `docs`, élément `team page` ; lignes d'action `  wrote …` / `  up-to-date …` comme les cibles.
 - `--dry-run` : aucune question, rien d'écrit ; la page apparaît dans la liste « files that would be generated » sous un titre `for 'docs'` ; le conflit donne sa ligne « sans terminal ».
 
@@ -440,29 +471,39 @@ Tests (intégration dans `tests/`, sous `HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CO
 | Test | Mutation |
 |---|---|
 | `without_docs_the_manifest_is_unchanged` : projet des golden, `link` deux fois : clés de `targets` exactement `{claude}`, octets du manifeste égaux à ceux d'un `link` d'avant le lot (fixture enregistrée par le spécialiste depuis `19565cf`, champ `linked_at` neutralisé comme le font les tests existants) (critère 1) | écrire la clé `docs` même sans `docs` |
-| `docs_empty_block_writes_the_team_page` : `docs: {}` → `docs/team/team.md` = `team_page`, ligne `docs: team page: compiled (docs/team/team.md)`, manifeste `targets.docs.entries` = `[docs/team/team.md]`, `created_dirs` = `[docs, docs/team]` (critère 2) | `target_root` = le dossier de docs (`created_dirs` vide) |
+| `docs_empty_block_writes_the_team_page` : `docs: {}` → `docs/team/team.md` = `team_page`, ligne `docs: team page: compiled (docs/team/team.md)`, manifeste `targets.docs.entries` = `[docs/team/team.md]`, `created_dirs` = `[docs/team, docs]` (critère 2) | `target_root` = le dossier de docs (`created_dirs` vide) |
 | `relink_is_up_to_date` : second `link` → `  up-to-date docs/team/team.md`, même rapport | réécrire à chaque fois |
-| `foreign_team_md_without_terminal` : `team.md` écrit à la main, `interactive = false` → fichier inchangé, ligne `not-compiled` exacte (raison `Foreign`), le reste du rapport compilé, sortie 0 | écraser sans demander |
-| `foreign_team_md_answers` : `ask` rend oui → écrit ; non → ligne « you answered no » ; `ask` en erreur → comme non ; `ask` reçoit le texte exact du §5 | ignorer la réponse ; défaut à oui sur erreur |
-| `edited_team_md_is_a_conflict` : `team.md` écrit par link puis modifié → raison `Edited` | ne comparer qu'à l'absence d'entrée |
-| `confirm_docs_writes_without_asking` : `--confirm-docs`, `team.md` étranger → écrit, `ask` jamais appelé ; idem pour un `team.md` modifié | ignorer `confirm` ; demander même sous `--confirm-docs` |
-| `force_is_no_consent_for_docs` : `--force` seul, `team.md` étranger, sans terminal → fichier inchangé, ligne `not-compiled` exacte qui cite `--confirm-docs` ; avec terminal simulé, `ask` est appelé | dériver `overwrite` de `--force` |
-| `symlinked_docs_dir` (unix) : `docs` lien vers un dossier du projet → sans terminal `not-compiled` raison `Symlink` ; oui → écrit à travers le lien ; `--confirm-docs` → écrit sans question ; `--force` seul → `not-compiled` ; lien vers `.git/x` → `not-compiled` même avec `--confirm-docs` | ne regarder que le dernier composant ; ignorer `check_destination` ; accepter le lien sous `--force` |
+| `foreign_team_md_without_terminal` : `team.md` écrit à la main, sans terminal → fichier inchangé, ligne `not-compiled` exacte (raison `Foreign`), le reste du rapport compilé, sortie 0 | écraser sans demander |
+| `foreign_team_md_answers` (unitaire) : `ask` rend oui → écrit ; non → ligne « you answered no » ; `ask` en erreur → comme non ; `ask` reçoit le texte exact du §5 | ignorer la réponse ; défaut à oui sur erreur |
+| `without_a_terminal_or_in_a_dry_run_nothing_is_asked` (unitaire) | poser la question sans terminal ou en `--dry-run` |
+| `edited_team_md_is_a_conflict` (intégration) et `edited_page_asks_the_edited_question` (unitaire) : raison et question `Edited` | ne comparer qu'à l'absence d'entrée |
+| `an_untouched_page_is_no_conflict` (unitaire) | voir un conflit dans une page intacte |
+| `confirm_docs_writes_without_asking` (unitaire) : `confirm`, `team.md` étranger → écrit, `ask` jamais appelé ; idem pour un `team.md` modifié | ignorer `confirm` ; demander même sous `confirm` |
+| `force_is_no_consent_for_docs` : `--force` seul, `team.md` étranger, sans terminal → fichier inchangé, ligne `not-compiled` exacte qui cite `--confirm-docs` | dériver `overwrite` de `--force` |
+| `symlinked_docs_dir_without_terminal` (intégration, unix) et `a_symbolic_link_on_the_way_is_a_conflict` (unitaire) : `docs` lien → raison `Symlink` sans terminal | ne regarder que le dernier composant |
+| `a_link_and_a_foreign_page_are_asked_one_after_the_other` (unitaire) | ne poser qu'une question |
+| `a_link_into_git_or_armadai_is_refused_even_when_confirmed` (unitaire) | ignorer `check_destination` |
+| `a_confirmed_link_out_of_the_project_is_written_through` (unitaire) | garder `"."` comme racine de confiance après accord |
+| `a_symbolic_link_at_team_md_is_never_written_through` (unitaire) | écrire à travers un lien à la destination |
 | `dry_run_asks_nothing_and_writes_nothing` | poser la question en `--dry-run` |
-| `docs_removed_makes_team_md_stale` : `docs` retiré → `docs: stale docs/team/team.md: compiled (removed: no longer produced)`, dossiers vides retirés, clé `docs` retirée ; `team.md` modifié → laissé, ligne `approximated` existante | retirer sans garde de contenu |
+| `docs_removed_makes_team_md_stale` : `docs` retiré → `docs: stale docs/team/team.md: compiled (removed: no longer produced)`, dossiers vides retirés, clé `docs` retirée | retirer sans garde de contenu |
+| `docs_removed_keeps_an_edited_page_and_a_deliverable` : page modifiée → laissée, ligne `approximated` existante ; livrable et dossier laissés | `remove_dir_all` ; retirer sans garde de contenu |
 | `agents_flag_leaves_the_team_page` : `link --agents x` ne touche ni la page ni la clé | planifier les docs sous `--agents` |
-| `a_rc15_manifest_still_reads` (existant, `manifest.rs:1686`) et un manifeste avec clé `docs` relu par le lecteur actuel | ajouter un genre `produced_by` (le premier rougit si on relit avec l'ancien schéma ; le spécialiste montre la sortie) |
+| `a_manifest_with_the_docs_key_is_read_back_by_the_targets` et `a_rc15_manifest_still_reads` (existant, `manifest.rs:1686`) | ajouter un genre `produced_by` |
 | golden existants inchangés | |
 
 Commit : `feat(link): write the team page under docs and record it in the manifest`
 
 ### Tâche 7 (cli-specialist) : les questions au terminal, et `unlink`
 
-Fichiers : `crates/armadai/src/cli/link.rs` (branchement), `crates/armadai/src/cli/unlink.rs`.
+Fichiers : `crates/armadai/src/cli/mod.rs` (drapeau), `crates/armadai/src/cli/link.rs` (branchement), `crates/armadai/src/cli/link_docs.rs` (`remove_stale_docs`, chemins absolus), `crates/armadai/src/cli/unlink.rs`.
 
 Étapes :
-- [ ] Dans `execute` (le drapeau `--confirm-docs` existe depuis la tâche 6) : `interactive = stdin().is_terminal() && stderr().is_terminal()` (forme de `init.rs:24-27`), `ask = |q| dialoguer::Confirm::new().with_prompt(q).default(false).interact()` ; passés à `plan_docs`.
-- [ ] `unlink` : après la boucle des cibles, sans `--agents`, si le manifeste n'a plus d'autre cible que `docs`, retirer la page par le chemin de `unlink_from_manifest` (garde de contenu, `created_dirs` vides seulement), puis la clé ; les lignes d'action suivent la forme existante d'`unlink`.
+- [ ] Drapeau clap `--confirm-docs` sur `link` (`cli/mod.rs`, à côté de `--force`), avec l'aide validée du §5, transmis à `link::execute(.., confirm_docs)` au lieu du `false` actuel (`cli/mod.rs:576-585`).
+- [ ] Dans `execute` : `Consent { confirm: confirm_docs, dry_run, interactive }` avec `interactive = stdin().is_terminal() && stderr().is_terminal()` (forme de `init.rs:24-27`), et `ask = |q| dialoguer::Confirm::new().with_prompt(q).default(false).interact()` à la place de `|_| Ok(false)`. Le texte vient de `link_docs::question`.
+- [ ] **`.armadai` lié hors de la racine** : quand la base (parent du `.armadai` résolu, `link_docs::base_of`) n'est pas `root`, `write_files` inscrit l'entrée et les `created_dirs` de la clé `docs` en **chemins absolus** (`strip_prefix(root)` échoue, `manifest.rs:1049`, `:1109`), alors que la racine inscrite reste `"."`. `remove_stale_docs` (`is_trusted(root, ".", …)`, `decide_created_dir(root, ".", …)`) et `unlink` (qui refuse tout chemin absolu hors de la cible, doc de `unlink.rs:138`) doivent traiter ces entrées avec **la base comme racine de confiance**, pas `"."`. Rien n'est supprimé hors de la base ; une page intacte sous la base est retirée.
+- [ ] `unlink` : après la boucle des cibles, sans `--agents`, si le manifeste n'a plus d'autre cible que `docs`, retirer la page (garde de contenu, racine de confiance = base), les `created_dirs` vides par `deepest_first`, puis la clé ; les lignes d'action suivent la forme existante d'`unlink`.
+- [ ] `touched_paths()` (`cli/link.rs:115`, lu par `cli/pack.rs:231`) : vérifier s'il doit citer la page et ses dossiers (il liste « every path a plain link may write ») ; si oui, l'ajouter avec un test, sinon dire pourquoi dans le rapport.
 
 Tests :
 
@@ -476,6 +517,9 @@ Tests :
 | `unlink_keeps_a_folder_with_a_deliverable` : un livrable dans `docs/team` → `team.md` retiré, dossier et livrable laissés (critère 4, anti-objectif) | `remove_dir_all` |
 | `unlink_one_target_of_two_keeps_the_page` : cibles claude et opencode, `unlink --target claude` → page laissée ; `unlink --target opencode` ensuite → page retirée | traiter `docs` à chaque `unlink` |
 | `unlink_agents_keeps_the_page` | traiter `docs` sous `--agents` |
+| `a_linked_armadai_outside_root_unlinks_its_page` (unix) : `.armadai` lien vers `<tmp>/shared/.armadai` (base ≠ racine) ; `link` écrit `<tmp>/shared/docs/team/team.md`, le manifeste a des chemins absolus ; `unlink` retire la page et ses dossiers vides ; un fichier hors de la base inscrit à la main dans le manifeste n'est pas supprimé | garder `"."` comme racine de confiance (la page reste) ; accepter tout chemin absolu |
+| `a_linked_armadai_outside_root_makes_its_page_stale` (unix) : même montage, `docs` retiré → ligne `stale … compiled (removed: no longer produced)`, pas `approximated` | garder `is_trusted(root, ".")` |
+| `touched_paths_names_the_team_page` (si l'étape `touched_paths` conclut oui) | retirer la page de la liste |
 
 Le chemin interactif (oui au terminal) se vérifie à l'essai réel (étape 4 du §7) : aucun test automatique ne dispose d'un terminal.
 
@@ -664,7 +708,7 @@ Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « O
 |---|---|---|
 | 1. sans `docs`, `link` identique, `validate` ne lit rien | 3, 5, 6 | golden existants ; `without_docs_the_manifest_is_unchanged` ; `validate_without_docs_reads_no_document` |
 | 2. `docs: {}` : `docs/team/team.md`, ids et Mermaid, ligne de rapport, manifeste | 5, 6 | `team_page_golden` ; `docs_empty_block_writes_the_team_page` |
-| 3. consigne complète et courte ; lignes par cible ; fichier OpenCode | 5 | `claude_writer_gets_the_full_section`, `opencode_writer_gets_the_full_section`, `docs_instruction_report_lines` |
+| 3. consigne complète et courte ; lignes par cible ; fichier OpenCode | 5 | `claude_writer_gets_the_full_section`, `a_coordinator_marked_docs_write_gets_the_full_text_in_the_block`, `opencode_writer_gets_the_full_section`, `the_docs_instruction_is_not_compiled_for_codex_and_copilot_and_only_with_docs`, `docs_instruction_report_lines` |
 | 4. `unlink` : page intacte retirée, modifiée laissée, dossier non vide laissé | 7 | `unlink_removes_the_team_page`, `unlink_keeps_an_edited_team_page`, `unlink_keeps_a_folder_with_a_deliverable` |
 | 5. erreurs par cas ; 0 pour `platform` et `lots` | 2, 3 | tests de la tâche 2 ; `validate_reports_doc_errors` |
 | 6. exclusion et motifs invalides | 1, 3 | `invalid_docs_exclude_cases`, `exclude_patterns`, `an_excluded_file_is_not_reported` |
@@ -672,7 +716,7 @@ Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « O
 | 8. `docs-without-writer`, aucun avertissement de shell | 1 | `docs_without_writer_warns_only_without_a_writer` (et aucun code `*shell*` nouveau) |
 | 9. `lesson` | 4 | `add_and_show_a_lesson`, `a_line_written_by_the_first_version_is_read_back_unchanged`, `unreadable_lines_are_skipped_and_unknown_kinds_shown` (unitaire) |
 | 10. wiki, table, schémas, CHANGELOG, rien de privé | 1, 2, 8 | `committed_schemas_are_up_to_date` ; relevés de la tâche 8 |
-| Décision du cadre (hors critères comptés de la spec) : conflit de page demandé au terminal, sinon `not-compiled` ; accord par `--confirm-docs`, jamais par `--force` | 6, 7 | `foreign_team_md_without_terminal`, `confirm_docs_writes_without_asking`, `force_is_no_consent_for_docs`, `symlinked_docs_dir`, `confirm_docs_flag_at_the_binary`, `force_flag_at_the_binary_is_no_consent` |
+| Décision du cadre (hors critères comptés de la spec) : conflit de page demandé au terminal, sinon `not-compiled` ; accord par `--confirm-docs`, jamais par `--force` | 6, 7 | `foreign_team_md_without_terminal`, `confirm_docs_writes_without_asking`, `force_is_no_consent_for_docs`, `symlinked_docs_dir_without_terminal`, `a_link_into_git_or_armadai_is_refused_even_when_confirmed`, `confirm_docs_flag_at_the_binary`, `force_flag_at_the_binary_is_no_consent` |
 
 ## 7. Essai réel (`trial.sh` + `TRIAL.md`, par le validator)
 
@@ -703,5 +747,7 @@ Moins de 10 minutes, isolé (`HOME`, `ARMADAI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` j
 7. Relecture du pilote de l'équipe d'origine : ajouts à la consigne complète (« Oui, ces ajouts (Recommandé) »), « (or have an agent run it) » à la version courte et phrase des leçons au wiki (« Oui, les deux (Recommandé) »), table de passage des états au wiki (« Oui, une table (Recommandé) ») ; tous reportés au §5.
 
 8. Motif `docs.exclude` finissant par `/` : lu sans la barre (« Retirer la barre (Recommandé) ») ; chemin illisible sous `doc-missing-header` (« Garder ce code (Recommandé) ») ; lien vers un fichier lu (« Lire le fichier lié (Recommandé) »).
+9. Coordinateur Claude marqué `docs: write` : consigne complète en plus de la courte dans le bloc `CLAUDE.md` (« Consigne complète (Recommandé) ») ; `### Docs` reste en fin de `armadai-team.md` (« Garder tel quel (Recommandé) »).
+10. Drapeau `--confirm-docs` livré par la tâche 7 (découpage gardé par `lead`).
 
 Aucune question ouverte.
