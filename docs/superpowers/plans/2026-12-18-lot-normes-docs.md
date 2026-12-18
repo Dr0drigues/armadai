@@ -517,7 +517,7 @@ copilot: docs instruction: not-compiled (Claude Code and OpenCode only)
 ### Aide du drapeau (`armadai link --help`)
 
 ```
---confirm-docs  Accept writing the team page over a team.md link did not write, or through a symbolic link
+--confirm-docs  Write the team page even over a team.md that armadai link did not write, or through a symbolic link
 ```
 
 ### Questions au terminal (défaut : non)
