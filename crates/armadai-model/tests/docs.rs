@@ -142,6 +142,14 @@ fn bad_lot() {
         ),
         (Some(3), "lot `x` is not in lots".into())
     );
+    let h = "type: deliverable\nlot: platform\nlots: [platform, \"b c\"]\nstate: draft\ndate: 2026-12-18\n";
+    assert_eq!(
+        one(run("2026-12-18-platform-x.md", h), "doc-bad-lot"),
+        (
+            Some(4),
+            "lot `b c` is not a valid lot (1 to 40 letters, digits, . or -)".into()
+        )
+    );
 }
 
 #[test]
@@ -207,4 +215,74 @@ fn team_run_index_check_type_and_state_only() {
 fn diagnostics_point_to_the_key_line() {
     let h = "type: deliverable\nlot: platform\nrun: plan#platform\ndate: 2026-12-18\nkind: x\nstate: nope\n";
     assert_eq!(one(run(NAME, h), "doc-bad-state").0, Some(7));
+}
+
+/// (code, severity, hint) of every diagnostic of a document.
+fn full(name: &str, header: &str) -> Vec<(&'static str, armadai_model::Severity, Option<String>)> {
+    let text = format!("---\n{header}---\n");
+    check_doc(Path::new(name), name, &text)
+        .into_iter()
+        .map(|d| (d.code, d.severity, d.hint))
+        .collect()
+}
+
+#[test]
+fn every_code_is_an_error_with_its_validated_hint() {
+    use armadai_model::Severity::Error;
+    let keys =
+        "header keys are English: type, lot, lots, run, state, date, kind, sources, generated";
+    let h = |t: &str| Some(t.to_string());
+    let missing =
+        "start the file with a --- header (type, state, ...), or exclude it with docs.exclude";
+    let a = |header: &str| full("a.md", header);
+    assert_eq!(
+        check_doc(Path::new("a.md"), "a.md", "x")[0].hint,
+        h(missing)
+    );
+    assert_eq!(check_doc(Path::new("a.md"), "a.md", "x")[0].severity, Error);
+    assert_eq!(
+        a("state: draft\ntype: memo\n"),
+        vec![("doc-unknown-type", Error, h(keys))]
+    );
+    assert_eq!(
+        a("type: team\nstate: x\n"),
+        vec![("doc-bad-state", Error, h(keys))]
+    );
+    let d = |extra: &str| format!("type: deliverable\nstate: draft\n{extra}");
+    // no lot, no hint; bad lot, no hint; lot not in lots, hint
+    assert_eq!(
+        full("2026-12-18-x-y.md", &d("date: 2026-12-18\n")),
+        vec![("doc-bad-lot", Error, None)]
+    );
+    assert_eq!(
+        full("2026-12-18-x-y.md", &d("lot: \"a b\"\ndate: 2026-12-18\n")),
+        vec![("doc-bad-lot", Error, None)]
+    );
+    assert_eq!(
+        full(
+            "2026-12-18-x-y.md",
+            &d("lot: x\nlots: [y]\ndate: 2026-12-18\n")
+        ),
+        vec![(
+            "doc-bad-lot",
+            Error,
+            h("lots lists every lot of the document, lot first")
+        )]
+    );
+    assert_eq!(
+        full("a.md", &d("lot: x\nrun: plan\ndate: 2026-12-18\n"))[0],
+        ("doc-bad-run", Error, h("such as plan#<lot>"))
+    );
+    assert_eq!(
+        full("a.md", &d("lot: x\n")),
+        vec![("doc-bad-date", Error, None)]
+    );
+    assert_eq!(
+        full("a.md", &d("lot: x\ndate: 2026-12-18\n")),
+        vec![(
+            "doc-bad-name",
+            Error,
+            h("rename the file, or fix date and lot in the header")
+        )]
+    );
 }
