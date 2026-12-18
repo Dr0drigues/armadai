@@ -556,6 +556,13 @@ warning on stderr.
 | `invalid-journal-dir` | error | `sessions.journal_dir` is empty, has a line break (`\n` or `\r`) or a blank at either end | Give a path relative to the folder that holds `.armadai`, such as `../lot-journal` |
 | `invalid-docs-dir` | error | `docs.dir` is empty, has a line break or a blank at either end, is absolute, has a `..` segment, or starts with `.armadai` or `.git` (any case) | Give a folder relative to the folder that holds `.armadai`, such as `docs/team` |
 | `invalid-docs-exclude` | error | A `docs.exclude` pattern is empty, spans several lines, is absolute, contains `..`, uses a wildcard other than `*`, `**` and `?`, or has `**` inside a path segment | Give a pattern relative to `docs.dir`, such as `journal/**` or `old/*.md` |
+| `doc-missing-header` | error | A document of the docs folder has no `---` YAML header, or its header is not a readable mapping | Start the file with a `---` header (`type`, `state`, ...), or exclude it with `docs.exclude` |
+| `doc-unknown-type` | error | The header has no `type`, or a `type` other than `run`, `team`, `index`, `deliverable` | Header keys are English: `type`, `lot`, `lots`, `run`, `state`, `date`, `kind`, `sources`, `generated` |
+| `doc-bad-state` | error | The header has no `state`, or a `state` other than `draft`, `final`, `obsolete` | Same as `doc-unknown-type`: the keys are English |
+| `doc-bad-run` | error | `run` of a deliverable is not `<flow>#<lot>`, or names a lot that is neither `lot` nor in `lots` | Write it such as `plan#<lot>` |
+| `doc-bad-lot` | error | A deliverable has no `lot`, a `lot` or `lots` entry that is not a valid lot (1 to 40 letters, digits, `.` or `-`), or a `lot` missing from `lots` | List every lot of the document in `lots`, `lot` first |
+| `doc-bad-date` | error | A deliverable has no `date`, or one that is not `YYYY-MM-DD` | Write the creation date, such as `2026-12-18` |
+| `doc-bad-name` | error | The file name of a deliverable is not `<date>-<lot>-<slug>.md` (slug in `a-z`, `0-9`, `-`) matching its header | Rename the file, or fix `date` and `lot` in the header |
 | `ignored-ui-key` | warning | The project (or its pack) has a `ui` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `ignored-herdr-key` | warning | The project (or its pack) has a `herdr` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `empty-command` | error | An automation's `run` is empty | Give the command to run |

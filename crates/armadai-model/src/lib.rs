@@ -4,6 +4,7 @@ pub mod agent_templates;
 pub mod check;
 pub mod delegation;
 pub mod diag;
+pub mod docs;
 pub mod dot;
 pub mod graph;
 pub mod load;
@@ -22,6 +23,7 @@ pub use check::{
 };
 pub use delegation::{TeamAgent, TeamEdge, TeamGraph, allowed_targets, team_graph};
 pub use diag::{Diagnostic, Severity, locate, locate_key};
+pub use docs::{DOC_STATES, DOC_TYPES, check_doc};
 pub use dot::{flow_graph_to_dot, flow_to_dot, team_to_dot};
 pub use graph::{EdgeKind, FlowGraph, GraphEdge, GraphNode, flow_graph};
 pub use load::*;
