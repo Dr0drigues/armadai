@@ -10,7 +10,7 @@ const PAGE: &str = "docs/team/team.md";
 const FOREIGN: &str = "docs: team page: not-compiled (docs/team/team.md exists and was not written by link; run armadai link in a terminal to confirm, or use --confirm-docs)";
 const EDITED: &str = "docs: team page: not-compiled (docs/team/team.md was edited since the last link; run armadai link in a terminal to confirm, or use --confirm-docs)";
 const COMPILED: &str = "docs: team page: compiled (docs/team/team.md)";
-const REMOVED: &str = "docs: stale docs/team/team.md: compiled (removed: no longer produced)";
+const REMOVED: &str = "docs: removed docs/team/team.md";
 const NOT_TRUSTED: &str = "docs: stale docs/team/team.md: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)";
 const HELP: &str = "Write the team page even over a team.md that armadai link did not write, or through a symbolic link";
 
@@ -177,7 +177,7 @@ fn unlink_keeps_an_edited_team_page() {
     assert!(
         has(
             &out,
-            "docs: stale docs/team/team.md: approximated (stale file left in place: edited since link wrote it)"
+            "docs: kept docs/team/team.md (edited since link wrote it)"
         ),
         "{out}"
     );
@@ -222,13 +222,7 @@ fn unlink_dry_run_names_the_page_and_removes_nothing() {
     let env = project();
     ok(&env, &["link"]);
     let out = ok(&env, &["unlink", "--dry-run"]);
-    assert!(
-        has(
-            &out,
-            "docs: stale docs/team/team.md: compiled (would be removed: no longer produced)"
-        ),
-        "{out}"
-    );
+    assert!(has(&out, "docs: would remove docs/team/team.md"), "{out}");
     assert!(page(&env).exists());
 }
 

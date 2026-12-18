@@ -587,6 +587,19 @@ copilot: docs instruction: not-compiled (Claude Code and OpenCode only)
 
 (Les variantes OpenCode sans coordinateur ou sans rédacteur suivent celles de Claude, `.opencode/armadai-team.md` à la place de `CLAUDE.md`. La première ligne `stale` réutilise le texte existant ; la ligne « not trusted » est validée par Dimitri, 2026-12-18, « Ligne de rapport (Recommandé) », et `unlink` la reprend pour une racine refusée.)
 
+### Lignes d'`unlink` (Dimitri, 2026-12-18, « Libellé propre à unlink » puis « Tes lignes telles quelles »)
+
+Chemin relatif à la base ; sans l'indentation ni les chemins absolus des autres lignes d'`unlink`. La ligne « not trusted » est celle de `link`, inchangée.
+
+```
+docs: removed docs/team/team.md
+docs: would remove docs/team/team.md
+docs: kept docs/team/team.md (edited since link wrote it)
+docs: stale docs/team/team.md: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)
+```
+
+(`would remove` en `--dry-run`.)
+
 ### Aide du drapeau (`armadai link --help`)
 
 ```

@@ -113,7 +113,7 @@ pub fn execute(
         if left.iter().all(|k| k == docs || done.contains(k)) {
             let mut report = compile::report::Report::default();
             crate::cli::link_docs::remove_stale_docs(&root, None, dry_run, &mut report)?;
-            anstream::print!("{}", report.render_text());
+            anstream::print!("{}", crate::cli::link_docs::unlink_text(&report));
         }
     }
     Ok(())

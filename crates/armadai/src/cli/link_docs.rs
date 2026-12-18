@@ -17,6 +17,9 @@ use crate::linker::manifest::{self, DigestCheck, FileOutcome, Lookup, Outcome, P
 /// The manifest key (and report target) of the team page.
 pub const KEY: &str = "docs";
 const ELEMENT: &str = "team page";
+const REMOVED: &str = "removed: no longer produced";
+const WOULD_REMOVE: &str = "would be removed: no longer produced";
+const KEPT_EDITED: &str = "stale file left in place: edited since link wrote it";
 const UNTRUSTED_RECORD: &str = "previous record not trusted: its root is not this project; remove the file by hand if it is stale";
 const CONFIRM: &str = "run armadai link in a terminal to confirm, or use --confirm-docs";
 
@@ -339,26 +342,11 @@ pub fn remove_stale_docs(
             && (e.digest.as_deref())
                 .is_some_and(|d| manifest::check_digest(d, &path) == DigestCheck::Matches);
         if own && dry_run {
-            report.push(
-                KEY,
-                element,
-                Status::Compiled,
-                Some("would be removed: no longer produced"),
-            );
+            report.push(KEY, element, Status::Compiled, Some(WOULD_REMOVE));
         } else if own && std::fs::remove_file(&path).is_ok() {
-            report.push(
-                KEY,
-                element,
-                Status::Compiled,
-                Some("removed: no longer produced"),
-            );
+            report.push(KEY, element, Status::Compiled, Some(REMOVED));
         } else {
-            report.push(
-                KEY,
-                element,
-                Status::Approximated,
-                Some("stale file left in place: edited since link wrote it"),
-            );
+            report.push(KEY, element, Status::Approximated, Some(KEPT_EDITED));
         }
     }
     if dry_run {
@@ -374,6 +362,29 @@ pub fn remove_stale_docs(
     }
     manifest::remove_target(root, KEY)?;
     Ok(())
+}
+
+/// What `unlink` prints for the lines `remove_stale_docs` reported: its own wording (§5),
+/// the untrusted-record line unchanged.
+pub fn unlink_text(report: &Report) -> String {
+    let mut out = String::new();
+    for l in &report.lines {
+        let path = l.element.strip_prefix("stale ").unwrap_or(&l.element);
+        match l.reason.as_deref() {
+            Some(REMOVED) => out.push_str(&format!("docs: removed {path}\n")),
+            Some(WOULD_REMOVE) => out.push_str(&format!("docs: would remove {path}\n")),
+            Some(KEPT_EDITED) => {
+                out.push_str(&format!("docs: kept {path} (edited since link wrote it)\n"))
+            }
+            _ => out.push_str(
+                &Report {
+                    lines: vec![l.clone()],
+                }
+                .render_text(),
+            ),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
