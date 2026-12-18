@@ -1,3 +1,9 @@
+## Unreleased
+
+### Changed
+
+- serde-saphyr is updated to 3.0. The diagnostics for an unknown key now follow Serde's wording and put each expected name in backticks (`unknown field `bogus`, expected one of `description`, `title`, ...`); the line and column are unchanged. A typed number field (an integer or float in `project.yaml` or an agent frontmatter) now refuses a plain `1_000`, `0X10` or `0b1_0`, as before the move to serde-saphyr, instead of reading it as a number. (#625)
+
 ## v1.0.0-rc.18 (2026-12-17)
 
 Eighteenth release candidate, a clean-up: the `ui` keys of `project.yaml` and the Herdr integration are removed (#626). Moving from rc.17: a project that still has a `ui:` or `herdr:` key keeps working; `validate`, `link` and `unlink` print one warning per key, so remove it from `.armadai/project.yaml`, and from the `project.yaml` of your packs; run `armadai link` once in each project that an earlier version linked with `ui` or `herdr` on, to remove the status line and the `armadai-ui` plugin it wrote and the Herdr instructions of `CLAUDE.md` (until then, the status line of that project shows nothing, not even your own status line that it chained; what you edited since stays and is named); `armadai herdr` no longer exists: delete the `herdr-armadai` mod by hand from your Herdr mods folder.

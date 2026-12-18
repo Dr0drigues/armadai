@@ -113,7 +113,13 @@ fn keep_text(s: &str, quote: impl Fn(&str) -> bool) -> Cow<'_, str> {
         let Ok((ev, span)) = ev else {
             return Cow::Borrowed(s);
         };
-        let Event::Scalar(text, ScalarStyle::Plain, _, None) = ev else {
+        let Event::Scalar {
+            value: text,
+            style: ScalarStyle::Plain { .. },
+            tag: None,
+            ..
+        } = ev
+        else {
             continue;
         };
         let (Some(a), Some(b)) = (span.start.byte_offset(), span.end.byte_offset()) else {
