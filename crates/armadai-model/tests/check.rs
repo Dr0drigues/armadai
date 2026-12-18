@@ -2002,3 +2002,31 @@ fn lot_names_moved_to_the_model() {
     assert!(is_valid_lot("Y2.a-b") && is_valid_lot(&"a".repeat(MAX_LOT)));
     assert!(!is_valid_lot("") && !is_valid_lot(&"a".repeat(MAX_LOT + 1)) && !is_valid_lot("a b"));
 }
+
+#[test]
+fn docs_empty_block_is_rewritten_as_is() {
+    let m: Manifest = armadai_model::yaml::from_str("schema_version: 1\ndocs: {}\n").unwrap();
+    assert_eq!(render_manifest(&m), "schema_version: 1\ndocs: {}\n");
+}
+
+#[test]
+fn docs_hints_and_multiline_reason() {
+    let d = only(
+        &docs_diags("docs: {dir: /abs}\n", PLAIN),
+        "invalid-docs-dir",
+    );
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("a folder relative to the folder that holds .armadai, such as docs/team")
+    );
+    let ds = docs_diags("docs:\n  exclude: [\"a\\nb\"]\n", PLAIN);
+    let d = only(&ds, "invalid-docs-exclude");
+    assert_eq!(
+        d.message,
+        "docs.exclude pattern `a\nb` is invalid: it spans several lines"
+    );
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("a pattern relative to docs.dir, such as journal/** or old/*.md")
+    );
+}
