@@ -95,13 +95,13 @@ L'ordre compte : archive, puis nom, puis fermeture, puis garde. `--force` lève 
 
 ```mermaid
 flowchart LR
-    E[fichiers de runs/<br/>nom + lot de l'en-tête] --> O[1. propriétaires :<br/>en-tête lot: exact → ce fichier]
-    O --> T[pris = noms en minuscules<br/>de tout fichier qui a un lot:]
+    E[fichiers de runs/<br/>nom + lot de l'en-tête] --> O[1. propriétaires :<br/>fichier type: run, en-tête lot: exact → ce fichier]
+    O --> T[pris = noms en minuscules<br/>de tout fichier type: run qui a un lot:]
     T --> R[2. autres lots, ordre des octets :<br/>lot.md, sinon lot_2.md, _3…<br/>comparés en minuscules]
     R --> M[map lot → nom, ou invalide]
 ```
 
-La comparaison se fait toujours sur le nom en minuscules : sur un disque insensible à la casse comme sensible, deux lots n'ont jamais deux noms qui désignent un même fichier. Le calcul porte sur tous les lots des enregistrements, avant le filtre `--lot`.
+Seul un fichier `type: run` possède un lot ou réserve un nom (mesuré après la tâche 4 : un document à la main portant `lot:` était pris pour la fiche). La comparaison se fait toujours sur le nom en minuscules : sur un disque insensible à la casse comme sensible, deux lots n'ont jamais deux noms qui désignent un même fichier. Le calcul porte sur tous les lots des enregistrements, avant le filtre `--lot`.
 
 ## 4. Interfaces nouvelles
 
@@ -232,6 +232,8 @@ Tests et mutations :
 | `two_lots_in_two_cases_get_two_sheets` (`docs_cmd`, critère 5) | deux fichiers écrits, aucune ligne `not-written` | — (bout à bout ; la mutation de casse du test pur doit aussi le rougir sur macOS) |
 | `lots_that_cannot_name_a_sheet_get_none` (changé, critère 8) | ligne par lot inchangée, ligne de synthèse, `--check` code 1 avec stderr exact | ne pas compter `sheetless` dans le code de sortie |
 | `names_do_not_depend_on_the_selection` | déplacé à la tâche 5 (`--lot` n'existe pas avant elle) | — |
+| `one_lot_without_a_sheet_is_counted_in_the_singular` (ajouté à la revue) | un seul lot sans fiche : lignes stdout et stderr entières au singulier | pluriel pour 1 |
+| `a_file_that_is_not_a_run_sheet_does_not_own_a_lot` (ajouté à la revue) | un document `type: deliverable` portant `lot: a` ne devient pas la fiche de `a`, octets inchangés | retirer le filtre `type: run` |
 
 Note : le comportement « disque insensible à la casse » est garanti par la fonction pure (aucune décision ne lit le système de fichiers pour comparer des noms) ; un test bout à bout ne peut pas simuler l'autre système de fichiers sur la CI Linux.
 
@@ -241,7 +243,7 @@ Commit : `feat(docs): keep the case of the lot in run sheet names (#640)`.
 
 Fichiers : `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/docs_index.rs`, `crates/armadai/tests/golden/docs/index.md` (seulement si la fixture du golden gagne une archive ; sinon inchangé), `crates/armadai/tests/docs_cmd.rs`.
 
-- [ ] Fiches archivées : fichiers de `runs/archive/` (un niveau, lus directement, `type: run`, `lot:` lisible). Un lot qui en a une : `Planned` à `Kept("archived")`, `shown` = `runs/archive/<nom>` ; aucun nom dans `runs/` ; ni `--force` ni `--close` n'y touchent.
+- [ ] Fiches archivées : fichiers de `runs/archive/` (un niveau, lus directement, `type: run`, `lot:` lisible), retrouvés par l'en-tête `lot:` comparé exactement à l'identifiant du lot (le nom du fichier ne compte pas). Une fiche de `runs/` dont le lot est archivé reçoit la ligne 6 du §6 nommant l'archive (`kept (lot menu already has its sheet runs/archive/MENU.md)`). Un lot qui en a une : `Planned` à `Kept("archived")`, `shown` = `runs/archive/<nom>` ; aucun nom dans `runs/` ; ni `--force` ni `--close` n'y touchent.
 - [ ] `render_index` : section `## Archived runs` (§4).
 
 Tests et mutations :
@@ -251,6 +253,8 @@ Tests et mutations :
 | `an_archived_sheet_is_kept_and_listed` (`docs_cmd`, critère 7) | pas de `runs/x1.md`, ligne `kept (archived)`, index : une ligne sous `## Archived runs`, aucune sous `## Runs` pour `x1` | ignorer `archive/` dans la recherche ; ranger l'archive sous `## Runs` |
 | `force_leaves_an_archived_sheet_alone` | `--force` : octets inchangés | laisser `--force` lever l'archive |
 | `an_index_with_archived_runs` (`docs_index`, golden ou lignes exactes) | ordre `Runs`, `Archived runs`, `Team` | inverser l'ordre |
+| `only_the_lot_written_in_the_header_is_archived` (ajouté à la revue) | `Y2` et `y2` enregistrés, seul `Y2` archivé : `kept (archived)` une fois, `runs/y2.md` écrit avec `lot: y2` | `to_lowercase` dans la recherche dans l'archive |
+| `a_sheet_of_an_archived_lot_in_runs_names_the_archive` (ajouté à la revue) | fiche de `runs/` d'un lot archivé : ligne entière nommant l'archive | ligne de l'orphelin sans l'archive |
 
 Commit : `feat(docs): keep and list the run sheets under runs/archive (#640)`.
 
