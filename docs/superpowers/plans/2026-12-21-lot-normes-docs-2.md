@@ -417,6 +417,10 @@ docs: run sheet runs/menu.md: not-written (runs/menu.md is a symbolic link; arma
 docs: run sheet for lot -x: not-written (a lot must start with a letter or a digit to name a sheet)
 ```
 
+Lien sur le dossier `runs/` seul (Dimitri, 2026-12-21, « Bon dossier nommé (Recommandé) ») : raison `(docs/team/runs is reached through a symbolic link at docs/team/runs; run armadai docs in a terminal to confirm, or use --confirm-docs)`, question `docs/team/runs goes through a symbolic link at docs/team/runs. Write the run sheets there?` ; la forme `docs/team … at docs` reste pour un lien sur le chemin de `docs.dir`.
+
+Trois lots ou plus sur une même fiche (Dimitri, 2026-12-21, « Garder (Recommandé) ») : `(runs/y2.md is also the sheet of lot a, b)`.
+
 Les deux refus de `check_destination` qui ne nomment pas `link` sont repris tels quels dans la raison : `(docs/team/runs/menu.md would write into .git/ or .armadai/)`, `(docs/team/INDEX.md resolves outside the project; nothing was written)`.
 
 **Erreur sans `docs`** (stderr, sortie 1, `Error: ` ajouté par `main`) :
