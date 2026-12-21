@@ -350,7 +350,7 @@ fn a_hand_written_sheet_is_moved_once() {
         "docs: run sheet runs/menu.md: written (hand-written text moved into the free block)"
     );
     let text = env.read(SHEET);
-    let want = "<!-- armadai:free:start -->\n```yaml\ntype: run\nlot: menu\nstate: draft\n```\n\n# Old sheet\n\nwritten by hand\n<!-- armadai:free:end -->";
+    let want = "<!-- armadai:free:start -->\n```yaml\ntype: run\nlot: menu\nstate: draft\n```\n\n\n# Old sheet\n\nwritten by hand\n<!-- armadai:free:end -->";
     assert!(text.contains(want), "{text}");
     assert!(text.starts_with(
         "---\ntype: run\nlot: menu\nstate: draft\ngenerated: armadai\nevents: 15\n---\n"
@@ -840,7 +840,7 @@ mod links {
         let o = env.docs(&[]);
         assert_eq!(
             o.out.lines().next().unwrap(),
-            "docs: run sheet runs/menu.md: not-written (docs/team is reached through a symbolic link at docs/team/runs; run armadai docs in a terminal to confirm, or use --confirm-docs)"
+            "docs: run sheet runs/menu.md: not-written (docs/team/runs is reached through a symbolic link at docs/team/runs; run armadai docs in a terminal to confirm, or use --confirm-docs)"
         );
         // the index is not behind that link: written
         assert_eq!(

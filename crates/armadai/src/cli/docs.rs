@@ -391,7 +391,14 @@ impl Gate<'_> {
         if self.consent.confirm {
             return Ok(());
         }
-        let dir = self.dir;
+        // a link below docs.dir (the runs folder) names that folder; a link on docs.dir's own
+        // path names docs.dir
+        let below = !Path::new(self.dir).starts_with(at);
+        let dir = if below {
+            at.display().to_string()
+        } else {
+            self.dir.to_string()
+        };
         if !self.asking() {
             return Err(format!(
                 "{dir} is reached through a symbolic link at {}; {CONFIRM}",
@@ -401,8 +408,13 @@ impl Gate<'_> {
         let yes = match self.linked {
             Some(a) => a,
             None => {
+                let what = if below {
+                    "the run sheets"
+                } else {
+                    "the run sheets and the index"
+                };
                 let q = format!(
-                    "{dir} goes through a symbolic link at {}. Write the run sheets and the index there?",
+                    "{dir} goes through a symbolic link at {}. Write {what} there?",
                     at.display()
                 );
                 // an interrupted or failed question is a no
@@ -718,6 +730,36 @@ mod tests {
             }
         });
         assert_eq!(outcomes(&p)[1], ("INDEX.md", &no()));
+    }
+
+    #[test]
+    fn a_link_on_the_runs_folder_names_that_folder() {
+        let f = fixture();
+        // only `docs/team/runs` is a link: the index is not behind it
+        std::fs::remove_file(f.root.join("docs")).unwrap();
+        std::fs::create_dir_all(f.root.join("docs/team")).unwrap();
+        std::fs::create_dir_all(f.root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../elsewhere", f.root.join("docs/team/runs")).unwrap();
+        let mut asked = Vec::new();
+        let p = plan_with(&f, terminal(), &mut |q| {
+            asked.push(q.to_string());
+            Ok(false)
+        });
+        assert_eq!(
+            asked,
+            [
+                "docs/team/runs goes through a symbolic link at docs/team/runs. Write the run sheets there?"
+            ]
+        );
+        assert_eq!(outcomes(&p)[0], ("runs/menu.md", &no()));
+        let p = plan_with(&f, Consent::default(), &mut never);
+        assert_eq!(
+            outcomes(&p)[0],
+            (
+                "runs/menu.md",
+                &Outcome::NotWritten("docs/team/runs is reached through a symbolic link at docs/team/runs; run armadai docs in a terminal to confirm, or use --confirm-docs".into())
+            )
+        );
     }
 
     #[test]

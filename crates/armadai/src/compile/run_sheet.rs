@@ -141,7 +141,7 @@ pub fn free_text(existing: Option<&str>) -> Free {
     // shortcut: a header that itself holds a ``` line would end the block early; upgrade
     // when a real header does.
     Free::Moved(match armadai_model::split_frontmatter(text) {
-        Some((yaml, body, _)) => format!("\n```yaml\n{yaml}```\n{body}"),
+        Some((yaml, body, _)) => format!("\n```yaml\n{yaml}```\n\n{body}"),
         None => format!("\n{text}"),
     })
 }
@@ -647,7 +647,8 @@ mod tests {
         assert_eq!(
             free_text(Some(hand)),
             Free::Moved(
-                "\n```yaml\ntype: run\nlot: a1\nstate: draft\n```\n\n# My notes\n\nline 2\n".into()
+                "\n```yaml\ntype: run\nlot: a1\nstate: draft\n```\n\n\n# My notes\n\nline 2\n"
+                    .into()
             )
         );
         // hand-written without a header: the whole text
@@ -658,6 +659,14 @@ mod tests {
         // hand-written text that already holds a marker would be lost on the next run
         let tricky = "---\ntype: run\n---\n<!-- armadai:free:start -->\n";
         assert_eq!(free_text(Some(tricky)), Free::Damaged);
+    }
+
+    #[test]
+    fn a_blank_line_follows_the_moved_header() {
+        assert_eq!(
+            free_text(Some("---\ntype: run\nlot: a1\nstate: draft\n---\n# Old\n")),
+            Free::Moved("\n```yaml\ntype: run\nlot: a1\nstate: draft\n```\n\n# Old\n".into())
+        );
     }
 
     #[test]
@@ -706,7 +715,7 @@ mod tests {
         let hand = "---\ntype: run\n---\n\n\n  indented\n\n\n";
         assert_eq!(
             free_text(Some(hand)),
-            Free::Moved("\n```yaml\ntype: run\n```\n\n\n  indented\n\n\n".into())
+            Free::Moved("\n```yaml\ntype: run\n```\n\n\n\n  indented\n\n\n".into())
         );
         assert_eq!(
             free_text(Some("\n\nraw\n\n")),
