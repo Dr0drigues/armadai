@@ -246,9 +246,10 @@ from going stale.
   holds the recordings.
 - **The versioned sheet is a snapshot.** It is never replaced by a machine that has fewer events
   than the sheet rests on (the guard above), and never deleted. Two machines that each ran
-  different runs of one lot do not merge: each machine keeps the sheet it has until its own recordings hold at
-  least as many events, and `--force` is the only way to replace a fuller sheet. The guard compares counts, not content: a machine whose
-  recordings are longer but are other runs replaces a sheet that held more.
+  different runs of one lot do not merge: each machine keeps the sheet it has until its own
+  recordings hold at least as many events, and `--force` is the only way to replace a fuller
+  sheet. The guard compares counts, not content: a machine whose recordings are longer but are
+  other runs replaces a sheet that held more.
 - **The sheet is versioned content.** It carries agent names, step names, lots, `REF` values
   (branches, merge requests) and session ids into a folder that may be pushed. Read it before you
   push it to a public repository, as you would the journal.
@@ -441,8 +442,8 @@ A team that already keeps documents in the folder can adopt the norm in four ste
    Once you use `armadai docs`, drop `INDEX.md` and `runs` from `exclude`: the generated index
    and sheets carry a valid header, and an excluded file is not listed in the index. A
    hand-written `INDEX.md` that stays excluded is left alone (see
-   [Excluding files](#excluding-files)); remove it, or remove it from `exclude`, to let
-   `armadai docs` write the index.
+   [Excluding files](#excluding-files)); remove it, or remove it from `exclude` and answer yes
+   in a terminal or use `--confirm-docs`, to let `armadai docs` write the index.
 
 2. Run `armadai validate`. Each document without a header or with a wrong one is an error with a
    line number.

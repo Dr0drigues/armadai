@@ -3,7 +3,9 @@
 `armadai flow status` shows, for a Claude Code session, where each flow of the project stands:
 which steps are done, which one is running, which are still to come, and how many times a loop
 went round. It reads what `armadai link` made Claude Code record while the flows ran. It runs
-nothing: ArmadAI has no execution engine, it only observes.
+nothing: ArmadAI has no execution engine, it only observes. `armadai docs` turns the same
+recordings into a versioned run sheet per lot: see
+[Team documents](team-docs.md#run-sheets-and-index).
 
 MVP: Claude Code only (the report says `flow recording: not-compiled (Claude Code only for now)`
 for OpenCode, Codex and Copilot).
@@ -453,8 +455,6 @@ can end up in a report. Do not write a customer name, a token or a private path 
 ([Link](link.md#the-lot-journal-and-the-session-link)); the journal exists without them.
 
 ## Limits
-
-`armadai docs` turns the same recordings into a versioned run sheet per lot: see [Team documents](team-docs.md#run-sheets-and-index).
 
 - Claude Code only.
 - The marker is written by the model. Without `strict` nothing makes it write one; under `strict` the gate refuses a delegation without it, but not a wrong one that still names a step the target holds.
