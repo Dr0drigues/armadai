@@ -1,4 +1,6 @@
-## Unreleased
+## v1.0.0-rc.19 (2026-12-21)
+
+Nineteenth release candidate: team documentation norms (#632, #636). Moving from rc.18: nothing changes in a project without a `docs` key in `project.yaml`; add `docs: {}` to turn on `team.md`, the doc-writing instruction, the checks of `validate` and `armadai docs`, and mark `docs: write` the agents that write documents. With serde-saphyr 3.0 (#625), a quoted number or boolean in `project.yaml`, an agent, a flow or a pack file is now refused: remove the quotes; write `!!str` for `!str`.
 
 ### Changed
 
