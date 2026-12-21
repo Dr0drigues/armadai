@@ -56,8 +56,8 @@ pub(crate) struct Planned {
 #[derive(Debug, Default)]
 pub(crate) struct DocsPlan {
     pub files: Vec<Planned>,
-    /// Whole lines about a lot that has no sheet.
-    pub lot_lines: Vec<String>,
+    /// Whole lines about a lot that has no sheet, with the lot name they are sorted on.
+    pub lot_lines: Vec<(String, String)>,
     pub no_lot: usize,
     pub unreadable: usize,
     pub no_recording: bool,
@@ -171,10 +171,10 @@ pub(crate) fn plan(
         .collect();
     for lot in &lots {
         let Some(name) = sheet_name(&lot.lot) else {
-            lot_lines.push(format!(
+            lot_lines.push((lot.lot.clone(), format!(
                 "docs: run sheet for lot {}: not-written (a lot must start with a letter or a digit to name a sheet)",
                 lot.lot
-            ));
+            )));
             continue;
         };
         let same: Vec<&str> = names
@@ -183,11 +183,11 @@ pub(crate) fn plan(
             .map(|(l, _)| *l)
             .collect();
         if !same.is_empty() {
-            lot_lines.push(format!(
+            lot_lines.push((lot.lot.clone(), format!(
                 "docs: run sheet for lot {}: not-written (runs/{name} is also the sheet of lot {})",
                 lot.lot,
                 same.join(", ")
-            ));
+            )));
             continue;
         }
         let shown = format!("runs/{name}");
@@ -516,7 +516,7 @@ pub(crate) fn lines(plan: &DocsPlan, check: bool) -> (Vec<String>, usize) {
     out.extend(sheets.iter().map(|p| line(p)));
     let mut lot_lines = plan.lot_lines.clone();
     lot_lines.sort();
-    out.extend(lot_lines);
+    out.extend(lot_lines.into_iter().map(|(_, l)| l));
     out.extend(index.iter().map(|p| line(p)));
     diffs += plan
         .files

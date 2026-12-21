@@ -456,6 +456,29 @@ fn damaged_markers_are_not_written() {
 }
 
 #[test]
+fn sheetless_lot_lines_sort_on_the_lot_name() {
+    let env = Env::new();
+    let mut log = step(T0, "deliver", "design", Some("-a"), "architect", "a1");
+    log += &step(
+        T0 + 100,
+        "deliver",
+        "design",
+        Some("-a-b"),
+        "architect",
+        "a2",
+    );
+    env.log("s1", &log);
+    let o = env.docs(&[]);
+    let lots: Vec<&str> = o
+        .out
+        .lines()
+        .filter_map(|l| l.strip_prefix("docs: run sheet for lot "))
+        .map(|l| l.split(':').next().unwrap())
+        .collect();
+    assert_eq!(lots, ["-a", "-a-b"]);
+}
+
+#[test]
 fn lots_that_cannot_name_a_sheet_get_none() {
     let env = Env::new();
     let mut log = step(T0, "deliver", "design", Some("Y2"), "architect", "a1");
