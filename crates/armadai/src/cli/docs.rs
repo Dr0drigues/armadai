@@ -196,12 +196,17 @@ pub(crate) fn plan(
         bail!("no lot matches {}", unmatched.join(", "));
     }
     // `--close` names lots exactly; one the records do not hold refuses the run too
-    if let Some(c) = select
+    let unknown: Vec<&str> = select
         .close
         .iter()
-        .find(|c| !lots.iter().any(|l| &l.lot == *c))
-    {
-        bail!("--close {c}: no lot of that name in the local records");
+        .map(String::as_str)
+        .filter(|c| !lots.iter().any(|l| l.lot == *c))
+        .collect();
+    if !unknown.is_empty() {
+        bail!(
+            "--close {}: no lot of that name in the local records",
+            unknown.join(", ")
+        );
     }
     // `--lot` and `--close` together select both; either alone selects only its own
     let has_selection = !patterns.is_empty() || !select.close.is_empty();
@@ -326,11 +331,18 @@ pub(crate) fn plan(
         }
         let existing = read_existing(&abs)?;
         let closing = select.close.contains(&lot.lot);
-        // a sheet marked closed, or final (even by hand), is kept; --force rebuilds it
+        // a sheet marked closed, or one whose `final` was set by hand, is kept; --force rebuilds
+        // it. A `final` on a sheet armadai wrote is its own inference from finished runs: that
+        // sheet stays updated (a hand edit of the state of such a sheet is not told apart; use
+        // --close).
         let shut = existing
             .as_deref()
             .and_then(read_header)
-            .is_some_and(|(h, _)| h.closed == Some(true) || h.state.as_deref() == Some("final"));
+            .is_some_and(|(h, _)| {
+                h.closed == Some(true)
+                    || (h.state.as_deref() == Some("final")
+                        && h.generated.as_deref() != Some("armadai"))
+            });
         if shut && !select.force {
             planned.outcome = Outcome::Kept("closed".into());
             cands.push(Cand {

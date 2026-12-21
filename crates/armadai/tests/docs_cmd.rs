@@ -1525,6 +1525,37 @@ fn a_hand_made_final_sheet_is_kept() {
 }
 
 #[test]
+fn an_armadai_made_final_sheet_is_updated() {
+    let env = Env::new();
+    // one finished run: armadai infers `final` on its own
+    env.log(
+        "s1",
+        &step_with(T0, "ship", "release", Some("menu"), "rel", "d1", None, None),
+    );
+    env.docs(&[]);
+    assert!(env.read(SHEET).contains("state: final\n"));
+    assert!(!env.read(SHEET).contains("closed:"));
+    // the lot resumes: a new run, the sheet follows
+    env.log(
+        "s2",
+        &step(
+            T0 + 9000,
+            "deliver",
+            "design",
+            Some("menu"),
+            "architect",
+            "z9",
+        ),
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 2 runs, 2 events)"
+    );
+    assert!(env.read(SHEET).contains("state: draft\n"));
+}
+
+#[test]
 fn force_rebuilds_a_closed_sheet() {
     let env = Env::new();
     menu(&env);
@@ -1602,6 +1633,17 @@ fn close_an_unknown_lot_writes_nothing() {
             Some(1),
             "",
             "Error: --close zz: no lot of that name in the local records\n"
+        )
+    );
+    assert!(!env.exists("docs"));
+    // every unknown id is named, on one line
+    let o = env.docs(&["--close", "yy", "--close", "menu", "--close", "zz"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(1),
+            "",
+            "Error: --close yy, zz: no lot of that name in the local records\n"
         )
     );
     assert!(!env.exists("docs"));
