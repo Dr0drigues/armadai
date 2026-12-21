@@ -562,7 +562,9 @@ mod tests {
         fake.write(".claude/skills/mine/SKILL.md", &skill_md("mine"));
         for name in ["brainstorming", "writing-skills"] {
             fake.write(
-                &format!(".claude/plugins/cache/official/superpowers/6.3.0/skills/{name}/SKILL.md"),
+                &format!(
+                    ".claude/plugins/cache/official/example-plugin/6.3.0/skills/{name}/SKILL.md"
+                ),
                 &skill_md(name),
             );
         }
@@ -615,7 +617,7 @@ mod tests {
             &skill_md("receipts"),
         );
         fake.write(
-            ".claude/plugins/cache/official/superpowers/6.3.0/skills/x/SKILL.md",
+            ".claude/plugins/cache/official/example-plugin/6.3.0/skills/x/SKILL.md",
             &skill_md("x"),
         );
 
@@ -660,7 +662,8 @@ mod tests {
     fn the_plugin_data_directory_gets_no_note() {
         let fake = Fake::new();
         fake.write(".claude/skills/mine/SKILL.md", &skill_md("mine"));
-        std::fs::create_dir_all(fake.dir.path().join(".claude/plugins/data/superpowers")).unwrap();
+        std::fs::create_dir_all(fake.dir.path().join(".claude/plugins/data/example-plugin"))
+            .unwrap();
 
         let imported = import_global_surfaces(&fake.layout());
 

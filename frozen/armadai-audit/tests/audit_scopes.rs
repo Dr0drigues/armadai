@@ -697,7 +697,7 @@ mod tests {
         for name in ["writing-skills", "brainstorming"] {
             s.write(
                 &format!(
-                    "home/.claude/plugins/cache/official/superpowers/6.3.0/skills/{name}/SKILL.md"
+                    "home/.claude/plugins/cache/official/example-plugin/6.3.0/skills/{name}/SKILL.md"
                 ),
                 &heavy_skill(name),
             );
