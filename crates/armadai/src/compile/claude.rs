@@ -564,11 +564,6 @@ fn claude_md(coordinator: &str, lead: &Agent, project: &Project) -> String {
     }
     if let Some(dir) = super::docs::docs_dir(project) {
         out.push_str(&super::docs::coordinator_docs_section(dir));
-        // a coordinator marked docs: write has no agent file here: its full text goes in the block
-        if super::docs::writes_docs(project, coordinator) {
-            out.push('\n');
-            out.push_str(super::docs::agent_docs_section(dir).trim_start_matches('\n'));
-        }
     }
     out.push_str(&sessions_section(project));
     if !project.flows.is_empty() {
@@ -577,6 +572,13 @@ fn claude_md(coordinator: &str, lead: &Agent, project: &Project) -> String {
             out.push_str(MARKING_STRICT);
         }
         out.push('\n');
+    }
+    // a coordinator marked docs: write has no agent file here: its full text goes last, after
+    // the marking subsection, so that one stays under Delegation
+    if let Some(dir) =
+        super::docs::docs_dir(project).filter(|_| super::docs::writes_docs(project, coordinator))
+    {
+        out.push_str(&super::docs::coordinator_full_docs_section(dir));
     }
     out
 }
@@ -1822,13 +1824,17 @@ mod tests {
 
     #[test]
     fn a_coordinator_marked_docs_write_gets_the_full_text_in_the_block() {
-        use crate::compile::docs::tests::{FULL_TEXT, SHORT_TEXT};
+        use crate::compile::docs::tests::{COORDINATOR_FULL_TEXT, SHORT_TEXT};
         let mut files = docs_team("schema_version: 1\ncoordinator: lead\ndocs: {}\n", "");
         files[1].1 = b"---\ndescription: Leads\ndocs: write\n---\nYou lead.\n".to_vec();
         let plan = compile_owned(&files);
         let block = &plan.blocks[0].1;
         assert!(
-            block.ends_with(&format!("\n{SHORT_TEXT}\n{FULL_TEXT}{MARKING}\n")),
+            block.ends_with(&format!("\n{COORDINATOR_FULL_TEXT}")),
+            "{block}"
+        );
+        assert!(
+            block.contains(&format!("\n{SHORT_TEXT}{MARKING}\n\n## Docs")),
             "{block}"
         );
         assert_eq!(block.matches("## Docs").count(), 2);

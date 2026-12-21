@@ -565,11 +565,13 @@ fn agent_file(
     if let Some(dir) =
         super::docs::docs_dir(project).filter(|_| super::docs::writes_docs(project, id))
     {
-        body = format!(
-            "{}{}",
-            body.trim_end(),
+        // the coordinator reads the variant written for it
+        let text = if project.manifest.coordinator.as_deref() == Some(id) {
+            format!("\n{}", super::docs::coordinator_full_docs_section(dir))
+        } else {
             super::docs::agent_docs_section(dir)
-        );
+        };
+        body = format!("{}{}", body.trim_end(), text);
     }
     if let Some(v) = super::verdict_instruction(project, id) {
         body = format!("{}{v}", body.trim_end());
@@ -1764,6 +1766,27 @@ mod tests {
                 )
             )
         );
+    }
+
+    #[test]
+    fn an_opencode_coordinator_marked_docs_write_gets_the_coordinator_variant() {
+        use crate::compile::docs::tests::{COORDINATOR_FULL_TEXT, FULL_TEXT};
+        let mut files = docs_team(b"schema_version: 1\ncoordinator: lead\ndocs: {}\n");
+        let i = files
+            .iter()
+            .position(|(p, _)| p.ends_with("lead.md"))
+            .unwrap();
+        files[i].1 = b"---\ndescription: Leads\ndocs: write\n---\nYou lead.\n";
+        let plan = compile(&files).unwrap();
+        let t = text(&plan, "agents/lead.md");
+        let (_, body, _) = armadai_model::split_frontmatter(&t).unwrap();
+        assert!(
+            body.ends_with(&format!("\n\n{}\n", COORDINATOR_FULL_TEXT.trim_end())),
+            "{body}"
+        );
+        // the agent keeps the agents' text
+        let t = text(&plan, "agents/dev.md");
+        assert!(t.contains(FULL_TEXT.trim_end()), "{t}");
     }
 
     #[test]

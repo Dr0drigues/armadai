@@ -45,6 +45,35 @@ pub fn agent_docs_section(dir: &str) -> String {
     )
 }
 
+/// The full instruction as the coordinator reads it (marked `docs: write`): the agents' text with
+/// four sentences turned to the coordinator's point of view (Dimitri, 2026-12-21).
+pub fn coordinator_full_docs_section(dir: &str) -> String {
+    const SWAPS: [(&str, &str); 4] = [
+        (
+            "`{dir}/` (if your coordinator gives a path, use that path as is), named",
+            "`{dir}/`, named",
+        ),
+        (
+            "taken from your delegation marker `[<flow>/<step>#<lot>]` without the step, so",
+            "the run you coordinate, so",
+        ),
+        (
+            "use the cross-lot id your coordinator gives.",
+            "choose a cross-lot id and give it to the agents.",
+        ),
+        (
+            "the coordinator, or the step that approves the document, sets `final`.",
+            "you, or the step that approves the document, set `final`.",
+        ),
+    ];
+    let mut t = AGENT_SECTION.to_string();
+    for (from, to) in SWAPS {
+        assert!(t.contains(from), "docs text drifted: {from}");
+        t = t.replace(from, to);
+    }
+    format!("\n{}", t.replace("{dir}", dir.trim_end_matches('/')))
+}
+
 /// Short instruction for the coordinator's block (`\n### Docs\n\n…\n`).
 pub fn coordinator_docs_section(dir: &str) -> String {
     format!(
@@ -187,6 +216,41 @@ date: <YYYY-MM-DD>
 
 Team documents live in `docs/team/`; `team.md` is written by `armadai link`. The agents marked `docs: write` write the step deliverables, named `<YYYY-MM-DD>-<lot>-<slug>.md`, with a header (`type`, `lot`, `run`, `state` draft|final|obsolete, `date`); `armadai validate` checks them. A lesson learned goes to the journal: `armadai journal add --lot <lot> --kind lesson \"<one line>\"` (or have an agent run it).
 ";
+
+    /// Dimitri's coordinator variant, 2026-12-21 (plan section 5): four sentences differ.
+    pub(in crate::compile) const COORDINATOR_FULL_TEXT: &str = "## Docs
+
+Write each document you produce under `docs/team/`, named `<YYYY-MM-DD>-<lot>-<slug>.md` (slug in a-z, 0-9 and -), and start it with this header:
+
+---
+type: deliverable
+lot: <lot>
+run: <flow>#<lot>
+state: draft
+date: <YYYY-MM-DD>
+---
+
+`run` is `<flow>#<lot>`, the run you coordinate, so the deliverable says which run produced it. Without a lot, choose a cross-lot id and give it to the agents. `state` is draft, final or obsolete: write `draft`; you, or the step that approves the document, set `final`. `date` is the creation date: keep it when you edit the document. Add `lots: [<lot>, <other>]` when the document serves several lots, `lot` first, and `kind: <label>` if useful. Link other documents with relative Markdown links, never `[[...]]`. Do not edit `team.md`: `armadai link` writes it. `armadai validate` checks every header.
+";
+
+    #[test]
+    fn the_coordinator_variant_is_the_validated_one_and_the_agents_text_is_untouched() {
+        assert_eq!(
+            coordinator_full_docs_section("docs/team/"),
+            format!("\n{COORDINATOR_FULL_TEXT}")
+        );
+        // the agents' text keeps the sentences the variant replaces
+        let a = agent_docs_section("docs/team");
+        for kept in [
+            "(if your coordinator gives a path, use that path as is)",
+            "taken from your delegation marker `[<flow>/<step>#<lot>]` without the step",
+            "use the cross-lot id your coordinator gives.",
+            "the coordinator, or the step that approves the document, sets `final`.",
+        ] {
+            assert!(a.contains(kept), "{kept}");
+        }
+        assert_eq!(a, format!("\n\n{FULL_TEXT}"));
+    }
 
     #[test]
     fn the_instruction_texts_are_the_validated_ones() {

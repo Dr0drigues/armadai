@@ -165,7 +165,9 @@ slug in `a-z`, `0-9` and `-`: `2026-12-18-normes-docs-plan.md`. A name that does
   to edit `team.md`.
 - **The coordinator** gets a short version in the block of `CLAUDE.md` (Claude Code) or in
   `.opencode/armadai-team.md` (OpenCode). A coordinator that is itself marked `docs: write` gets
-  the full instruction as well.
+  the full instruction as well, worded for it (`run` is the run it coordinates, it chooses the
+  cross-lot id and gives it to the agents, it sets `final` itself): in `CLAUDE.md` as a `## Docs`
+  section after `### Marking delegations`, in its own agent file under OpenCode.
 - **`team.md`** is written by `armadai link`, never by an agent.
 - `docs` without any agent marked `docs: write` gives the warning `docs-without-writer`.
 

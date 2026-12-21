@@ -412,7 +412,7 @@ pub const DOCS_CLAUDE_OPENCODE_ONLY: &str = "Claude Code and OpenCode only";
 ```
 
 - `team_page` réutilise `flow_to_mermaid` et `team_to_mermaid` (le `TeamGraph` se construit comme pour `armadai graph` ; le spécialiste réutilise ce constructeur, il n'en écrit pas un second). Cellules de table : `|` échappé.
-- Claude : `agent_file` ajoute `agent_docs_section` après `## Journal` et avant le verdict, seulement pour `docs: write` et seulement si `docs` est déclaré ; `claude_md` ajoute `coordinator_docs_section` après `### Journal`. Un coordinateur marqué `docs: write` reçoit en plus la consigne complète dans le bloc `CLAUDE.md` (Dimitri, 2026-12-18, « Consigne complète (Recommandé) »).
+- Claude : `agent_file` ajoute `agent_docs_section` après `## Journal` et avant le verdict, seulement pour `docs: write` et seulement si `docs` est déclaré ; `claude_md` ajoute `coordinator_docs_section` après `### Journal`. Un coordinateur marqué `docs: write` reçoit en plus la consigne complète dans le bloc `CLAUDE.md`, en variante coordinateur (section 5), placée après `### Marking delegations` (Dimitri, 2026-12-18, « Consigne complète (Recommandé) » ; variante et place : 2026-12-21, « 4 phrases adaptées (Recommandé) »). OpenCode : le fichier d'agent du coordinateur reçoit la même variante.
 - OpenCode : `agent_file` ajoute la section après `## Skills` et avant le verdict ; `team_file` ajoute la version courte `### Docs` en fin de fichier (quand ce fichier existe, coordinateur ou flows) (Dimitri, 2026-12-18, « Garder tel quel (Recommandé) »).
 - Codex, Copilot : une ligne `not-compiled` (option A du §2.3).
 - Sans `docs` : aucune section, aucune ligne.
@@ -672,6 +672,26 @@ date: <YYYY-MM-DD>
 ---
 
 `run` is `<flow>#<lot>`, taken from your delegation marker `[<flow>/<step>#<lot>]` without the step, so the deliverable says which run produced it. Without a lot, use the cross-lot id your coordinator gives. `state` is draft, final or obsolete: write `draft`; the coordinator, or the step that approves the document, sets `final`. `date` is the creation date: keep it when you edit the document. Add `lots: [<lot>, <other>]` when the document serves several lots, `lot` first, and `kind: <label>` if useful. Link other documents with relative Markdown links, never `[[...]]`. Do not edit `team.md`: `armadai link` writes it. `armadai validate` checks every header.
+```
+
+### Consigne complète, variante du coordinateur (marqué `docs: write`)
+
+Décidé par Dimitri à l'essai réel du 2026-12-21 : le texte pour les agents, dans le bloc `CLAUDE.md` du coordinateur, ne lui convenait pas (« Changer le texte », puis « 4 phrases adaptées (Recommandé) »). Quatre phrases changent, le reste est identique ; le texte des agents ne change pas, octet pour octet. Le bloc place cette section APRÈS `### Marking delegations` (la section `### Docs` courte reste où elle est). Sous OpenCode, le coordinateur est un fichier d'agent : marqué `docs: write`, il reçoit cette variante à la place du texte des agents (`agent_file`).
+
+```
+## Docs
+
+Write each document you produce under `docs/team/`, named `<YYYY-MM-DD>-<lot>-<slug>.md` (slug in a-z, 0-9 and -), and start it with this header:
+
+---
+type: deliverable
+lot: <lot>
+run: <flow>#<lot>
+state: draft
+date: <YYYY-MM-DD>
+---
+
+`run` is `<flow>#<lot>`, the run you coordinate, so the deliverable says which run produced it. Without a lot, choose a cross-lot id and give it to the agents. `state` is draft, final or obsolete: write `draft`; you, or the step that approves the document, set `final`. `date` is the creation date: keep it when you edit the document. Add `lots: [<lot>, <other>]` when the document serves several lots, `lot` first, and `kind: <label>` if useful. Link other documents with relative Markdown links, never `[[...]]`. Do not edit `team.md`: `armadai link` writes it. `armadai validate` checks every header.
 ```
 
 ### Version courte (bloc du coordinateur, `### Docs`)
