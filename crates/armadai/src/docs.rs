@@ -23,7 +23,6 @@ const OPTIONS: MatchOptions = MatchOptions {
 };
 
 /// The keys `armadai docs` reads in a document header; unknown keys are ignored.
-#[allow(dead_code)] // used by armadai docs (task 4)
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct DocHeader {
     #[serde(rename = "type")]
@@ -39,14 +38,12 @@ pub struct DocHeader {
 
 /// The header of a document and the body that follows it, or `None` when the header is
 /// missing or unreadable. It imposes nothing: `check_doc` is what judges a header.
-#[allow(dead_code)] // used by armadai docs (task 4)
 pub fn read_header(text: &str) -> Option<(DocHeader, &str)> {
     let (yaml, body, _) = armadai_model::split_frontmatter(text)?;
     Some((armadai_model::yaml::from_str(yaml).ok()?, body))
 }
 
 /// The first `# ` line of the body, else the file name.
-#[allow(dead_code)] // used by armadai docs (task 4)
 pub fn title(text: &str, file_name: &str) -> String {
     let body = armadai_model::split_frontmatter(text).map_or(text, |(_, body, _)| body);
     body.lines()
@@ -55,7 +52,6 @@ pub fn title(text: &str, file_name: &str) -> String {
 }
 
 /// A Markdown link target: a path with a space or a parenthesis goes between `<` and `>`.
-#[allow(dead_code)] // used by armadai docs (task 4)
 pub fn link_target(path: &str) -> String {
     if path.contains([' ', '(', ')']) {
         format!("<{path}>")

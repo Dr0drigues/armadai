@@ -7,16 +7,12 @@
 pub mod claude;
 pub mod claude_settings;
 pub mod docs;
-// used by `armadai docs` (task 4); the allow goes with the wiring
-#[allow(dead_code)]
 pub mod docs_index;
 pub mod json_keys;
 pub mod legacy_targets;
 pub mod opencode;
 pub mod patch;
 pub mod report;
-// used by `armadai docs` (task 4); the allow goes with the wiring
-#[allow(dead_code)]
 pub mod run_sheet;
 
 use std::collections::BTreeMap;

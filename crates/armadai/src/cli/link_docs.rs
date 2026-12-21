@@ -118,7 +118,6 @@ fn previous_digest(root: &Path, base: &Path, rel: &Path) -> Option<String> {
 }
 
 /// The first component of `dir` under `base` that is a symbolic link, relative to `base`.
-#[allow(dead_code)] // also used by armadai docs (task 4); the allow goes with the wiring
 pub fn symlink_on_the_way(base: &Path, dir: &Path) -> Option<PathBuf> {
     let mut at = PathBuf::new();
     for c in dir.components() {

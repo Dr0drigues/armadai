@@ -1,4 +1,5 @@
 mod config;
+mod docs;
 pub(crate) mod flow;
 mod grant;
 mod graph;
@@ -317,6 +318,18 @@ pub enum Command {
         #[arg(long)]
         confirm_docs: bool,
     },
+    /// Write the run sheets and the index of the team documents
+    Docs {
+        /// Write nothing; exit 1 if a file would change
+        #[arg(long)]
+        check: bool,
+        /// Replace a run sheet even when the local records hold fewer events than it rests on
+        #[arg(long)]
+        force: bool,
+        /// Write even over an INDEX.md armadai docs did not write, or through a symbolic link
+        #[arg(long)]
+        confirm_docs: bool,
+    },
     /// Remove what `link` wrote (reverse of link)
     #[command(
         long_about = "Remove what `armadai link` wrote.\n\n\
@@ -588,6 +601,11 @@ pub fn handle(cli: Cli) -> anyhow::Result<()> {
             adopt_hooks,
             confirm_docs,
         ),
+        Command::Docs {
+            check,
+            force,
+            confirm_docs,
+        } => docs::execute(check, force, confirm_docs),
         Command::Unlink {
             target,
             dry_run,
