@@ -571,6 +571,13 @@ fn the_index_is_written_and_stable() {
          docs: index INDEX.md: up-to-date\n\
          docs: 1 document has no readable header and is not indexed (armadai validate lists them)\n"
     );
+    // a new document: the count is the documents listed, the index among the files never one
+    env.write("docs/team/extra.md", SPEC_DOC);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().nth(1).unwrap(),
+        "docs: index INDEX.md: written (6 documents)"
+    );
 }
 
 #[test]

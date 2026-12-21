@@ -709,6 +709,15 @@ mod tests {
         // an interrupted question is a no
         let p = plan_with(&f, terminal(), &mut |_| anyhow::bail!("interrupted"));
         assert_eq!(outcomes(&p), [("runs/menu.md", &no()), ("INDEX.md", &no())]);
+        // an interrupted question about the index is a no too
+        let p = plan_with(&f, terminal(), &mut |q| {
+            if q == LINK_Q {
+                Ok(true)
+            } else {
+                anyhow::bail!("interrupted")
+            }
+        });
+        assert_eq!(outcomes(&p)[1], ("INDEX.md", &no()));
     }
 
     #[test]
