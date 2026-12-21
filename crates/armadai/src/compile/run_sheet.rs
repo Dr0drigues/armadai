@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::docs::{link_target, read_header};
+use crate::docs::{DocHeader, link_target, read_header};
 use crate::flow_status::render::{cell, status_word, utc};
 use crate::flow_status::runs::Run;
 
@@ -141,9 +141,19 @@ pub fn free_text(existing: Option<&str>) -> Free {
     // shortcut: a header that itself holds a ``` line would end the block early; upgrade
     // when a real header does.
     Free::Moved(match armadai_model::split_frontmatter(text) {
-        Some((yaml, body, _)) => format!("\n```yaml\n{yaml}```\n\n{}\n", body.trim()),
-        None => format!("\n{}\n", text.trim()),
+        Some((yaml, body, _)) => format!("\n```yaml\n{yaml}```\n{body}"),
+        None => format!("\n{text}"),
     })
+}
+
+/// A lot as a YAML scalar that reads back as the same string (`null` would not).
+fn yaml_lot(lot: &str) -> String {
+    let back: Option<DocHeader> = armadai_model::yaml::from_str(&format!("lot: {lot}")).ok();
+    if back.and_then(|h| h.lot).as_deref() == Some(lot) {
+        lot.to_string()
+    } else {
+        format!("\"{lot}\"")
+    }
 }
 
 /// The whole sheet. `free` is the text between the markers (`INITIAL_FREE`, or what
@@ -157,7 +167,7 @@ pub fn render_sheet(
 ) -> String {
     let mut out = format!(
         "---\ntype: run\nlot: {}\nstate: {}\ngenerated: armadai\nevents: {}\n---\n\n# Runs of lot {}\n\n{FREE_START}{free}{FREE_END}\n",
-        lot.lot,
+        yaml_lot(&lot.lot),
         sheet_state(lot),
         lot.events,
         lot.lot
@@ -325,7 +335,7 @@ mod tests {
                 "build".into(),
                 Some("done".into()),
             ),
-            (T0 + 90_000, "build".into(), "guard".into(), None),
+            (T0 + 54_000, "build".into(), "guard".into(), None),
         ];
         let r1 = run(
             "review",
@@ -348,7 +358,7 @@ mod tests {
             false,
         );
         vec![
-            session("3f2a9c11", T0, T0 + 9_430, 7, vec![d1, r1]),
+            session("3f2a9c11", T0, T0 + 60_000, 7, vec![d1, r1]),
             session("b81d40ee", T0 + 100_000, T0 + 100_500, 11, vec![d2]),
         ]
     }
@@ -389,7 +399,7 @@ mod tests {
     fn two_sessions_are_never_merged() {
         let sheet = menu_sheet();
         assert!(
-            sheet.contains("### Session 3f2a9c (2026-12-18 09:15:00 to 2026-12-18 11:52:10 UTC)\n"),
+            sheet.contains("### Session 3f2a9c (2026-12-18 09:15:00 to 2026-12-19 01:55:00 UTC)\n"),
             "{sheet}"
         );
         assert!(
@@ -668,20 +678,54 @@ mod tests {
         let sheet = menu_sheet();
         let d = armadai_model::check_doc(Path::new("docs/team/runs/menu.md"), "menu.md", &sheet);
         assert!(d.is_empty(), "{d:?}");
-        // lots a YAML reader could take for a number or a boolean read back as written
-        let s = vec![session(
-            "s1",
-            T0,
-            T0 + 1,
-            2,
-            vec![run("deliver", Some("12"), vec![], true, false)],
-        )];
-        let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);
-        let d = armadai_model::check_doc(Path::new("docs/team/runs/12.md"), "12.md", &sheet);
-        assert!(d.is_empty(), "{d:?}");
+        assert!(sheet.contains("\nlot: menu\n"), "plain lots stay unquoted");
+        // lots a YAML reader could take for another type read back as written
+        for lot in [
+            "12", "1.2", "true", "null", "Null", "NULL", "no", "1e3", "0x1f",
+        ] {
+            let s = vec![session(
+                "s1",
+                T0,
+                T0 + 1,
+                2,
+                vec![run("deliver", Some(lot), vec![], true, false)],
+            )];
+            let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);
+            let d = armadai_model::check_doc(Path::new("docs/team/runs/x.md"), "x.md", &sheet);
+            assert!(d.is_empty(), "{lot}: {d:?}");
+            assert_eq!(
+                crate::docs::read_header(&sheet).unwrap().0.lot.as_deref(),
+                Some(lot),
+                "{lot}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hand_body_is_moved_whole() {
+        let hand = "---\ntype: run\n---\n\n\n  indented\n\n\n";
         assert_eq!(
-            crate::docs::read_header(&sheet).unwrap().0.lot.as_deref(),
-            Some("12")
+            free_text(Some(hand)),
+            Free::Moved("\n```yaml\ntype: run\n```\n\n\n  indented\n\n\n".into())
+        );
+        assert_eq!(
+            free_text(Some("\n\nraw\n\n")),
+            Free::Moved("\n\n\nraw\n\n".into())
+        );
+    }
+
+    #[test]
+    fn a_doc_link_with_a_space_or_a_parenthesis_uses_chevrons() {
+        let s = menu_sessions();
+        let (lots, _) = group_by_lot(&s);
+        let docs = vec![
+            ("my plan.md".to_string(), "deliver#menu".to_string()),
+            ("plan (v2).md".to_string(), "deliver#menu".to_string()),
+        ];
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &docs);
+        assert!(
+            sheet.contains("Documents of this run: [my plan.md](<../my plan.md>), [plan (v2).md](<../plan (v2).md>)\n"),
+            "{sheet}"
         );
     }
 

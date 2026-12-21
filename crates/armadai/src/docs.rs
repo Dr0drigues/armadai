@@ -308,6 +308,7 @@ mod header_tests {
         assert_eq!(title("no title here\n", "a.md"), "a.md");
         assert_eq!(title("## Not a title\n", "a.md"), "a.md");
         assert_eq!(link_target("a b.md"), "<a b.md>");
+        assert_eq!(link_target("a(b).md"), "<a(b).md>");
         assert_eq!(link_target("a.md"), "a.md");
     }
 }
