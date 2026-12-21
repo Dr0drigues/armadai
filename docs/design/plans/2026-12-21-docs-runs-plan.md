@@ -1,0 +1,378 @@
+---
+type: deliverable
+lot: docs-runs
+run: lot#docs-runs
+state: draft
+kind: plan
+date: 2026-12-21
+---
+
+# Plan du lot `docs-runs` (#640) : index seul, filtre de lots, fermeture, casse des noms, archives, `events` par lot
+
+Spec : [2026-12-21-docs-runs-design.md](../specs/2026-12-21-docs-runs-design.md) (13 critères). Cadre : rendu par `framer` le 2026-12-21 (hors dépôt). Worktree `armadai-docs4`, branche `feature/docs-runs`, tête de départ 3fca821.
+
+## 0. Décisions prises
+
+Dimitri, 2026-12-21 (journalisées), mot pour mot :
+
+- motif `--lot` sans lot : « Code 1, rien écrit (Recommandé) » ; même règle pour `--close` sur un lot inconnu ;
+- lots sans fiche sous `--check` : « Ligne à part (Recommandé) » (le compte des fichiers ne change pas, plus une ligne stderr `docs: N lots have no sheet`) ;
+- `--close` sur une fiche que la garde `events` retient : « Refus sans --force (Recommandé) » ;
+- clé d'en-tête : « counted: lot (Recommandé) ».
+
+Recommandations du cadre adoptées (brief de `lead`) : refus sous `--index-only` et sous `docs.runs: false` par le même `bail!`, code 1, rien écrit ; aucun code de diagnostic nouveau sauf si la mesure montre que l'erreur du chargeur ne nomme pas la clé ; noms de fiche (suffixe `_2`) calculés sur tous les lots, pas sur la seule sélection `--lot`.
+
+Choix du plan (pas de question, sauf §8) :
+
+| Choix | Options | Coût | Retenu |
+|---|---|---|---|
+| Où vit le calcul des noms | (a) dans `plan` de `cli/docs.rs` ; (b) fonction pure `assign_names` dans `compile/run_sheet.rs` | (b) : une fonction de plus, mais testable sans disque, donc le cas « disque insensible à la casse » se teste partout | (b) |
+| Compte `events` | (a) toutes les lignes `mark` du lot, brutes ; (b) seulement les `mark` que `runs()` accepte (flux et étape connus) | (b) exige d'exposer l'état interne de `runs.rs`, que la spec interdit de toucher | (a) |
+| `--close` et `--lot` ensemble | (a) union : `--lot a --close b` traite `a` et `b` ; (b) `--close` hors sélection refusé | (b) ajoute un refus et un texte | (a) |
+| Motifs pour `--close` | (a) identifiants exacts ; (b) motifs comme `--lot` | (b) : fermer par motif, c'est fermer trop par mégarde | (a) |
+| Correspondance des motifs `--lot` | (a) `glob::Pattern` (déjà une dépendance, options d'`Excludes`) ; (b) une fonction maison | (b) : du code de plus pour le même résultat | (a), sensible à la casse |
+| `--lot`/`--close` sans aucun enregistrement local | (a) même règle : code 1 (`no lot matches`) ; (b) exception | (b) : une règle de plus ; `--lot` en CI sans enregistrement n'a pas de sens | (a) |
+| Lots de `--close` sur une fiche archivée | (a) sans effet, ligne `kept (archived)` ; (b) refus | (b) : un texte d'erreur de plus pour un lot déjà fermé | (a) |
+
+## 1. Vérification de l'hypothèse de la spec (§4.7) : tout run à lot vient d'une ligne `mark` portant ce lot
+
+Lu dans `crates/armadai/src/flow_status/runs.rs` (tête 3fca821) :
+
+- `Run.lot` vaut `None` à la création (`Building::new`, l. 342-350) et n'est posé qu'à un seul endroit : `marked_run_or_open` (l. 770-781, `run.run.lot = lot.clone()`).
+- `marked_run_or_open` n'est appelé que par `start_marked` (l. 784-792, marqueur consommé) et `show_unsure` (l. 755-766, marqueurs ambigus). Dans les deux cas le `lot` vient d'un `Mark3`, que seul `note_mark` (l. 682-697) remplit, à partir du champ `lot` d'une ligne `event: mark`.
+- `merge_candidates` garde le `lot` du premier membre, mais un run ouvert par un marqueur n'est jamais groupé (son `group` vaut `self.open.len()`, unique) ; un run inféré n'a jamais de lot.
+
+**Conclusion : l'hypothèse tient.** Tout lot qui a au moins un run a au moins une ligne `mark` portant exactement cet identifiant, dans une session lue. Le compte `events` d'un lot présent dans les fiches vaut donc au moins 1. Deux nuances à connaître, sans effet sur la garde :
+
+1. Un run à lot peut avancer sans nouvelle ligne `mark` : une reprise (même `agent_id`) hérite de son marqueur (règle (2) de `runs`), et les `stop` n'ont pas de lot. La fiche change alors sans que `events` monte ; la garde compare par `<`, donc une égalité réécrit, comme aujourd'hui.
+2. Une ligne `mark` que `note_mark` ignore (flux ou étape absents du projet) compte quand même. Le compte ne baisse jamais pour autant, ce qui est la seule propriété dont la garde a besoin.
+
+Le risque R4 de la spec (« lot à runs inférés sans `mark` ») n'existe donc pas : un run inféré n'a pas de lot. Le test de la tâche 2 fixe le cas de la reprise (nuance 1) à la place.
+
+Autres mesures faites pour ce plan (lecture du code) :
+
+- R1b : `Docs` porte `#[serde(deny_unknown_fields)]` (`crates/armadai-model/src/types.rs:157-158`). **Un `armadai` rc.19 refuse un `project.yaml` qui contient `docs.runs`.** Le CHANGELOG le dit.
+- `DocHeader` (`crates/armadai/src/docs.rs:25-37`) et `check_doc` (`crates/armadai-model/src/docs.rs:18-29`) ignorent les clés inconnues ; pour `type: run`, `check_doc` ne lit que `type` et `state`. `counted` et `closed` ne demandent aucun changement d'`armadai-model`.
+- `documents()` parcourt les sous-dossiers : une fiche de `runs/archive/` est déjà lue et indexée ; le balayage des fiches orphelines (`cli/docs.rs:261-291`) ne lit que `runs/` lui-même.
+- `frozen/armadai-audit` dépend d'`armadai-core`, qui dépend d'`armadai-model` : la tâche 1 le recompile.
+- D3 (code de diagnostic) : non mesurable sans exécution ; la tâche 1 commence par cette mesure.
+
+## 2. Contraintes globales (toutes les tâches)
+
+- Skill `armadai-rules` : barrière complète avant tout commit poussé (fmt, clippy `-D warnings`, `cargo test --no-fail-fast`, `cargo build -p armadai-core`, `cargo build -p armadai-model`), code retour lu, jamais de tube ; `CARGO_TARGET_DIR=<worktree>/target` ; jamais `git stash` ; aucun processus en arrière-plan ; `/usr/bin/grep`, `/bin/ls`.
+- Chaque test ajouté ou changé : la mutation nommée dans la tâche est jouée, le rouge vu, le fichier restauré avec `touch`, la sortie rapportée. Assertions à égalité de lignes entières, fixtures à valeurs distinctes deux à deux.
+- `crates/armadai` est binaire seul : `--bin armadai` ou `--test docs_cmd`.
+- Code, commentaires, messages et commits en anglais ; Conventional Commits, un type par sujet, aucun `Co-Authored-By`. Un seul committer dans le worktree.
+- Les textes de sortie sont ceux du §6, mot pour mot, après validation de Dimitri. Les golden se mettent à jour avec `UPDATE_GOLDEN=1`, relus ligne à ligne contre le §6.
+- Tout se décide avant la première écriture (`plan`) ; chaque refus est un `bail!` dans `execute` ou un `Err` de `plan`, avant `write` : code 1, rien écrit.
+- Aucun nom d'équipe réelle, aucun chemin de machine dans les fixtures ou le wiki.
+- Le domaine `cli-specialist` couvre `compile/run_sheet.rs` et `compile/docs_index.rs` : mesuré, leur seul utilisateur est `cli/docs.rs` (aucun adaptateur ne les appelle).
+
+## 3. Diagrammes
+
+### 3.1 La décision pour un lot
+
+```mermaid
+flowchart TD
+    L[lot des enregistrements] --> S{sélectionné ?<br/>pas de --lot, ou motif qui correspond, ou --close}
+    S -- non --> X[aucune ligne]
+    S -- oui --> A{fiche dans runs/archive/<br/>dont l'en-tête lot: = ce lot ?}
+    A -- oui --> KA[kept archived]
+    A -- non --> N{assign_names donne un nom ?}
+    N -- non: lot invalide --> NW[not-written + ligne de synthèse]
+    N -- oui --> C{fiche existante closed: true ?}
+    C -- oui, sans --force --> KC[kept closed]
+    C -- non, ou --force --> G{garde}
+    G -- counted: lot et local < fiche, sans --force --> KG[kept local records hold …]
+    G -- rc.19 sans counted, session citée absente, sans --force --> KR[kept rc.19 …]
+    G -- rc.19, toutes sessions locales --> WR[written events now count …]
+    G -- sinon --> W[written / up-to-date]
+```
+
+L'ordre compte : archive, puis nom, puis fermeture, puis garde. `--force` lève la fermeture et la garde, jamais l'archive. Sous `--close <lot>`, une issue `kept` de la garde (KG ou KR) devient un refus de toute la commande (code 1, rien écrit) ; sinon la fiche s'écrit `closed`.
+
+### 3.2 Les noms de fiche (fonction pure `assign_names`)
+
+```mermaid
+flowchart LR
+    E[fichiers de runs/<br/>nom + lot de l'en-tête] --> O[1. propriétaires :<br/>en-tête lot: exact → ce fichier]
+    O --> T[pris = noms en minuscules<br/>de tout fichier qui a un lot:]
+    T --> R[2. autres lots, ordre des octets :<br/>lot.md, sinon lot_2.md, _3…<br/>comparés en minuscules]
+    R --> M[map lot → nom, ou invalide]
+```
+
+La comparaison se fait toujours sur le nom en minuscules : sur un disque insensible à la casse comme sensible, deux lots n'ont jamais deux noms qui désignent un même fichier. Le calcul porte sur tous les lots des enregistrements, avant le filtre `--lot`.
+
+## 4. Interfaces nouvelles
+
+`crates/armadai-model/src/types.rs` :
+
+```rust
+pub struct Docs {
+    // dir, exclude: unchanged
+    /// Run sheets on or off; absent means on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<bool>,
+}
+impl Docs { pub fn runs(&self) -> bool { self.runs.unwrap_or(true) } }
+```
+
+`crates/armadai/src/docs.rs`, `DocHeader` gagne :
+
+```rust
+pub counted: Option<String>, // "lot" on sheets of this version
+pub closed: Option<bool>,
+```
+
+`crates/armadai/src/compile/run_sheet.rs` :
+
+```rust
+pub struct SessionRuns {
+    pub id: String, pub first: u64, pub last: u64,
+    /// `mark` lines per lot (exact id), the only lines tied to a lot.
+    pub lot_marks: BTreeMap<String, usize>,   // replaces `events: usize`
+    pub runs: Vec<Run>,
+}
+// LotRuns.events: sum of lot_marks[lot] over every session (contributing or not)
+
+/// The sheet name of each lot (Err: the lot cannot name a sheet).
+/// `existing`: (file name in runs/, `lot:` of its header when readable).
+pub fn assign_names(lots: &[&str], existing: &[(String, Option<String>)])
+    -> BTreeMap<String, Result<String, ()>>;
+
+/// The 6-character session ids a sheet cites, outside its free block.
+pub fn cited_sessions(text: &str) -> Vec<String>;
+
+pub fn render_sheet(lot: &LotRuns, sessions: &[SessionRuns], free: &str,
+                    docs: &[(String, String)], closed: bool) -> String;
+```
+
+En-tête rendu, dans cet ordre : `type`, `lot`, `state` (`final` si `closed`), `generated`, `events`, `counted: lot`, puis `closed: true` seulement si fermée. `sheet_name` disparaît (remplacée par `assign_names`).
+
+`crates/armadai/src/cli/docs.rs` :
+
+```rust
+pub(crate) struct Select {
+    pub index_only: bool,          // --index-only or docs.runs: false
+    pub lots: Vec<String>,         // --lot patterns
+    pub close: Vec<String>,        // --close ids
+}
+pub(crate) fn plan(root, base, docs, project, force, select: &Select, consent, ask)
+    -> anyhow::Result<DocsPlan>;   // Err = refusal (no match, close refused)
+pub fn execute(args: DocsArgs) -> anyhow::Result<()>;
+// DocsArgs { check, force, confirm_docs, index_only, lot: Vec<String>, close: Vec<String> }
+```
+
+`DocsPlan` gagne `archived` (rien : les fiches archivées sont des `Planned` à `Kept`) et `sheetless: usize` (lots sans fiche, pour la ligne de synthèse et `--check`).
+
+`crates/armadai/src/compile/docs_index.rs` : `render_index` range les entrées `type: run` dont le chemin commence par `runs/archive/` sous `## Archived runs`, entre `## Runs` et `## Team`.
+
+## 5. Tâches
+
+### Tâche 1 (`schema-specialist`) : `docs.runs` dans le modèle
+
+Fichiers : `crates/armadai-model/src/types.rs`, `crates/armadai-model/tests/check.rs` (ou le test de chargement le plus proche), `crates/armadai-model/src/pack.rs` (test seulement), `schemas/v1/project.schema.json` (régénéré), `docs/wiki/project-format.md`.
+
+- [ ] Mesurer d'abord (D3) : un projet `docs: {runs: "no"}` sur la branche, `armadai validate` ; rapporter la sortie exacte. Si le message nomme `runs` (ou `docs.runs`), aucun code nouveau. S'il ne la nomme pas : s'arrêter et rendre la sortie à `lead` (question pour Dimitri : `invalid-docs-runs`), sans l'inventer.
+- [ ] Ajouter `runs: Option<bool>` et `Docs::runs()` (§4).
+- [ ] Régénérer `schemas/v1/` (`cargo run -p armadai-model --example gen_schemas`), relancer `committed_schemas_are_up_to_date`.
+- [ ] `project-format.md` : clé `runs` dans l'exemple (l. 61-63) et le paragraphe (l. 111-118) : « `runs: false` writes the index only; absent or `true`, run sheets too. armadai 1.0.0-rc.19 and older refuse the key. »
+- [ ] `cd frozen/armadai-audit && cargo check --all-targets && cargo test`.
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation qui doit le faire rougir |
+|---|---|---|
+| `docs_runs_reads_back` (modèle) | `runs: false` → `Some(false)`, absent → `None` et `runs()` vrai, écriture canonique sans la clé quand absente | `unwrap_or(true)` → `unwrap_or(false)` ; retirer `skip_serializing_if` |
+| `docs_runs_must_be_a_boolean` | `runs: "no"` refusé, ligne du message complète égale à la sortie mesurée | changer le type en `Option<String>` |
+| `the_project_replaces_the_pack_docs` (étendu) | `docs.runs` du projet remplace celui du pack, avec le reste du bloc | dans `replace_docs`, garder le `runs` du pack |
+
+Commit : `feat(model): add docs.runs to write the index without run sheets (#640)`.
+
+### Tâche 2 (`cli-specialist`) : `events` compte les `mark` du lot, `counted: lot`, transition des fiches rc.19
+
+Fichiers : `crates/armadai/src/compile/run_sheet.rs`, `crates/armadai/src/docs.rs` (`DocHeader.counted`, test `read_header_cases` l. 295-316 dont le littéral l. 302), `crates/armadai/src/cli/docs.rs` (construction de `SessionRuns`, garde), `crates/armadai/tests/docs_cmd.rs`, `crates/armadai/tests/golden/docs/run-sheet.md`.
+
+- [ ] `SessionRuns.lot_marks` remplace `events` ; `plan` compte les lignes `EventKind::Mark` par `lot` (exact) dans chaque journal ; `group_by_lot` somme `lot_marks[lot]` sur **toutes** les sessions.
+- [ ] `render_sheet` écrit `counted: lot` après `events`.
+- [ ] Garde, fiche `generated: armadai` existante :
+  - avec `counted: lot` : inchangée (`events` local < `events` de la fiche ⇒ `kept`, sauf `--force`) ;
+  - sans `counted` (rc.19) : `cited_sessions` de la fiche ⊆ préfixes de 6 caractères des sessions locales ⇒ `Write("events now count the lot's own events")` ; sinon `Kept` (texte §6, ligne 5), sauf `--force`.
+- [ ] `cited_sessions` ne lit que le texte hors du bloc libre (lignes `### Session xxxxxx` après `FREE_END`).
+- [ ] Mettre à jour les nombres d'`events` des tests de `docs_cmd.rs` (fixture `menu()`, l. 143-184 ; tests l. 262, 279, 340, 368) : la nouvelle valeur est le nombre de lignes `mark` du lot dans la fixture, compté à la main et écrit en commentaire.
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation |
+|---|---|---|
+| `events_count_the_marks_of_the_lot` (remplace `events_sum_the_contributing_sessions`) | une session de 100 lignes dont 3 `mark` de `a` et 2 de `b` : `events` 3 et 2 (critère 12) | sommer les lignes de session ; compter tous les `mark` sans filtrer le lot |
+| `marks_of_a_lot_count_in_every_session` | un `mark` de `a` dans une session sans run de `a` compte | ne sommer que les sessions qui contribuent |
+| `a_resumed_run_does_not_need_a_new_mark` | une reprise fait avancer la fiche, `events` égal, la fiche est réécrite (pas `kept`) | garde en `<=` |
+| `cited_sessions_skip_the_free_block` | un `### Session zzzzzz` écrit dans le bloc libre n'est pas cité | lire tout le texte |
+| `an_rc19_sheet_is_replaced_once` (`docs_cmd`) | fiche sans `counted`, `events: 12568`, sessions toutes locales : ligne `written (events now count the lot's own events)`, bloc libre gardé, en-tête avec `counted: lot` ; seconde exécution `up-to-date` (critère 13) | appliquer la garde aux fiches sans `counted` |
+| `an_rc19_sheet_from_another_machine_is_kept` (`docs_cmd`) | une session citée absente : ligne `kept (sheet written by rc.19 …)`, octets inchangés ; `--force` la remplace | ignorer la condition des sessions citées |
+| `a_sheet_golden` (golden mis à jour) | en-tête : `events` des `mark`, ligne `counted: lot` | retirer `counted` du rendu |
+
+Commit : `fix(docs): count the mark lines of the lot in a run sheet's events (#640)`.
+
+### Tâche 3 (`cli-specialist`) : noms de fiche qui gardent la casse, synthèse des lots sans fiche
+
+Fichiers : `crates/armadai/src/compile/run_sheet.rs` (`assign_names`, retrait de `sheet_name` et de son test), `crates/armadai/src/cli/docs.rs` (lecture de `runs/` : nom + `lot:` de l'en-tête, comme le balayage orphelin l. 261-291 ; retrait de la ligne `is also the sheet of` ; `known` du balayage orphelin = noms assignés, comparés en minuscules ; `sheetless` ; ligne de synthèse ; ligne stderr de `--check`), `crates/armadai/tests/docs_cmd.rs`.
+
+- [ ] `assign_names` selon §3.2 ; un second fichier qui revendique le même lot est laissé tel quel, ligne `kept (lot … already has its sheet …)` (§6, ligne 6).
+- [ ] Ligne de synthèse après l'index et avant les comptes ; `--check` : code 1 dès que `sheetless > 0`, ligne stderr à part, le compte « N files » inchangé.
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation |
+|---|---|---|
+| `names_keep_the_case_and_suffix_collisions` (pur) | `Y2`,`y2` → `Y2.md`, `y2_2.md` ; `Y2`,`y2`,`y2_2`… impossible (`_` hors alphabet) ; ordre des octets | comparer sans minuscules ; trier autrement |
+| `an_existing_sheet_keeps_its_name` (pur, critère 6) | `runs/y2.md` avec `lot: Y2` reste le nom de `Y2` | retirer l'étape 1 (propriétaires) |
+| `a_name_taken_by_another_lot_in_another_case` (pur, R3) | fichier `y2.md` à `lot: y2`, lots `Y2` seul : `Y2` reçoit `Y2_2.md` | ne prendre que les noms exacts comme pris |
+| `two_lots_in_two_cases_get_two_sheets` (`docs_cmd`, critère 5) | deux fichiers écrits, aucune ligne `not-written` | — (bout à bout ; la mutation de casse du test pur doit aussi le rougir sur macOS) |
+| `lots_that_cannot_name_a_sheet_get_none` (changé, critère 8) | ligne par lot inchangée, ligne de synthèse, `--check` code 1 avec stderr exact | ne pas compter `sheetless` dans le code de sortie |
+| `names_do_not_depend_on_the_selection` | `--lot y2` écrit `y2_2.md`, comme l'exécution complète | calculer les noms sur la seule sélection |
+
+Note : le comportement « disque insensible à la casse » est garanti par la fonction pure (aucune décision ne lit le système de fichiers pour comparer des noms) ; un test bout à bout ne peut pas simuler l'autre système de fichiers sur la CI Linux.
+
+Commit : `feat(docs): keep the case of the lot in run sheet names (#640)`.
+
+### Tâche 4 (`cli-specialist`) : `runs/archive/`
+
+Fichiers : `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/docs_index.rs`, `crates/armadai/tests/golden/docs/index.md` (seulement si la fixture du golden gagne une archive ; sinon inchangé), `crates/armadai/tests/docs_cmd.rs`.
+
+- [ ] Fiches archivées : fichiers de `runs/archive/` (un niveau, lus directement, `type: run`, `lot:` lisible). Un lot qui en a une : `Planned` à `Kept("archived")`, `shown` = `runs/archive/<nom>` ; aucun nom dans `runs/` ; ni `--force` ni `--close` n'y touchent.
+- [ ] `render_index` : section `## Archived runs` (§4).
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation |
+|---|---|---|
+| `an_archived_sheet_is_kept_and_listed` (`docs_cmd`, critère 7) | pas de `runs/x1.md`, ligne `kept (archived)`, index : une ligne sous `## Archived runs`, aucune sous `## Runs` pour `x1` | ignorer `archive/` dans la recherche ; ranger l'archive sous `## Runs` |
+| `force_leaves_an_archived_sheet_alone` | `--force` : octets inchangés | laisser `--force` lever l'archive |
+| `an_index_with_archived_runs` (`docs_index`, golden ou lignes exactes) | ordre `Runs`, `Archived runs`, `Team` | inverser l'ordre |
+
+Commit : `feat(docs): keep and list the run sheets under runs/archive (#640)`.
+
+### Tâche 5 (`cli-specialist`) : `--index-only`, `docs.runs: false`, `--lot` (dépend de la tâche 1)
+
+Fichiers : `crates/armadai/src/cli/mod.rs` (l. 321-332 et 604-608), `crates/armadai/src/cli/docs.rs`, `crates/armadai/tests/docs_cmd.rs` (dont `help_texts`, l. 930).
+
+- [ ] Options clap §6 (aide) ; `DocsArgs` ; `index_only = flag || !docs.runs()`.
+- [ ] Sous `index_only` : `--lot`, `--close`, `--force` passés ⇒ `bail!` (§6, lignes 9-10) avant toute lecture. Sinon `plan` ne lit aucun enregistrement : ni ligne `no recording`, ni comptes de runs, ni balayage orphelin ; l'index liste le disque.
+- [ ] `--lot` : motifs compilés avec les options d'`Excludes` ; un motif qui ne correspond à aucun lot ⇒ `Err` (§6, ligne 11) ; lots hors sélection : aucune ligne, aucun fichier touché, pas dans le balayage orphelin ; `sheetless` ne compte que la sélection.
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation |
+|---|---|---|
+| `index_only_writes_the_index_alone` (critère 1) | aucune fiche, aucune ligne `run sheet`/`no recording`, index écrit ; `--check` 0 puis 1 | ne pas sauter les fiches |
+| `index_only_and_docs_runs_false_agree` (R1, critère 11) | mêmes lignes, mêmes fichiers, ligne par ligne ; `runs: true` = sans clé | lire `docs.runs` sans l'appliquer |
+| `index_only_refuses_lot_close_force` | stderr exact (deux causes), code 1, arbre de fichiers identique avant/après | retirer le `bail!` |
+| `lot_selects_and_leaves_the_rest` (critère 2) | `--lot a --lot b` : fiches `a`, `b`, index ; fiche `c` octets inchangés, aucune ligne | ignorer la sélection |
+| `lot_patterns_are_whole` (critère 3, §4.6) | `--lot v1f` ne prend pas `v1f-t6`, `--lot 'v1f*'` les prend | matcher un préfixe |
+| `a_pattern_without_a_lot_writes_nothing` | stderr exact, code 1, rien écrit, même avec un autre motif qui correspond | ne refuser que si aucun motif ne correspond |
+| `help_texts` (étendu) | textes d'aide §6 | — (golden de l'aide) |
+
+Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
+
+### Tâche 6 (`cli-specialist`) : `--close` et les fiches fermées
+
+Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
+
+- [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
+- [ ] Fiche existante `closed: true` (écrite par armadai ou à la main) : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
+- [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation |
+|---|---|---|
+| `close_writes_a_final_closed_sheet` (critère 4) | en-tête exact (`state: final`, `counted: lot`, `closed: true`), ligne `written (closed)` | ne pas forcer `final` |
+| `a_closed_sheet_is_kept` | exécution suivante avec un run en cours : `kept (closed)`, octets inchangés ; fiche fermée à la main idem | retirer `closed` de la décision |
+| `force_rebuilds_a_closed_sheet` | `--force` réécrit ; sans `--close`, plus de `closed` | `--force` sans effet sur `closed` |
+| `close_refuses_a_guarded_sheet` | fiche `counted: lot` à `events` plus grand : stderr exact, code 1, rien écrit ; `--force --close` écrit | laisser `--close` passer la garde |
+| `close_an_unknown_lot_writes_nothing` | stderr exact, code 1, arbre inchangé | ignorer les lots inconnus |
+| `generated_files_validate` (étendu) | fiches fermée et `counted` : `armadai validate` rend 0 | — |
+
+Commit : `feat(docs): close a lot with --close (#640)`.
+
+### Tâche 7 (`cli-specialist`) : wiki et CHANGELOG
+
+Fichiers : `docs/wiki/team-docs.md` (commandes l. 64-69, nom l. 85, `events` l. 121-124, garde l. 153-171, index l. 173, `--check` l. 221, limites l. 243-253), `CHANGELOG.md`.
+
+- [ ] Wiki (anglais) : options `--index-only`, `--lot`, `--close`, clé `docs.runs`, noms à casse gardée et suffixe `_2`, `runs/archive/` et `Archived runs`, `closed: true`, `events` = lignes `mark` du lot et `counted: lot`, remplacement unique des fiches rc.19, ligne de synthèse et `--check`. Retirer « The name is the lot in lower case » et la limite « The guard compares counts … sessions » si elle ne tient plus (elle tient encore : compter n'est pas comparer le contenu ; la reformuler).
+- [ ] `CHANGELOG.md`, `## Unreleased` / `### Changed`, une entrée (#640) : les options, la clé (refusée par rc.19 et antérieurs), `events` par lot, fiches rc.19 remplacées une fois, casse gardée, archives, synthèse et `--check` qui sort 1 pour un lot sans fiche.
+
+Pas de test ; le `guardian` relit contre le §6. Commit : `docs: describe armadai docs selection, closing and archives (#640)`.
+
+### Ordre et dépendances
+
+```mermaid
+flowchart LR
+    T1[1 schema: docs.runs] --> T5[5 cli: index-only, lot]
+    T2[2 cli: events par lot] --> T3[3 cli: noms] --> T4[4 cli: archive] --> T5 --> T6[6 cli: close] --> T7[7 docs]
+```
+
+T1 et T2 sont indépendantes (deux domaines, fichiers disjoints) ; un seul committer par worktree, donc en série dans le même worktree.
+
+## 6. Lignes de sortie nouvelles ou changées (à valider par Dimitri)
+
+Sorties standard (`docs: <quoi> <chemin>: <comment>`) :
+
+| # | Cas | Ligne |
+|---|---|---|
+| 1 | fiche archivée | `docs: run sheet runs/archive/x1.md: kept (archived)` |
+| 2 | fiche fermée | `docs: run sheet runs/menu.md: kept (closed)` |
+| 3 | fermeture | `docs: run sheet runs/menu.md: written (closed)` ; sous `--check` : `would write (closed)` |
+| 4 | fiche rc.19 remplacée | `docs: run sheet runs/x.md: written (events now count the lot's own events)` ; sous `--check` : `would write (…)` |
+| 5 | fiche rc.19, session absente | `docs: run sheet runs/x.md: kept (sheet written by rc.19 from sessions this machine does not have; --force to replace it)` |
+| 6 | second fichier qui revendique un lot | `docs: run sheet runs/y2-old.md: kept (lot Y2 already has its sheet runs/y2.md)` |
+| 7 | synthèse, après l'index | `docs: 1 lot has no sheet (a lot must start with a letter or a digit to name a sheet)` / `docs: 3 lots have no sheet (a lot must start with a letter or a digit to name a sheet)` |
+| 8 | écriture (inchangée, nombre nouveau) | `docs: run sheet runs/menu.md: written (2 flows, 3 runs, 4 events)` |
+| — | retirée | `docs: run sheet for lot l5: not-written (runs/l5.md is also the sheet of lot L5)` |
+
+Sortie d'erreur sous `--check`, en plus du compte des fichiers inchangé : `docs: 1 lot has no sheet` / `docs: 3 lots have no sheet`.
+
+Refus (`bail!`, préfixe `Error: ` d'anyhow comme `NO_DOCS`, code 1, rien écrit) ; les options citées sont celles réellement passées, dans l'ordre `--lot`, `--close`, `--force`, jointes par `, ` et ` and ` :
+
+| # | Cas | Message |
+|---|---|---|
+| 9 | sous `--index-only` | `Error: --lot and --force cannot be used with --index-only` |
+| 10 | sous `docs.runs: false` | `Error: --close cannot be used while docs.runs is false in .armadai/project.yaml` |
+| 11 | motif sans lot | `Error: no lot matches v1x*` (plusieurs : `no lot matches v1x*, zz`) |
+| 12 | `--close` d'un lot inconnu | `Error: --close menu: no lot of that name in the local records` |
+| 13 | `--close`, garde | `Error: --close menu: local records hold 3 events, the sheet rests on 5; --force to close it anyway` |
+| 14 | `--close`, fiche rc.19 d'une autre machine | `Error: --close menu: sheet written by rc.19 from sessions this machine does not have; --force to close it anyway` |
+
+Aide (`armadai docs --help`) :
+
+| Option | Texte |
+|---|---|
+| `--index-only` | `Write the index only, no run sheet` |
+| `--lot <PATTERN>` | `Only the lots matching this pattern (* and ?); repeatable` |
+| `--close <LOT>` | `Write the sheet of this lot as closed (state: final, closed: true); repeatable` |
+| `--force` (changé) | `Replace a run sheet even when the local records hold fewer events than it rests on, or when it is closed` |
+
+Validation de `docs.runs: "no"` : le message du chargeur, mesuré à la tâche 1 et recopié ici par la tâche.
+
+## 7. Critères de la spec et tâches
+
+| Critère | Tâche | Critère | Tâche |
+|---|---|---|---|
+| 1 | 5 | 8 | 3 |
+| 2 | 5 | 9 | toutes (golden), voir §8 Q2 |
+| 3 | 5 | 10 | 6, 7 |
+| 4 | 6 | 11 | 1, 5 |
+| 5 | 3 | 12 | 2 |
+| 6 | 3 | 13 | 2 |
+| 7 | 4 | | |
+
+Essai réel : préparé par `validator` (spec §5), hors de ce plan.
+
+## 8. Questions pour Dimitri
+
+1. **Lignes du §6** : à valider telles quelles (règle du dépôt sur les lignes nouvelles). Recommandation : les adopter.
+2. **Critère 9 contre critère 12** (contradiction mesurée dans la spec) : le critère 9 demande des golden inchangés sans option nouvelle, le critère 12 une ligne `counted: lot` et un autre `events` sur toute fiche écrite. Options : (a) lire le critère 9 « hors la valeur d'`events` et la ligne `counted: lot` » : `run-sheet.md` change de ces deux lignes seulement, `index.md` ne change pas (recommandé) ; (b) n'écrire `counted` qu'avec une option (contredit le critère 12 et la décision « Corriger ici »). Le `lots_that_cannot_name_a_sheet_get_none` change aussi (synthèse et code 1 : objectif 6 de la spec).
+3. **`--force` sur une fiche fermée, sans `--close`** : (a) la reconstruit ouverte (sans `closed`), ce que la spec R2 suggère (« se rattrape par `--force` ») (recommandé) ; (b) la reconstruit en gardant `closed: true` (rouvrir demande alors d'éditer la fiche). Le diagramme §3.1 montre (a).
