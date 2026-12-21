@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::docs::{DocHeader, link_target, read_header};
+use crate::docs::{DocHeader, escape_md, link_target, read_header};
 use crate::flow_status::render::{cell, status_word, utc};
 use crate::flow_status::runs::Run;
 
@@ -140,10 +140,15 @@ pub fn free_text(existing: Option<&str>) -> Free {
     }
     // shortcut: a header that itself holds a ``` line would end the block early; upgrade
     // when a real header does.
-    Free::Moved(match armadai_model::split_frontmatter(text) {
+    let mut moved = match armadai_model::split_frontmatter(text) {
         Some((yaml, body, _)) => format!("\n```yaml\n{yaml}```\n\n{body}"),
         None => format!("\n{text}"),
-    })
+    };
+    // the end marker must sit on its own line
+    if !moved.ends_with('\n') {
+        moved.push('\n');
+    }
+    Free::Moved(moved)
 }
 
 /// A lot as a YAML scalar that reads back as the same string (`null` would not).
@@ -241,7 +246,7 @@ pub fn render_sheet(
         if !linked.is_empty() {
             let links: Vec<String> = linked
                 .iter()
-                .map(|p| format!("[{p}]({})", link_target(&format!("../{p}"))))
+                .map(|p| format!("[{}]({})", escape_md(p), link_target(&format!("../{p}"))))
                 .collect();
             out += &format!("\nDocuments of this run: {}\n", links.join(", "));
         }
@@ -746,5 +751,37 @@ mod tests {
         let years = a.matches("2026-").count() + a.matches("2025-").count();
         assert_eq!(years, a.matches("2026-12-").count());
         assert!(!a.contains("generated: 20"));
+    }
+
+    #[test]
+    fn a_hand_sheet_without_a_final_newline_gets_the_marker_on_its_own_line() {
+        let Free::Moved(t) = free_text(Some("---\ntype: run\nlot: menu\n---\nlast line")) else {
+            panic!("expected Moved");
+        };
+        assert!(t.ends_with("last line\n"), "{t:?}");
+        let s = menu_sessions();
+        let (lots, _) = group_by_lot(&s);
+        let sheet = render_sheet(&lots[0], &s, &t, &[]);
+        assert!(
+            sheet.contains("last line\n<!-- armadai:free:end -->\n"),
+            "{sheet}"
+        );
+        assert_eq!(free_text(Some(&sheet)), Free::Kept(t));
+        let Free::Moved(t) = free_text(Some("raw")) else {
+            panic!("expected Moved");
+        };
+        assert_eq!(t, "\nraw\n");
+    }
+
+    #[test]
+    fn a_doc_link_text_escapes_brackets() {
+        let s = menu_sessions();
+        let (lots, _) = group_by_lot(&s);
+        let docs = vec![("a]b<c.md".to_string(), "deliver#menu".to_string())];
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &docs);
+        assert!(
+            sheet.contains("Documents of this run: [a\\]b\\<c.md](<../a]b\\<c.md>)\n"),
+            "{sheet}"
+        );
     }
 }

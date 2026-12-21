@@ -3,13 +3,18 @@
 
 use std::collections::BTreeMap;
 
-use crate::docs::{DocHeader, link_target};
+use crate::docs::{DocHeader, escape_md, link_target};
 
 /// A document to list: its path relative to `docs.dir`, its header and its title.
 pub struct IndexEntry {
     pub rel: String,
     pub header: DocHeader,
     pub title: String,
+}
+
+/// A `kind` written on several lines keeps its first line.
+fn first_line(k: &str) -> &str {
+    k.lines().next().unwrap_or("").trim()
 }
 
 fn line(e: &IndexEntry) -> String {
@@ -28,7 +33,11 @@ fn line(e: &IndexEntry) -> String {
     } else {
         format!(" ({})", parts.join(", "))
     };
-    format!("- [{}]({target}): {}{parts}\n", e.rel, e.title)
+    format!(
+        "- [{}]({target}): {}{parts}\n",
+        escape_md(&e.rel),
+        escape_md(&e.title)
+    )
 }
 
 /// The whole `INDEX.md`. An entry whose type is not one of the three listed (an index
@@ -52,13 +61,13 @@ pub fn render_index(entries: &[IndexEntry]) -> String {
         let mut by_kind: BTreeMap<&str, Vec<&IndexEntry>> = BTreeMap::new();
         let mut no_kind = Vec::new();
         for e in deliverables {
-            match e.header.kind.as_deref() {
+            match e.header.kind.as_deref().map(first_line) {
                 Some(k) => by_kind.entry(k).or_default().push(e),
                 None => no_kind.push(e),
             }
         }
         for (k, es) in by_kind {
-            out.push_str(&format!("\n### {k}\n\n"));
+            out.push_str(&format!("\n### {}\n\n", escape_md(k)));
             es.iter().for_each(|e| out.push_str(&line(e)));
         }
         if !no_kind.is_empty() {
@@ -237,5 +246,48 @@ mod tests {
         shuffled.reverse();
         assert_eq!(render_index(&sample()), render_index(&shuffled));
         assert_eq!(render_index(&sample()), render_index(&sample()));
+    }
+
+    #[test]
+    fn a_multiline_kind_and_special_characters_keep_the_markdown_whole() {
+        let es = vec![
+            entry(
+                "a.md",
+                "deliverable",
+                Some("audit\nsecond line"),
+                None,
+                "final",
+                None,
+                "T",
+            ),
+            entry(
+                "b.md",
+                "deliverable",
+                Some("audit"),
+                None,
+                "final",
+                None,
+                "T",
+            ),
+            entry(
+                "c]x<y.md",
+                "deliverable",
+                None,
+                None,
+                "final",
+                None,
+                "Title ] <b>",
+            ),
+        ];
+        let out = render_index(&es);
+        assert!(
+            out.contains("\n### audit\n\n- [a.md](a.md): T (final)\n- [b.md](b.md): T (final)\n"),
+            "{out}"
+        );
+        assert!(!out.contains("second line"), "{out}");
+        assert!(
+            out.contains("- [c\\]x\\<y.md](<c]x\\<y.md>): Title \\] \\<b> (final)\n"),
+            "{out}"
+        );
     }
 }

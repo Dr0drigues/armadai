@@ -51,10 +51,30 @@ pub fn title(text: &str, file_name: &str) -> String {
         .map_or_else(|| file_name.to_string(), |t| t.trim().to_string())
 }
 
-/// A Markdown link target: a path with a space or a parenthesis goes between `<` and `>`.
+/// Text for a Markdown link text, title or heading: `\`, `[`, `]` and `<` escaped.
+pub fn escape_md(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '\\' | '[' | ']' | '<') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A Markdown link target: a path with a space, a parenthesis, `<` or `>` goes between `<`
+/// and `>`, with `\`, `<` and `>` escaped inside.
 pub fn link_target(path: &str) -> String {
-    if path.contains([' ', '(', ')']) {
-        format!("<{path}>")
+    if path.contains([' ', '(', ')', '<', '>']) {
+        let mut inner = String::new();
+        for c in path.chars() {
+            if matches!(c, '\\' | '<' | '>') {
+                inner.push('\\');
+            }
+            inner.push(c);
+        }
+        format!("<{inner}>")
     } else {
         path.to_string()
     }
