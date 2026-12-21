@@ -184,7 +184,7 @@ pub(crate) fn plan(
         .map(|p| {
             glob::Pattern::new(p)
                 .map(|g| (p.as_str(), g))
-                .map_err(|e| anyhow::anyhow!("--lot {p}: {e}"))
+                .map_err(|e| anyhow::anyhow!("--lot pattern {p} is refused: {}", e.msg))
         })
         .collect::<anyhow::Result<_>>()?;
     let unmatched: Vec<&str> = patterns

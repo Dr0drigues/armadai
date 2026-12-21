@@ -1656,3 +1656,60 @@ fn lot_and_close_handle_both() {
         "docs: run sheet runs/b.md: written (closed)\ndocs: index INDEX.md: written (2 documents)\n"
     );
 }
+
+#[test]
+fn index_only_leaves_the_written_sheets_alone() {
+    let env = Env::new();
+    abc(&env);
+    env.docs(&[]);
+    // a sheet of a lot this machine has no record of: the orphan sweep would name it
+    env.write(
+        "docs/team/runs/z.md",
+        "---\ntype: run\nlot: z\nstate: draft\ngenerated: armadai\n---\n\n# Runs of lot z\n",
+    );
+    env.docs(&["--index-only"]);
+    let o = env.docs(&["--index-only"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (Some(0), "docs: index INDEX.md: up-to-date\n", "")
+    );
+}
+
+#[test]
+fn a_selection_leaves_out_the_orphans_of_other_lots() {
+    let env = Env::new();
+    abc(&env);
+    env.docs(&[]);
+    let sheet = |lot: Option<&str>| {
+        let l = lot.map(|l| format!("lot: {l}\n")).unwrap_or_default();
+        format!("---\ntype: run\n{l}state: draft\ngenerated: armadai\n---\n\n# Runs\n")
+    };
+    env.write("docs/team/runs/z.md", &sheet(Some("z")));
+    env.write("docs/team/runs/nolot.md", &sheet(None));
+    let o = env.docs(&["--lot", "a"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(0),
+            "docs: run sheet runs/a.md: up-to-date\n\
+             docs: index INDEX.md: written (5 documents)\n",
+            ""
+        )
+    );
+}
+
+#[test]
+fn a_malformed_lot_pattern_is_refused() {
+    let env = Env::new();
+    abc(&env);
+    let o = env.docs(&["--lot", "["]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(1),
+            "",
+            "Error: --lot pattern [ is refused: invalid range pattern\n"
+        )
+    );
+    assert!(!env.exists("docs"));
+}
