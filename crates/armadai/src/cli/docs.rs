@@ -19,7 +19,7 @@ use crate::compile::run_sheet::{
     Free, INITIAL_FREE, SessionRuns, assign_names, cited_sessions, free_text, group_by_lot,
     render_sheet,
 };
-use crate::docs::{Excludes, documents, read_header, title};
+use crate::docs::{Excludes, OPTIONS, documents, read_header, title};
 use crate::flow_status::record::{EventKind, log_path, read_log};
 use crate::flow_status::render::sessions;
 use crate::flow_status::runs::runs;
@@ -111,6 +111,17 @@ struct Cand {
     foreign: bool,
 }
 
+/// What one run is asked to cover.
+#[derive(Debug, Default)]
+pub(crate) struct Select {
+    /// `--index-only` or `docs.runs: false`: no record is read, no sheet is written.
+    pub index_only: bool,
+    /// `--lot` patterns (whole-name match); empty means every lot.
+    pub lots: Vec<String>,
+    /// `--force`: lifts the `events` guard of a run sheet.
+    pub force: bool,
+}
+
 /// Everything decided before any write; each question goes through `ask`, never under
 /// `--check` (`consent.dry_run`) and never without a terminal (`consent.interactive`).
 pub(crate) fn plan(
@@ -118,7 +129,7 @@ pub(crate) fn plan(
     base: &Path,
     docs: &Docs,
     project: &Project,
-    force: bool,
+    select: &Select,
     consent: Consent,
     ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>,
 ) -> anyhow::Result<DocsPlan> {
@@ -129,7 +140,12 @@ pub(crate) fn plan(
 
     // one `runs()` call per session: the events of two sessions are never merged
     let mut sessions_runs = Vec::new();
-    for (id, _) in sessions(root) {
+    let ids = if select.index_only {
+        Vec::new()
+    } else {
+        sessions(root)
+    };
+    for (id, _) in ids {
         let Some(path) = log_path(root, &id) else {
             continue;
         };
@@ -159,6 +175,28 @@ pub(crate) fn plan(
     sessions_runs.sort_by(|a, b| (a.first, &a.id).cmp(&(b.first, &b.id)));
     let (lots, no_lot) = group_by_lot(&sessions_runs);
 
+    // `--lot`: whole-name patterns; one that matches no lot refuses the run before any write
+    let patterns: Vec<(&str, glob::Pattern)> = select
+        .lots
+        .iter()
+        .map(|p| {
+            glob::Pattern::new(p)
+                .map(|g| (p.as_str(), g))
+                .map_err(|e| anyhow::anyhow!("--lot {p}: {e}"))
+        })
+        .collect::<anyhow::Result<_>>()?;
+    let unmatched: Vec<&str> = patterns
+        .iter()
+        .filter(|(_, g)| !lots.iter().any(|l| g.matches_with(&l.lot, OPTIONS)))
+        .map(|(p, _)| *p)
+        .collect();
+    if !unmatched.is_empty() {
+        bail!("no lot matches {}", unmatched.join(", "));
+    }
+    let selected = |lot: &str| {
+        patterns.is_empty() || patterns.iter().any(|(_, g)| g.matches_with(lot, OPTIONS))
+    };
+
     // the documents on disk (relative to docs.dir, sorted)
     let mut unreadable = 0;
     let mut disk: BTreeMap<String, String> = BTreeMap::new();
@@ -182,7 +220,7 @@ pub(crate) fn plan(
 
     let mut cands: Vec<Cand> = Vec::new();
     let mut lot_lines = Vec::new();
-    let no_recording = sessions_runs.is_empty();
+    let no_recording = !select.index_only && sessions_runs.is_empty();
     let runs_dir = Path::new(dir).join("runs");
 
     // the sheet files already in runs/, with the lot their header names
@@ -228,7 +266,7 @@ pub(crate) fn plan(
         .collect();
     let names = assign_names(&all, &on_disk);
     let mut sheetless = 0;
-    for lot in &lots {
+    for lot in lots.iter().filter(|l| selected(&l.lot)) {
         if let Some(name) = archived_name(&lot.lot) {
             cands.push(Cand {
                 planned: Planned {
@@ -309,14 +347,14 @@ pub(crate) fn plan(
                 .as_deref()
                 .is_some_and(|t| cited_sessions(t).iter().any(|c| !local.contains(c)));
         planned.outcome = match (&existing, held) {
-            (Some(_), _) if foreign_sessions && !force => Outcome::Kept(
+            (Some(_), _) if foreign_sessions && !select.force => Outcome::Kept(
                 "sheet written by rc.19 from sessions this machine does not have; --force to replace it"
                     .into(),
             ),
             (Some(_), _) if rc19 => {
                 Outcome::Write("events now count the lot's own events".into())
             }
-            (Some(_), Some(n)) if !force && (lot.events as u64) < n => Outcome::Kept(format!(
+            (Some(_), Some(n)) if !select.force && (lot.events as u64) < n => Outcome::Kept(format!(
                 "local records hold {} events, the sheet rests on {n}; --force to replace it",
                 lot.events
             )),
@@ -340,7 +378,10 @@ pub(crate) fn plan(
     }
 
     // sheets armadai docs wrote whose lot this machine has no record of: left as they are
-    if !no_recording && let Ok(entries) = std::fs::read_dir(base.join(&runs_dir)) {
+    if !select.index_only
+        && !no_recording
+        && let Ok(entries) = std::fs::read_dir(base.join(&runs_dir))
+    {
         let known: BTreeSet<String> = names
             .values()
             .filter_map(|n| n.as_ref().ok())
@@ -362,6 +403,10 @@ pub(crate) fn plan(
                         && h.doc_type.as_deref() == Some("run")
                 });
             let Some(header) = header else { continue };
+            // a selection leaves out the files of the other lots, and those of no lot
+            if !patterns.is_empty() && header.lot.as_deref().is_none_or(|l| !selected(l)) {
+                continue;
+            }
             // a second file claiming a lot that has its sheet elsewhere
             let owner = header.lot.as_ref().and_then(|l| {
                 let n = match archived_name(l) {
@@ -651,11 +696,47 @@ pub(crate) fn lines(plan: &DocsPlan, check: bool) -> (Vec<String>, usize) {
     (out, diffs)
 }
 
-pub fn execute(check: bool, force: bool, confirm_docs: bool) -> anyhow::Result<()> {
+pub fn execute(
+    check: bool,
+    force: bool,
+    confirm_docs: bool,
+    index_only: bool,
+    lot: Vec<String>,
+) -> anyhow::Result<()> {
     use std::io::{IsTerminal, Write as _};
     let (root, _view, project) = super::link::load_project()?;
     let Some(docs) = &project.manifest.docs else {
         bail!(NO_DOCS);
+    };
+    // the two causes of "index only" refuse the same options, with the cause named
+    let cause = if index_only {
+        Some("with --index-only")
+    } else if !docs.runs() {
+        Some("while docs.runs is false in .armadai/project.yaml")
+    } else {
+        None
+    };
+    if let Some(cause) = cause {
+        let mut passed = Vec::new();
+        if !lot.is_empty() {
+            passed.push("--lot");
+        }
+        if force {
+            passed.push("--force");
+        }
+        if let Some((last, head)) = passed.split_last() {
+            let list = if head.is_empty() {
+                last.to_string()
+            } else {
+                format!("{} and {last}", head.join(", "))
+            };
+            bail!("{list} cannot be used {cause}");
+        }
+    }
+    let select = Select {
+        index_only: cause.is_some(),
+        lots: lot,
+        force,
     };
     let base = link_docs::base_of(&root)?;
     // the records live where the hooks wrote them: the same root `flow status` reads
@@ -673,7 +754,7 @@ pub fn execute(check: bool, force: bool, confirm_docs: bool) -> anyhow::Result<(
             .default(false)
             .interact()?)
     };
-    let plan = plan(&records, &base, docs, &project, force, consent, &mut ask)?;
+    let plan = plan(&records, &base, docs, &project, &select, consent, &mut ask)?;
     if !check {
         write(&plan, &base)?;
     }
@@ -764,7 +845,16 @@ mod tests {
         ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>,
     ) -> DocsPlan {
         let docs = f.project.manifest.docs.as_ref().unwrap();
-        plan(&f.root, &f.root, docs, &f.project, false, consent, ask).unwrap()
+        plan(
+            &f.root,
+            &f.root,
+            docs,
+            &f.project,
+            &Select::default(),
+            consent,
+            ask,
+        )
+        .unwrap()
     }
 
     fn terminal() -> Consent {

@@ -1184,7 +1184,9 @@ fn help_texts() {
     for line in [
         "Write the run sheets and the index of the team documents",
         "Write nothing; exit 1 if a file would change",
-        "Replace a run sheet even when the local records hold fewer events than it rests on",
+        "Replace a run sheet even when the local records hold fewer events than it rests on, or when it is closed",
+        "Write the index only, no run sheet",
+        "Only the lots matching this pattern (* and ?); repeatable",
         "Write even over an INDEX.md armadai docs did not write, or through a symbolic link",
     ] {
         assert!(
@@ -1195,4 +1197,232 @@ fn help_texts() {
             o.out
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// --index-only, docs.runs: false, --lot
+
+/// Every file under `docs/`, by relative path.
+fn tree(env: &Env) -> std::collections::BTreeMap<String, String> {
+    fn walk(dir: &Path, base: &Path, out: &mut std::collections::BTreeMap<String, String>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, base, out);
+            } else {
+                out.insert(
+                    p.strip_prefix(base).unwrap().display().to_string(),
+                    std::fs::read_to_string(&p).unwrap(),
+                );
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(&env.root().join("docs"), &env.root(), &mut out);
+    out
+}
+
+/// Three lots, one session each.
+fn abc(env: &Env) {
+    for (i, lot) in ["a", "b", "c"].iter().enumerate() {
+        let t = T0 + 1000 * i as u64;
+        env.log(
+            &format!("s{i}"),
+            &step(
+                t,
+                "deliver",
+                "design",
+                Some(lot),
+                "architect",
+                &format!("x{i}"),
+            ),
+        );
+    }
+}
+
+#[test]
+fn index_only_writes_the_index_alone() {
+    let env = Env::new();
+    menu(&env);
+    env.write("docs/team/analysis.md", SPEC_DOC);
+    let o = env.docs(&["--check", "--index-only"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(1),
+            "docs: index INDEX.md: would write (1 document)\n",
+            "docs: 1 file is different or missing (run armadai docs to write it)\n"
+        )
+    );
+    assert!(!env.exists(INDEX));
+    let o = env.docs(&["--index-only"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (Some(0), "docs: index INDEX.md: written (1 document)\n", "")
+    );
+    assert!(!env.exists("docs/team/runs"));
+    let o = env.docs(&["--check", "--index-only"]);
+    assert_eq!(
+        (o.code, o.out.as_str()),
+        (Some(0), "docs: index INDEX.md: up-to-date\n")
+    );
+}
+
+#[test]
+fn index_only_and_docs_runs_false_agree() {
+    let run = |manifest: &str, args: &[&str]| {
+        let env = Env::with(manifest);
+        menu(&env);
+        env.write("docs/team/analysis.md", SPEC_DOC);
+        let o = env.docs(args);
+        (o.code, o.out, o.err, tree(&env))
+    };
+    let flag = run("schema_version: 1\ndocs: {}\n", &["--index-only"]);
+    let key = run("schema_version: 1\ndocs: { runs: false }\n", &[]);
+    assert_eq!(flag, key);
+    assert_eq!(flag.1, "docs: index INDEX.md: written (1 document)\n");
+    // `runs: true` is the same as no key: the sheets are written
+    let on = run("schema_version: 1\ndocs: { runs: true }\n", &[]);
+    let absent = run("schema_version: 1\ndocs: {}\n", &[]);
+    assert_eq!(on, absent);
+    assert_eq!(
+        on.1.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)"
+    );
+}
+
+#[test]
+fn index_only_refuses_lot_and_force() {
+    let off = "schema_version: 1\ndocs: { runs: false }\n";
+    for (manifest, args, err) in [
+        (
+            "schema_version: 1\ndocs: {}\n",
+            vec!["--index-only", "--lot", "a", "--force"],
+            "Error: --lot and --force cannot be used with --index-only\n",
+        ),
+        (
+            "schema_version: 1\ndocs: {}\n",
+            vec!["--index-only", "--force"],
+            "Error: --force cannot be used with --index-only\n",
+        ),
+        (
+            off,
+            vec!["--lot", "a"],
+            "Error: --lot cannot be used while docs.runs is false in .armadai/project.yaml\n",
+        ),
+        (
+            off,
+            vec!["--force", "--lot", "a"],
+            "Error: --lot and --force cannot be used while docs.runs is false in .armadai/project.yaml\n",
+        ),
+    ] {
+        let env = Env::with(manifest);
+        abc(&env);
+        let o = env.docs(&args);
+        assert_eq!(
+            (o.code, o.out.as_str(), o.err.as_str()),
+            (Some(1), "", err),
+            "{args:?}"
+        );
+        assert!(!env.exists("docs"), "{args:?} wrote something");
+    }
+}
+
+#[test]
+fn lot_selects_and_leaves_the_rest() {
+    let env = Env::new();
+    abc(&env);
+    let o = env.docs(&["--lot", "a", "--lot", "b"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(0),
+            "docs: run sheet runs/a.md: written (1 flow, 1 run, 1 event)\n\
+             docs: run sheet runs/b.md: written (1 flow, 1 run, 1 event)\n\
+             docs: index INDEX.md: written (2 documents)\n",
+            ""
+        )
+    );
+    assert!(!env.exists("docs/team/runs/c.md"));
+    // c exists, then changes behind the selection: bytes and lines stay out of the run
+    env.docs(&[]);
+    let c = env.read("docs/team/runs/c.md");
+    env.log(
+        "s9",
+        &step(T0 + 9000, "ship", "release", Some("c"), "rel", "z9"),
+    );
+    let o = env.docs(&["--lot", "a"]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/a.md: up-to-date\ndocs: index INDEX.md: up-to-date\n"
+    );
+    assert_eq!(env.read("docs/team/runs/c.md"), c);
+}
+
+#[test]
+fn lot_patterns_are_whole() {
+    let two = |env: &Env| {
+        env.log(
+            "s1",
+            &(step(T0, "deliver", "design", Some("v1f"), "architect", "a1")
+                + &step(
+                    T0 + 100,
+                    "deliver",
+                    "design",
+                    Some("v1f-t6"),
+                    "architect",
+                    "a2",
+                )),
+        );
+    };
+    let env = Env::new();
+    two(&env);
+    let o = env.docs(&["--lot", "v1f"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/v1f.md: written (1 flow, 1 run, 1 event)"
+    );
+    assert!(!env.exists("docs/team/runs/v1f-t6.md"));
+    let env = Env::new();
+    two(&env);
+    let o = env.docs(&["--lot", "v1f*"]);
+    assert_eq!(
+        o.out.lines().take(2).collect::<Vec<_>>(),
+        [
+            "docs: run sheet runs/v1f-t6.md: written (1 flow, 1 run, 1 event)",
+            "docs: run sheet runs/v1f.md: written (1 flow, 1 run, 1 event)"
+        ]
+    );
+}
+
+#[test]
+fn a_pattern_without_a_lot_writes_nothing() {
+    let env = Env::new();
+    abc(&env);
+    // `a` matches, `zz` does not: the whole run is refused
+    let o = env.docs(&["--lot", "a", "--lot", "zz"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (Some(1), "", "Error: no lot matches zz\n")
+    );
+    let o = env.docs(&["--lot", "v1x*", "--lot", "zz"]);
+    assert_eq!(o.err, "Error: no lot matches v1x*, zz\n");
+    assert!(!env.exists("docs"));
+}
+
+#[test]
+fn names_do_not_depend_on_the_selection() {
+    let env = Env::new();
+    env.log(
+        "s1",
+        &(step(T0, "deliver", "design", Some("Y2"), "architect", "a1")
+            + &step(T0 + 100, "deliver", "design", Some("y2"), "architect", "a2")),
+    );
+    let o = env.docs(&["--lot", "y2"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/y2_2.md: written (1 flow, 1 run, 1 event)"
+    );
+    assert!(!env.exists("docs/team/runs/Y2.md"));
+    assert!(!env.exists("docs/team/runs/y2.md"));
 }
