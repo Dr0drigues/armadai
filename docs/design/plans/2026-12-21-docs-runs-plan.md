@@ -152,15 +152,17 @@ En-tête rendu, dans cet ordre : `type`, `lot`, `state` (`final` si `closed`), `
 `crates/armadai/src/cli/docs.rs` :
 
 ```rust
+// As built (tasks 5 and 6; clippy refused `plan` at 8 arguments, so `force` moved into `Select`):
 pub(crate) struct Select {
     pub index_only: bool,          // --index-only or docs.runs: false
     pub lots: Vec<String>,         // --lot patterns
+    pub force: bool,               // --force
     pub close: Vec<String>,        // --close ids
 }
-pub(crate) fn plan(root, base, docs, project, force, select: &Select, consent, ask)
+pub(crate) fn plan(root, base, docs, project, select: &Select, consent, ask)
     -> anyhow::Result<DocsPlan>;   // Err = refusal (no match, close refused)
-pub fn execute(args: DocsArgs) -> anyhow::Result<()>;
-// DocsArgs { check, force, confirm_docs, index_only, lot: Vec<String>, close: Vec<String> }
+pub fn execute(check: bool, force: bool, confirm_docs: bool, index_only: bool,
+               lot: Vec<String>, close: Vec<String>) -> anyhow::Result<()>;
 ```
 
 `DocsPlan` gagne `archived` (rien : les fiches archivées sont des `Planned` à `Kept`) et `sheetless: usize` (lots sans fiche, pour la ligne de synthèse et `--check`).
@@ -262,7 +264,7 @@ Commit : `feat(docs): keep and list the run sheets under runs/archive (#640)`.
 
 Fichiers : `crates/armadai/src/cli/mod.rs` (l. 321-332 et 604-608), `crates/armadai/src/cli/docs.rs`, `crates/armadai/tests/docs_cmd.rs` (dont `help_texts`, l. 930).
 
-- [ ] Options clap §6 (aide) ; `DocsArgs` ; `index_only = flag || !docs.runs()`.
+- [ ] Options clap §6 (aide) ; arguments passés un à un à `execute` (pas de `DocsArgs`, forme construite) ; `index_only = flag || !docs.runs()`.
 - [ ] Sous `index_only` : `--lot`, `--close`, `--force` passés ⇒ `bail!` (§6, lignes 9-10) avant toute lecture. Sinon `plan` ne lit aucun enregistrement : ni ligne `no recording`, ni comptes de runs, ni balayage orphelin ; l'index liste le disque.
 - [ ] `--lot` : motifs compilés avec les options d'`Excludes` ; un motif qui ne correspond à aucun lot ⇒ `Err` (§6, ligne 11) ; lots hors sélection : aucune ligne, aucun fichier touché, pas dans le balayage orphelin ; `sheetless` ne compte que la sélection.
 
@@ -272,12 +274,15 @@ Tests et mutations :
 |---|---|---|
 | `index_only_writes_the_index_alone` (critère 1) | aucune fiche, aucune ligne `run sheet`/`no recording`, index écrit ; `--check` 0 puis 1 | ne pas sauter les fiches |
 | `index_only_and_docs_runs_false_agree` (R1, critère 11) | mêmes lignes, mêmes fichiers, ligne par ligne ; `runs: true` = sans clé | lire `docs.runs` sans l'appliquer |
-| `index_only_refuses_lot_close_force` | stderr exact (deux causes), code 1, arbre de fichiers identique avant/après | retirer le `bail!` |
+| `index_only_refuses_lot_and_force` (étendu à `--close` par la tâche 6) | stderr exact (deux causes), code 1, arbre de fichiers identique avant/après | retirer le `bail!` |
 | `lot_selects_and_leaves_the_rest` (critère 2) | `--lot a --lot b` : fiches `a`, `b`, index ; fiche `c` octets inchangés, aucune ligne | ignorer la sélection |
 | `lot_patterns_are_whole` (critère 3, §4.6) | `--lot v1f` ne prend pas `v1f-t6`, `--lot 'v1f*'` les prend | matcher un préfixe |
 | `a_pattern_without_a_lot_writes_nothing` | stderr exact, code 1, rien écrit, même avec un autre motif qui correspond | ne refuser que si aucun motif ne correspond |
 | `help_texts` (étendu) | textes d'aide §6 | — (golden de l'aide) |
 | `names_do_not_depend_on_the_selection` (venu de la tâche 3) | `--lot y2` écrit `y2_2.md`, comme l'exécution complète | calculer les noms sur la seule sélection |
+| `index_only_leaves_the_written_sheets_alone` (ajouté à la revue) | fiches commitées, aucun enregistrement : `--index-only` n'affiche que `docs: index INDEX.md: up-to-date` | balayage orphelin lancé sous index seul |
+| `a_selection_leaves_out_the_orphans_of_other_lots` (ajouté à la revue) | `--lot a` : ni l'orphelin `z`, ni une fiche sans `lot:` dans la sortie | retirer le filtre de sélection du balayage ; `is_none_or` → `is_some_and` |
+| `a_malformed_lot_pattern_is_refused` (ajouté à la revue, §6 ligne 11b) | stderr entier, code 1, rien écrit | changer le texte |
 
 Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 
@@ -286,7 +291,7 @@ Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
 
 - [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
-- [ ] Fiche existante `closed: true` ou `state: final` (écrite par armadai ou à la main, décision de Dimitri du 2026-12-21) : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décision de Dimitri du 2026-12-21 : un `final` qu'armadai a lui-même déduit des runs finis reste mis à jour normalement) : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
 - [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
 - [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
 
@@ -347,7 +352,8 @@ Refus (`bail!`, préfixe `Error: ` d'anyhow comme `NO_DOCS`, code 1, rien écrit
 | 9 | sous `--index-only` | `Error: --lot and --force cannot be used with --index-only` |
 | 10 | sous `docs.runs: false` | `Error: --close cannot be used while docs.runs is false in .armadai/project.yaml` |
 | 11 | motif sans lot | `Error: no lot matches v1x*` (plusieurs : `no lot matches v1x*, zz`) |
-| 12 | `--close` d'un lot inconnu | `Error: --close menu: no lot of that name in the local records` |
+| 11b | motif `--lot` mal formé (décision de Dimitri du 2026-12-21) | `Error: --lot pattern [ is refused: invalid range pattern` (raison : le message de la bibliothèque glob), sur le modèle de `docs.exclude pattern … is refused: …` |
+| 12 | `--close` d'un lot inconnu | `Error: --close menu: no lot of that name in the local records` ; plusieurs (décision de Dimitri du 2026-12-21) : `Error: --close a, b: no lot of that name in the local records` |
 | 13 | `--close`, garde | `Error: --close menu: local records hold 3 events, the sheet rests on 5; --force to close it anyway` |
 | 14 | `--close`, fiche rc.19 d'une autre machine | `Error: --close menu: sheet written by rc.19 from sessions this machine does not have; --force to close it anyway` |
 
