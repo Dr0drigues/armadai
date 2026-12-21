@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 4 — « flow status » : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** enregistrer, par des hooks Claude Code asynchrones, le démarrage et la fin de chaque sous-agent, puis afficher avec `armadai flow status` où en est chaque flow déclaré.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** Rust 2024, serde_json, anstream (style CLI existant).
 
-**Spec:** `docs/superpowers/specs/2026-10-22-step4-flow-status-design.md`
+**Spec:** `docs/design/specs/2026-10-22-step4-flow-status-design.md`
 
 ## Global Constraints
 

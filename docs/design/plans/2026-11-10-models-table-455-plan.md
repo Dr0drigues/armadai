@@ -8,7 +8,7 @@ kind: plan
 
 # Plan : table de modèles et `armadai models sync` (#455)
 
-Date : 2026-11-10 · Spec : `docs/superpowers/specs/2026-11-09-models-table-455-design.md` (commit `6342031`) · Branche `feat/models-table-455` · Statut : T1 à T9 livrées ; repris le 2026-11-10 après le rejet de la revue de branche (chemins absolus dans ce plan, ligne 5 du wiki) : T10 ajoutée, D7 et T9 réécrits selon la décision de Dimitri ; repris encore le 2026-11-10 après le rejet de la validation : T11 ajoutée. Les choix D1 à D6 sont pris par défaut par `lead` sous mandat de Dimitri (fin du document).
+Date : 2026-11-10 · Spec : `docs/design/specs/2026-11-09-models-table-455-design.md` (commit `6342031`) · Branche `feat/models-table-455` · Statut : T1 à T9 livrées ; repris le 2026-11-10 après le rejet de la revue de branche (chemins absolus dans ce plan, ligne 5 du wiki) : T10 ajoutée, D7 et T9 réécrits selon la décision de Dimitri ; repris encore le 2026-11-10 après le rejet de la validation : T11 ajoutée. Les choix D1 à D6 sont pris par défaut par `lead` sous mandat de Dimitri (fin du document).
 
 ## 0. Ce que le plan a vérifié (sans Dimitri)
 

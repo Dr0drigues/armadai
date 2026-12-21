@@ -41,9 +41,9 @@ Anti-objectifs :
 | Agent | Origine | Rôle |
 |---|---|---|
 | `lead` | écrit | coordinateur (fil principal) : découpe, pose les questions à Dimitri, choisit le flow, synthétise ; ne code pas |
-| `analyst` | du pack, adapté | brainstorm puis spec (`docs/superpowers/specs/`) ; skill `briefing` |
+| `analyst` | du pack, adapté | brainstorm puis spec (`docs/design/specs/`) ; skill `briefing` |
 | `framer` | du pack, adapté | cadre et règles ; tient `armadai-rules` à jour avec Dimitri ; skills `cadre` |
-| `architect` | du pack, adapté | plan d'implémentation (`docs/superpowers/plans/`), interfaces, revue focus ; skill `diagrams` |
+| `architect` | du pack, adapté | plan d'implémentation (`docs/design/plans/`), interfaces, revue focus ; skill `diagrams` |
 | `schema-specialist`, `adapter-specialist`, `cli-specialist` | existants, prompts revus | constructeurs par domaine ; prise `code-standards` |
 | `guardian` | instance de `checker` | revue indépendante d'une tâche ou d'une branche (spec + qualité), lecture seule ; prise `code-standards` |
 | `validator` | instance de `checker` (ex-`qa-specialist`) | barrière complète, mutations, préparation de l'essai réel ; `shell: ask` ; prise `code-standards` |

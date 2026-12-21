@@ -8,7 +8,7 @@ kind: plan
 
 # Plan : retour d'expérience orchestration (lot #12)
 
-Spec : `docs/superpowers/specs/2026-11-10-retex-orchestration-design.md` (décisions de Dimitri du 2026-11-10). Branche `feat/retex-orchestration`. Ce plan suit l'ordre de la spec : **A**, **P1**, **P2**, **P3**, puis **P4**, **P5**. Deux PR : la PR 1 porte A et P1 à P3, la PR 2 porte P4 et P5.
+Spec : `docs/design/specs/2026-11-10-retex-orchestration-design.md` (décisions de Dimitri du 2026-11-10). Branche `feat/retex-orchestration`. Ce plan suit l'ordre de la spec : **A**, **P1**, **P2**, **P3**, puis **P4**, **P5**. Deux PR : la PR 1 porte A et P1 à P3, la PR 2 porte P4 et P5.
 
 Légende : **V** = relu au code du dépôt par l'architecte (fichier:ligne, tête `963eec9`) ; **D** = lu dans la documentation officielle, cité une fois en §2 ; **C** = à mesurer, c'est la première tâche de sa phase.
 

@@ -8,7 +8,7 @@ kind: plan
 
 # Agents déclaratifs — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Declare agents in `.armadai/agents.yaml` — metadata inherited from defaults, system prompt composed from named fragments with substituted variables — producing an `Agent` in memory with no intermediate `.md` on disk.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** Rust edition 2024, `serde` / `serde_yaml_ng` (both already dependencies), `anyhow`.
 
-**Spec:** `docs/superpowers/archive/2026-08-20-declarative-agents-design.md`
+**Spec:** `docs/design/archive/2026-08-20-declarative-agents-design.md`
 
 ## Global Constraints
 

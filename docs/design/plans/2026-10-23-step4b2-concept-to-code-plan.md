@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 4, lot B2 — pack « concept-to-code » : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** livrer le pack natif `concept-to-code` (équipe, modèle `checker`, flows `deliver`/`guide`, commandes, skills, prises) installable, valide et lié vers Claude et OpenCode.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** fichiers du modèle canonique (`format: 1`), tests Rust existants.
 
-**Spec:** `docs/superpowers/specs/2026-10-23-step4b2-concept-to-code-design.md`
+**Spec:** `docs/design/specs/2026-10-23-step4b2-concept-to-code-design.md`
 
 ## Global Constraints
 

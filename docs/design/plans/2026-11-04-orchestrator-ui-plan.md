@@ -8,7 +8,7 @@ kind: plan
 
 # Plan : interface dans les orchestrateurs (L1 à L5)
 
-Spec : `docs/superpowers/specs/2026-11-04-orchestrator-ui-design.md`. Cadre : `docs/superpowers/specs/2026-11-04-orchestrator-ui-frame.md` (7 réponses de Dimitri et 2 règles adoptées, 2026-11-05). Recherche : `docs/superpowers/specs/2026-11-04-orchestrator-ui-research.md`. La piste 3 (OpenCode) est hors plan jusqu'à l'essai réel.
+Spec : `docs/design/specs/2026-11-04-orchestrator-ui-design.md`. Cadre : `docs/design/specs/2026-11-04-orchestrator-ui-frame.md` (7 réponses de Dimitri et 2 règles adoptées, 2026-11-05). Recherche : `docs/design/specs/2026-11-04-orchestrator-ui-research.md`. La piste 3 (OpenCode) est hors plan jusqu'à l'essai réel.
 
 Écrit sans shell, par lecture du dépôt (tête `cf40e82`). Lu : `cli/flow.rs`, `cli/mod.rs`, `cli/graph.rs`, `cli/link.rs`, `cli/unlink.rs`, `flow_status/{record,render,runs}.rs`, `compile/{mod,claude,claude_settings,patch,json_keys}.rs`, `linker/manifest.rs` (garde par contenu, `ensure_gitignore`), `armadai-model/src/{lib,load,types,pack,mermaid}.rs`, `tests/link_golden.rs`, `docs/wiki/{flow-status,project-format}.md`, la spec du lot watch (lecture seule). **Non lu** : `armadai-model/src/{check,write,schema}.rs`, les tests d'intégration de `flow status` (nom de fichier non trouvé sans shell : le spécialiste le cherche avec `/usr/bin/grep -l '"flow", "status"' crates/armadai/tests`), l'emplacement exact de `schemas/v1/`.
 

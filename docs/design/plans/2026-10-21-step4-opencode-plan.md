@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 4, lot A : adaptateur OpenCode 2.x fidèle — plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `armadai link --target opencode` produit une équipe que OpenCode 2.x lit réellement (agents, coordinateur par défaut, skills par agent, flows en guide, délégation contraignante sous `strict`), avec un rapport de conformité honnête et un `unlink` exact.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** Rust 2024, `serde_json`, `armadai-model` (types canoniques), crates existants du workspace (aucune dépendance ajoutée).
 
-**Spec:** `docs/superpowers/specs/2026-10-21-step4-opencode-design.md` (à lire avant toute tâche : §4.1 à §4.5 et le tableau §5 font foi).
+**Spec:** `docs/design/specs/2026-10-21-step4-opencode-design.md` (à lire avant toute tâche : §4.1 à §4.5 et le tableau §5 font foi).
 
 ## Global Constraints
 

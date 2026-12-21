@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 4, lot B0 — modèles d'agents : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `.armadai/templates/<id>.md` + agents `from:`/`vars:` rendus au chargement, pour que tout l'aval (adaptateurs, gate, graph) voie des agents ordinaires.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** Rust 2024, serde + serde-saphyr, serde_json, schemars.
 
-**Spec:** `docs/superpowers/specs/2026-10-22-step4b0-agent-templates-design.md`
+**Spec:** `docs/design/specs/2026-10-22-step4b0-agent-templates-design.md`
 
 ## Global Constraints
 

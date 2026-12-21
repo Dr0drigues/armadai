@@ -8,7 +8,7 @@ kind: plan
 
 # Plan du lot clean : retrait de `ui.*` et de l'intégration Herdr
 
-Spec : `docs/superpowers/specs/2026-12-17-lot-clean-ui-herdr-design.md`. Décisions : `armadai journal show --lot clean`. Branche `feature/clean-ui-herdr`, base `master` 5a4ecd3. Issue : `#626` (ouverte par `lead`, à reporter dans le CHANGELOG).
+Spec : `docs/design/specs/2026-12-17-clean-design.md`. Décisions : `armadai journal show --lot clean`. Branche `feature/clean-ui-herdr`, base `master` 5a4ecd3. Issue : `#626` (ouverte par `lead`, à reporter dans le CHANGELOG).
 
 Carte du code : relevée le 2026-12-17 par deux passes `Explore` (lecture seule) sur la tête 8f3e3e5 ; les numéros de ligne ci-dessous en viennent et se revérifient au moment de la tâche.
 

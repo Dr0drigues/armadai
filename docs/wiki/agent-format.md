@@ -167,7 +167,7 @@ what `armadai link` and the other kept commands do with each.
 
 A value that does not parse (e.g. `temperature: warm`) still makes the whole file fail to load.
 The model of these fields will be replaced by a versioned schema (planned, see the
-[step 0 spec](https://github.com/Dr0drigues/armadai/blob/master/docs/superpowers/specs/2026-10-09-step0-retrait-surfaces-design.md)).
+[step 0 spec](https://github.com/Dr0drigues/armadai/blob/master/docs/design/specs/2026-10-09-step0-retrait-surfaces-design.md)).
 
 ### Model placeholders
 

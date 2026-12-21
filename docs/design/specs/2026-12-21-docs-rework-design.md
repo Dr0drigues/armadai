@@ -10,16 +10,16 @@ kind: spec
 
 ## 1. Intention
 
-ArmadAI impose aux équipes qui l'utilisent un dossier de documents unique (`docs` dans `.armadai/project.yaml`), un en-tête, un nom `<AAAA-MM-JJ>-<lot>-<slug>.md`, un état et un index (lots 1 et 2, #635 et #637). Le dépôt ne s'applique rien de tout cela : 73 documents de spec et de plan vivent dans un dossier qui porte le nom d'un plugin désactivé, aucun n'a d'en-tête, et le mot `superpowers` traîne dans le README, l'architecture, `CLAUDE.md`, le wiki, deux commentaires de code, le crate gelé et l'équipe locale. Dimitri a demandé le 2026-12-21 : « Peut-être faut-il remettre aux normes nos documents? histoire de respecter ce qu'on veut que les consumers appliquent », puis « virons complètement les mentions à superpowers et retravaillons le dossier docs ». Le plugin est désactivé.
+ArmadAI impose aux équipes qui l'utilisent un dossier de documents unique (`docs` dans `.armadai/project.yaml`), un en-tête, un nom `<AAAA-MM-JJ>-<lot>-<slug>.md`, un état et un index (lots 1 et 2, #635 et #637). Le dépôt ne s'applique rien de tout cela : 73 documents de spec et de plan vivent dans un dossier qui porte le nom d'un plugin désactivé, aucun n'a d'en-tête, et le nom de l'ancien plugin traîne dans le README, l'architecture, `CLAUDE.md`, le wiki, deux commentaires de code, le crate gelé et l'équipe locale. Dimitri a demandé le 2026-12-21 : « Peut-être faut-il remettre aux normes nos documents? histoire de respecter ce qu'on veut que les consumers appliquent », puis « virons complètement les mentions à [le nom de l'ancien plugin] et retravaillons le dossier docs ». Le plugin est désactivé.
 
 **Décisions de Dimitri (2026-12-21, relayées par `lead`)** : dossier `docs/design` (il a refusé `docs/team` : « je ne vois pas ce que les specs et autres ont à foutre dans un dossier team ») ; versionné sauf `runs/` ; fichiers renommés à la norme ; en-têtes « selon le journal » ; méthode « script + table » ; CHANGELOG réécrit, pas de CI ; crate gelé : renommer le faux nom de plugin. Les neuf questions de la première version sont tranchées (§ « Décisions » en fin de spec).
 
 ```mermaid
 flowchart LR
-  A["docs/superpowers/<br/>specs 37, plans 29, archive 7<br/>0 en-tête"] -->|"git mv + en-têtes + liens"| B["docs/design<br/>(docs: {dir: docs/design})"]
+  A["l'ancien dossier<br/>specs 37, plans 29, archive 7<br/>0 en-tête"] -->|"git mv + en-têtes + liens"| B["docs/design<br/>(docs: {dir: docs/design})"]
   B --> V["armadai validate : 0 erreur"]
   B --> C["armadai docs --check : 0 écart"]
-  A -. "le mot superpowers disparaît partout" .-> Z["git grep -il superpowers : vide"]
+  A -. "le nom de l'ancien plugin disparaît partout" .-> Z["git grep -il de ce nom : vide"]
 ```
 
 ## 2. Objectifs, non-objectifs, anti-objectifs
@@ -29,13 +29,13 @@ flowchart LR
 1. Un seul dossier de documents, `docs/design`, déclaré par `docs: {dir: docs/design}` dans `.armadai/project.yaml`, contient les specs, les plans, l'archive, `team.md` et `INDEX.md` ; `runs/` reste local.
 2. Chaque document de ce dossier a un en-tête valide (`type`, `lot`, `state`, `date`, `kind`), un nom conforme à la norme, et `armadai validate` rend 0 erreur sur le dépôt.
 3. `armadai docs` génère `INDEX.md` dans ce dossier, et `armadai docs --check` rend 0.
-4. Aucune mention de `superpowers` dans les fichiers versionnés (dossier, README, ARCHITECTURE, CLAUDE.md, wiki, commentaires de code, tests, crate gelé), hors décision contraire de Dimitri sur l'historique (Q8).
+4. Aucune mention du nom de l'ancien plugin dans les fichiers versionnés (dossier, README, ARCHITECTURE, CLAUDE.md, wiki, commentaires de code, tests, crate gelé), hors décision contraire de Dimitri sur l'historique (Q8).
 5. Plus aucun lien cassé : les liens (3 liens Markdown, chemins en texte, commentaires de code) pointent vers les nouveaux emplacements.
 6. L'équipe locale (`.armadai/`, `.claude/`, non versionnés) ne mentionne plus le mot non plus ; ces modifications sont listées à part (§4.7).
 
 **Non-objectifs**
 
-- Aucune modification du contenu des specs et des plans au-delà de l'en-tête, du renommage et des liens, sauf le mot `superpowers` lui-même.
+- Aucune modification du contenu des specs et des plans au-delà de l'en-tête, du renommage et des liens, sauf le nom de l'ancien plugin lui-même.
 - Pas de fiches de run versionnées (décidé : `runs/` reste local) ; pas de `docs.types`, de gabarits (#634) ni de conformité Codex/Copilot (#631).
 - Pas de déplacement du wiki (`docs/wiki`, `docs/theme`, `docs/ai-agent-prompt.md` : site de documentation, pas des documents d'équipe).
 - Pas de nouveau code dans `armadai` : le lot n'utilise que les commandes livrées.
@@ -60,18 +60,18 @@ flowchart LR
 
 | Mesure | Valeur |
 |---|---|
-| `docs/superpowers/specs` / `plans` / `archive` | 37 / 29 / 7 documents (73 en tout) |
+| l'ancien dossier, `specs` / `plans` / `archive` | 37 / 29 / 7 documents (73 en tout) |
 | documents avec en-tête `---` | 0 sur 73 |
 | `docs/wiki` / `docs/theme` / `docs/ai-agent-prompt.md` | 15 / 2 + 6 polices (aucun .md) / 1 |
 | noms conformes à `AAAA-MM-JJ-<slug>.md` | 66 sur 66 (specs et plans) ; les 7 de l'archive ont aussi une date |
-| `validate`, `docs.dir: docs/superpowers` | 73 erreurs, toutes `doc-missing-header` (37 specs, 29 plans, 7 archive) |
+| `validate`, `docs.dir` sur l'ancien dossier | 73 erreurs, toutes `doc-missing-header` (37 specs, 29 plans, 7 archive) |
 | `validate`, `docs.dir: docs` | 89 erreurs (73 + 15 wiki + `ai-agent-prompt.md`) |
 | `validate`, `docs.dir: docs` + `exclude: [wiki]` | 74 erreurs |
 | `armadai docs --check` (dir `docs`, exclude wiki) | `index ... would write (0 documents)`, `74 documents have no readable header` |
-| fichiers versionnés mentionnant `superpowers` | 54 : 40 dans le dossier (29 plans, 10 specs, 4 archive, comptés par `git grep -il`), wiki `agent-format.md`, ARCHITECTURE (2 lignes), CHANGELOG (1), CLAUDE.md (2), README (1), `crates/armadai/src/linker/manifest.rs` (1), `crates/armadai/tests/link_manifest.rs` (1), `frozen/armadai-audit/` (3 fichiers, 5 lignes) |
-| liens Markdown réels vers `docs/superpowers` | 3 : README:145, ARCHITECTURE:13, wiki agent-format:170 (URL GitHub absolue) |
-| chemins en texte vers `docs/superpowers` | CHANGELOG:580, ARCHITECTURE:18, CLAUDE.md:11 et :43 (5 chemins), `frozen/armadai-audit/README.md` (1), 2 commentaires de code vers l'archive (`manifest.rs:7`, `link_manifest.rs:2`), plans vers specs (33 références dans 29 plans), specs vers specs (7), archive (4) |
-| mentions dans le crate gelé | 4 lignes de données de test (`scope.rs` 3, `audit_scopes.rs` 1) : de faux chemins de cache de plugin `.claude/plugins/cache/official/superpowers/6.3.0/skills/...`, plus 1 ligne du README ; ce ne sont pas des chemins de documents |
+| fichiers versionnés mentionnant le nom de l'ancien plugin | 54 : 40 dans le dossier (29 plans, 10 specs, 4 archive, comptés par `git grep -il`), wiki `agent-format.md`, ARCHITECTURE (2 lignes), CHANGELOG (1), CLAUDE.md (2), README (1), `crates/armadai/src/linker/manifest.rs` (1), `crates/armadai/tests/link_manifest.rs` (1), `frozen/armadai-audit/` (3 fichiers, 5 lignes) |
+| liens Markdown réels vers l'ancien dossier | 3 : README:145, ARCHITECTURE:13, wiki agent-format:170 (URL GitHub absolue) |
+| chemins en texte vers l'ancien dossier | CHANGELOG:580, ARCHITECTURE:18, CLAUDE.md:11 et :43 (5 chemins), `frozen/armadai-audit/README.md` (1), 2 commentaires de code vers l'archive (`manifest.rs:7`, `link_manifest.rs:2`), plans vers specs (33 références dans 29 plans), specs vers specs (7), archive (4) |
+| mentions dans le crate gelé | 4 lignes de données de test (`scope.rs` 3, `audit_scopes.rs` 1) : de faux chemins de cache de plugin `.claude/plugins/cache/official/example-plugin/6.3.0/skills/...`, plus 1 ligne du README ; ce ne sont pas des chemins de documents |
 | `.armadai/` local (checkout principal) | `agents/analyst.md` 3, `agents/architect.md` 2, `agents/lead.md` 2, `templates/checker.md` 1, `skills/armadai-rules/SKILL.md` 1, `skills/diagrams/SKILL.md` 2, `skills/briefing/SKILL.md` 2 (plus `state/journal-*.jsonl` et `state/claude/*.jsonl`, historique : à laisser) |
 | `.claude/` local | copie compilée par `link` des fichiers ci-dessus (`agents/reviewer`, `guardian`, `validator` en plus : à vérifier à la source), `CLAUDE.md` du dossier 2 lignes |
 | règle d'ignorance | pas de règle `docs/team` dans `.gitignore` (lignes `/.armadai/` et `/.claude/` seulement) ; `docs/team/` est ignoré par `.git/info/exclude` local (journal du lot, non revérifié ici) |
@@ -111,7 +111,7 @@ Décidé : renommer. Norme : `<date>-<lot>-<slug>.md`, `date` et `lot` pris de l
 
 | Où | Action proposée |
 |---|---|
-| dossier `docs/superpowers` | déplacé ; son nom disparaît |
+| ancien dossier | déplacé ; son nom disparaît |
 | README:145, ARCHITECTURE:13 et :18, CLAUDE.md:11 et :43, `frozen/armadai-audit/README.md`, wiki `agent-format.md:170` | chemin réécrit vers le nouveau dossier ; le wiki garde une URL GitHub absolue |
 | `manifest.rs:7`, `tests/link_manifest.rs:2` | commentaire réécrit vers le nouvel emplacement de l'archive |
 | `frozen/armadai-audit` `scope.rs`, `audit_scopes.rs`, README | faux chemin de plugin renommé en nom neutre (`example-plugin` ou équivalent) ; décidé ; `cargo check --all-targets && cargo test` du crate restent verts |
@@ -124,12 +124,12 @@ Décidé : script + table. Un script jetable (hors dépôt, dans le dossier temp
 
 ### 4.7 Côté local (hors dépôt, à lister dans le rapport)
 
-Éditions à faire dans `.armadai/` du checkout principal : `agents/analyst.md`, `agents/architect.md`, `agents/lead.md`, `templates/checker.md`, `skills/armadai-rules/SKILL.md`, `skills/diagrams/SKILL.md`, `skills/briefing/SKILL.md` ; puis `armadai link --target claude` pour que `.claude/` suive (le mot dans `.claude/agents/reviewer|guardian|validator.md` vient d'une source à retrouver). Les chemins `docs/superpowers/specs|plans/` des agents et skills deviennent ceux du nouveau dossier. Rien n'est versionné ; les journaux `.armadai/state/` sont de l'historique et ne changent pas. Étapes locales, hors diff : `docs: {}` devient `docs: {dir: docs/design}` dans `.armadai/project.yaml` ; dans `.git/info/exclude` (dossier git commun, donc tous les worktrees de ce clone), l'entrée `docs/team/` est remplacée par `/docs/design/runs/` ; un autre clone refait cette entrée. Les agents `docs: write` (analyst, architect, marqués par Dimitri) écriront alors sous `docs/design` : leur consigne compilée suit le `dir`, et le chemin donné par `lead` à l'appel prévaut (les specs et plans vont sous `specs/` et `plans/`).
+Éditions à faire dans `.armadai/` du checkout principal : `agents/analyst.md`, `agents/architect.md`, `agents/lead.md`, `templates/checker.md`, `skills/armadai-rules/SKILL.md`, `skills/diagrams/SKILL.md`, `skills/briefing/SKILL.md` ; puis `armadai link --target claude` pour que `.claude/` suive (le mot dans `.claude/agents/reviewer|guardian|validator.md` vient d'une source à retrouver). Les chemins de l'ancien dossier de specs et de plans, dans les agents et skills deviennent ceux du nouveau dossier. Rien n'est versionné ; les journaux `.armadai/state/` sont de l'historique et ne changent pas. Étapes locales, hors diff : `docs: {}` devient `docs: {dir: docs/design}` dans `.armadai/project.yaml` ; dans `.git/info/exclude` (dossier git commun, donc tous les worktrees de ce clone), l'entrée `docs/team/` est remplacée par `/docs/design/runs/` ; un autre clone refait cette entrée. Les agents `docs: write` (analyst, architect, marqués par Dimitri) écriront alors sous `docs/design` : leur consigne compilée suit le `dir`, et le chemin donné par `lead` à l'appel prévaut (les specs et plans vont sous `specs/` et `plans/`).
 
 ## 5. Critères d'acceptation
 
-1. `git ls-files docs/superpowers` ne liste rien et le dossier n'existe plus.
-2. `git grep -il superpowers` ne rend aucun fichier (CHANGELOG et crate gelé compris, décidés) ; la spec elle-même a été nettoyée du mot en même temps.
+1. `git ls-files` sur l'ancien dossier ne liste rien et le dossier n'existe plus.
+2. `git grep -il` du nom de l'ancien plugin ne rend aucun fichier (CHANGELOG et crate gelé compris, décidés) ; la spec elle-même a été nettoyée du mot en même temps.
 3. Les 66 specs et plans et les 7 documents d'archive sont sous `docs/design` (`specs/`, `plans/`, `archive/`), déplacés par `git mv` (`git log --follow` retrouve leur historique).
 4. Chaque document du dossier commence par un en-tête `---` avec `type`, `lot`, `state` et `date` valides (`armadai validate`, 0 `doc-missing-header`).
 5. `armadai validate` du dépôt, avec `docs: {dir: docs/design}` déclaré, sort 0 et ne rend aucune erreur `doc-*` (mesuré sur une copie avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés).
@@ -137,7 +137,7 @@ Décidé : script + table. Un script jetable (hors dépôt, dans le dossier temp
 7. Aucun lien Markdown ni chemin en texte du dépôt ne pointe vers un fichier qui n'existe plus : vérification sur les chemins `docs/` de README, ARCHITECTURE, CLAUDE.md, wiki, CHANGELOG, plans, specs, commentaires de code (script de vérification rejoué par `validator`).
 8. La barrière complète est verte (`fmt`, `clippy`, `test`, `build -p armadai-core`, `build -p armadai-model`) et le crate gelé aussi (`cd frozen/armadai-audit && cargo check --all-targets && cargo test`).
 9. Le wiki se construit comme avant : le job `Test sync script` de la CI reste vert.
-10. La liste des modifications locales de `.armadai/` et `.claude/` est dans le rapport, `grep -rli superpowers .armadai .claude` n'y rend plus que les journaux d'historique, et `armadai link --target claude` passe.
+10. La liste des modifications locales de `.armadai/` et `.claude/` est dans le rapport, `grep -rli` du nom de l'ancien plugin dans `.armadai .claude` n'y rend plus que les journaux d'historique, et `armadai link --target claude` passe.
 
 Procédure hors critères : l'essai réel avec Dimitri (`trial.sh` + `TRIAL.md`) porte sur `validate` et `docs --check` d'une copie du dépôt migré.
 
@@ -150,7 +150,7 @@ Procédure hors critères : l'essai réel avec Dimitri (`trial.sh` + `TRIAL.md`)
 - **R5, historique** : un déplacement sans `git mv`, ou un renommage et une édition dans un même commit, brouille `git log --follow`. Parade : un commit de déplacement, puis un commit d'en-têtes et de liens.
 - **R6, crate gelé** : renommer une donnée de test casse un test d'audit si le nom entre dans une assertion. Parade : la commande de contrôle du critère 8.
 - **R7, dépôt public** : `team.md` (noms d'agents, flows) entre dans le dépôt public ; les fiches de run (agents, REF, sessions) restent locales : l'ignorance de `runs/` (`.git/info/exclude`, décidé) vaut pour tous les worktrees de ce clone mais pas pour un autre clone, qui peut commiter une fiche par erreur tant qu'il n'a pas posé l'entrée ; prix du choix, assumé.
-- **R8, mesure de `docs/design`** : `validate` n'a pas été relancé avec `dir: docs/design` (le dossier n'existe pas avant le déplacement). Par construction, le résultat avant en-têtes est celui de `dir: docs/superpowers` (73 `doc-missing-header`) ; le résultat après migration est le critère 5, mesuré par le plan.
+- **R8, mesure de `docs/design`** : `validate` n'a pas été relancé avec `dir: docs/design` (le dossier n'existe pas avant le déplacement). Par construction, le résultat avant en-têtes est celui de `dir` sur l'ancien dossier (73 `doc-missing-header`) ; le résultat après migration est le critère 5, mesuré par le plan.
 
 ## Décisions (Dimitri, 2026-12-21)
 

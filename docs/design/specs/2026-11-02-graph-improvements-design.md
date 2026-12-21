@@ -76,7 +76,7 @@ Principe : la structure (nœuds, arêtes, rôles) se calcule une fois, de façon
 Décidé : `armadai graph --open` ouvre le diagramme dans mermaid.live, dans le navigateur de l'utilisateur. `armadai` ne fait aucun appel réseau : il construit une URL et lance la commande d'ouverture du système (`open` sur macOS, `xdg-open` sous Linux, `start` sous Windows) ; seul le navigateur se connecte.
 
 Format du lien (vérifié à la source, `src/lib/util/serde.ts` du dépôt mermaid-live-editor, branche `develop`, lu le 2026-11-02) : `<serde>:<charge>` placé dans le fragment de l'URL ; serde par défaut `pako` : JSON de l'état (`JSON.stringify`) encodé en UTF-8, compressé en `deflate` niveau 9, puis base64 URL-safe (`fromUint8Array(compressed, true)`). Un serde `base64` existe aussi (même JSON, sans compression, base64 URL-safe) ; un fragment sans `:` est lu comme du base64 hérité. Champs de l'état (`src/lib/types.d.ts`) : `code` (le Mermaid), `mermaid` (la config, chaîne JSON), `updateDiagram` et `rough` sont obligatoires ; les autres sont facultatifs.
-Précisé et tranché par le plan (§2.1, `docs/superpowers/plans/2026-11-02-graph-improvements.md`, vérifié à la source le 2026-11-02) : le lien est `https://mermaid.live/edit#<serde>:<charge>` (le nom d'hôte ne se confirme qu'à l'essai réel, critère 12) ; la compression est du **zlib** (en-tête et adler32), pas du deflate brut ; base64 URL-safe écrit **sans `=`** ; état minimal émis : `{"code":<mermaid>,"mermaid":"{}","updateDiagram":true,"rough":false}`.
+Précisé et tranché par le plan (§2.1, `docs/design/plans/2026-11-02-graph-improvements-plan.md`, vérifié à la source le 2026-11-02) : le lien est `https://mermaid.live/edit#<serde>:<charge>` (le nom d'hôte ne se confirme qu'à l'essai réel, critère 12) ; la compression est du **zlib** (en-tête et adler32), pas du deflate brut ; base64 URL-safe écrit **sans `=`** ; état minimal émis : `{"code":<mermaid>,"mermaid":"{}","updateDiagram":true,"rough":false}`.
 
 Conséquences :
 - Dépendances (décidées, voir « Questions ouvertes ») : `miniz_oxide` (`compress_to_vec_zlib`, niveau 9) et le crate `base64` 0.22, dans `crates/armadai/Cargo.toml`, pas dans `armadai-model`. Elles passent `cargo audit` (critère 10).
@@ -134,7 +134,7 @@ Treize critères, un seul lot (décision de Dimitri) : si le plan juge le lot tr
 
 Tranchées par Dimitri le 2026-11-02 : Q1 rendu direct = `--open` mermaid.live ; Q2 ASCII = boîtes via un crate ; Q3 vue équipe = `--view flows|team` ; Q4 ordre des nœuds changé, assumé ; Q5 un seul lot.
 
-Tranchées ensuite (sources : plan §3, `docs/superpowers/plans/2026-11-02-graph-improvements.md`, `e1d57a3`, qui reprend les réponses de Dimitri mot pour mot ; plan §2 pour ce que le plan tranche) :
+Tranchées ensuite (sources : plan §3, `docs/design/plans/2026-11-02-graph-improvements-plan.md`, `e1d57a3`, qui reprend les réponses de Dimitri mot pour mot ; plan §2 pour ce que le plan tranche) :
 - **Crate ASCII** : Dimitri, après la mesure de T0 : « ascii-dag (Recommandé) » (0.11, MIT OR Apache-2.0 ; réserve de T0 sur `plan-build-verify` levée par la parade, voir 4.4).
 - **Compression** : Dimitri : « Compresser, pako (Recommandé) », donc `miniz_oxide` (`compress_to_vec_zlib`, niveau 9). **base64** : « Crate base64 0.22 (Recommandé) » (URL-safe sans `=`). **Où déclarer** : « Dans crates/armadai (Recommandé) ».
 - **Serde `pako` ou `base64`** : plan §2.2, par mesure : sans compression l'URL monte à 4 439 caractères pour 30 agents, au-dessus du seuil de 2 000 fixé d'avance ; `pako` retenu, confirmé par Dimitri (ci-dessus).

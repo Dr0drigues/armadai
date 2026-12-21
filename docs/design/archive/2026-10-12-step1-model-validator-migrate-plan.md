@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 1 — Modèle canonique, validateur et `migrate` : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal :** Livrer le crate pur `armadai-model` (types stricts, chargeur, écrivain canonique, validateur positionné, JSON Schema), `armadai validate` sur le nouveau format et `armadai migrate`.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack :** Rust édition 2024, `serde`, `serde_yaml_ng 0.10`, `thiserror 2`, `schemars 1.2.2` (déjà vérifiée disponible sur crates.io), `serde_json`, `tempfile` + `assert_cmd` en dev.
 
-**Spec :** `docs/superpowers/specs/2026-10-12-step1-model-validator-migrate-design.md` (à lire avant toute tâche ; §3 = choix C1–C11, §4 = formats, §5 = validateur, §6 = migrate).
+**Spec :** `docs/design/specs/2026-10-12-step1-model-validator-migrate-design.md` (à lire avant toute tâche ; §3 = choix C1–C11, §4 = formats, §5 = validateur, §6 = migrate).
 
 ## Global Constraints
 

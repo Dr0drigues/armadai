@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 2 — `link` sur le nouveau modèle, adaptateur Claude Code, rapport : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal :** `link` compile le projet `armadai-model` vers les quatre cibles, avec un adaptateur Claude Code complet (agents, skills, CLAUDE.md, hooks, gate, `native`) et un rapport de conformité.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack :** Rust 2024, `armadai-model` (étape 1), `serde_json`, `clap`.
 
-**Spec :** `docs/superpowers/specs/2026-10-12-step2-link-claude-design.md` (lire en entier ; §2 = choix S1–S10, §4 = adaptateur, §5 = rapport).
+**Spec :** `docs/design/specs/2026-10-12-step2-link-claude-design.md` (lire en entier ; §2 = choix S1–S10, §4 = adaptateur, §5 = rapport).
 
 ## Global Constraints
 

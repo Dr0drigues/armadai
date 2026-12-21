@@ -8,7 +8,7 @@ kind: spec
 
 # Interface dans les orchestrateurs
 
-Document de recherche associé (décisions de Dimitri mot pour mot, faits V/C) : `docs/superpowers/specs/2026-11-04-orchestrator-ui-research.md`. Légende : **V** = lu dans la doc officielle, **C** = à confirmer ; tout comportement C devient un critère mesuré par essai.
+Document de recherche associé (décisions de Dimitri mot pour mot, faits V/C) : `docs/design/specs/2026-11-04-orchestrator-ui-research.md`. Légende : **V** = lu dans la doc officielle, **C** = à confirmer ; tout comportement C devient un critère mesuré par essai.
 
 ## 1. Intention
 

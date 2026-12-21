@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 0 — Retrait des surfaces d'exécution : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Réduire ArmadAI aux commandes déclaratives (`link`, `unlink`, `list`, `inspect`, `validate`, `new`, `init`, `prompts`, `skills`, `extract`, `models`, `config`, `update`, `completion`) en retirant l'exécution, l'orchestration, les interfaces, le stockage, `registry` et Gemini, sans changer ce que `link` écrit pour Claude, Codex, OpenCode et Copilot.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** Rust 2024 (workspace Cargo), `assert_cmd`, `tempfile`, GitHub Actions, `gh`.
 
-**Spec:** `docs/superpowers/specs/2026-10-09-step0-retrait-surfaces-design.md`
+**Spec:** `docs/design/specs/2026-10-09-step0-retrait-surfaces-design.md`
 
 ## Global Constraints
 
@@ -58,7 +58,7 @@ kind: plan
 ```bash
 git checkout master && git pull --ff-only && git status --short
 ```
-Expected : `master` à jour ; les seuls fichiers non suivis sont ceux déjà présents au début de la session (`.superpowers/`, `graphify-out/`, etc.). Ne pas les ajouter.
+Expected : `master` à jour ; les seuls fichiers non suivis sont ceux déjà présents au début de la session (le dossier local d'un plugin externe, `graphify-out/`, etc.). Ne pas les ajouter.
 
 - [ ] **Step 2: Poser le tag localement**
 
@@ -1274,7 +1274,7 @@ Remplacer la section « Build & Test Commands » et « Feature Flags » par la b
 
 - [ ] **Step 6: Documentation**
 
-Appliquer la liste du relevé : supprimer `docs/wiki/registry.md` ; archiver (déplacer vers `docs/archive/`) `orchestration.md`, `orchestration-guide.md`, `audit.md`, `migration-v0-to-v1.md`, `docs/PARALLEL_DELEGATION.md`, `docs/v1-backlog.md`, `docs/design/`, `docs/proposals/`, les plans `docs/superpowers/plans/*` et specs `docs/superpowers/specs/*` antérieurs au 2026-10-09 **sauf** `declarative-agents`, `link-manifest` et `orchestration-policy-gate-design` ; réécrire `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/wiki/{getting-started,agent-format,declarative-agents,introduction,skills-prompts,starter-packs,templates,providers,link}.md` pour ne plus décrire `run`, `tui`, `web`, `shell`, `registry` ni Gemini ; mettre `docs/wiki/SUMMARY.md` d'accord avec les pages restantes. Dans `mise.toml` : retirer toute tâche ou option de feature disparue.
+Appliquer la liste du relevé : supprimer `docs/wiki/registry.md` ; archiver (déplacer vers `docs/archive/`) `orchestration.md`, `orchestration-guide.md`, `audit.md`, `migration-v0-to-v1.md`, `docs/PARALLEL_DELEGATION.md`, `docs/v1-backlog.md`, `docs/design/`, `docs/proposals/`, les plans `docs/design/plans/*` et specs `docs/design/specs/*` antérieurs au 2026-10-09 **sauf** `declarative-agents`, `link-manifest` et `orchestration-policy-gate-design` ; réécrire `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/wiki/{getting-started,agent-format,declarative-agents,introduction,skills-prompts,starter-packs,templates,providers,link}.md` pour ne plus décrire `run`, `tui`, `web`, `shell`, `registry` ni Gemini ; mettre `docs/wiki/SUMMARY.md` d'accord avec les pages restantes. Dans `mise.toml` : retirer toute tâche ou option de feature disparue.
 
 - [ ] **Step 7: Barrière et vérification des critères d'acceptation**
 

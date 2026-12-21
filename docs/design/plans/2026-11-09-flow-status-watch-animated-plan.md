@@ -8,7 +8,7 @@ kind: plan
 
 # Plan : `flow status --watch` animé (ASCII)
 
-Spec : `docs/superpowers/specs/2026-11-02-flow-status-watch-animated-design.md` (commit `d481f48`). Cadre : `docs/superpowers/specs/2026-11-02-flow-status-watch-animated-frame.md` (commit `ec1439c`). Worktree `armadai-watch`, branche `feat/flow-watch-animated`, partie de `master` `e263db5`. La PR ira vers `master`.
+Spec : `docs/design/specs/2026-11-02-flow-status-watch-animated-design.md` (commit `d481f48`). Cadre : `docs/design/specs/2026-11-02-flow-status-watch-animated-frame.md` (commit `ec1439c`). Worktree `armadai-watch`, branche `feat/flow-watch-animated`, partie de `master` `e263db5`. La PR ira vers `master`.
 
 Cinq tâches, toutes du domaine `cli-specialist`, à exécuter dans l'ordre : chaque tâche passe par une exécution du flow `task`. Le lot ne touche ni `armadai-model`, ni `armadai-core`, ni `link`.
 

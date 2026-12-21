@@ -8,7 +8,7 @@ kind: plan
 
 # Plan du lot herdr-mod (2026-12-07)
 
-Spec : `docs/superpowers/specs/2026-12-07-lot-herdr-mod-design.md` (commit c1395f2). Cadre : établi par `framer` le 2026-12-07 (hors dépôt). Ses réponses de Dimitri (section 6) et sa correction de la spec (section 7) sont reprises ici. Journal : `armadai journal show --lot herdr-mod`.
+Spec : `docs/design/specs/2026-12-07-herdr-mod-design.md` (commit c1395f2). Cadre : établi par `framer` le 2026-12-07 (hors dépôt). Ses réponses de Dimitri (section 6) et sa correction de la spec (section 7) sont reprises ici. Journal : `armadai journal show --lot herdr-mod`.
 
 Deux dépôts :
 - **armadai**, branche `feat/herdr-mod`, une PR : **A1** ;
@@ -871,7 +871,7 @@ Le contrat se lit à l'exécution par `env!("CARGO_MANIFEST_DIR")` + `../../cont
   - `crates/armadai/tests/fixtures/herdr-contract/project/.armadai/project.yaml`
   - `crates/armadai/tests/herdr_contract.rs`
   - `crates/armadai/tests/golden/link/claude-herdr-long-commands.txt`
-  - `docs/superpowers/plans/2026-12-07-lot-herdr-mod.md`
+  - `docs/design/plans/2026-12-07-herdr-mod-plan.md`
 - `git diff --stat master...HEAD` : la liste des fichiers suivis par la branche, rien d'autre que ce que le plan nomme.
 
 **Ce qu'il propose.** Le `.gitignore` actuel (lu le 2026-12-07) :

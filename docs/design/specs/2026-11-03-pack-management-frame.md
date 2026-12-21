@@ -8,7 +8,7 @@ kind: frame
 
 # Cadre du lot « gestion des packs »
 
-Date : 2026-11-03 · Étape `frame` du flow `lot` · Spec : `docs/superpowers/specs/2026-11-03-pack-management-design.md` (décisions A-L de Dimitri, non rediscutées). Branche `feat/pack-management`, sur master `2ee093e`.
+Date : 2026-11-03 · Étape `frame` du flow `lot` · Spec : `docs/design/specs/2026-11-03-pack-management-design.md` (décisions A-L de Dimitri, non rediscutées). Branche `feat/pack-management`, sur master `2ee093e`.
 
 Lu pour ce cadre : la spec, `armadai-rules` (`.armadai/skills/armadai-rules/SKILL.md`), `CLAUDE.md`, `.claude/CLAUDE.md`, `.github/workflows/ci.yml`, `crates/armadai-model/Cargo.toml` et `agent_templates.rs`, `crates/armadai/src/linker/manifest.rs`, `crates/armadai/src/starters_registry/mod.rs`, `crates/armadai-core/src/{template,project_registry,registries}.rs`, `crates/armadai/src/cli/{mod,models}.rs`, `.armadai/.gitignore`, `docs/wiki/{project-format,starter-packs}.md`. Je n'ai pas Bash : aucune commande lancée, aucune recherche `grep` ; ce qui suppose une recherche dans tout le dépôt est marqué « à vérifier ».
 

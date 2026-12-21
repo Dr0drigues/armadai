@@ -8,11 +8,11 @@ kind: plan
 
 # Défauts ouverts avant la v1.0.0 — plan d'implémentation
 
-> **Pour les agents :** sous-skill requise : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans, tâche par tâche. Les étapes se cochent (`- [ ]`).
+> **Pour les agents :** sous-skill requise : subagent-driven-development (recommandé) ou executing-plans, d'un plugin externe, tâche par tâche. Les étapes se cochent (`- [ ]`).
 
 **Objectif :** corriger les dix défauts ouverts (#534, #522, #505, #523, #517, #524, #521, #525, #526, #506) sans changer ce qui marche : aucun hook, aucune permission ni aucun ordre de clés de l'utilisateur perdus, aucun projet valide qui se met à échouer.
 
-**Spec :** `docs/superpowers/specs/2026-10-27-v1-open-defects-design.md`, avec sa section « Cadre » et les 14 décisions de Dimitri du 2026-10-27 (9 dans la spec, 5 dans le cadre), qui ne sont pas rejouées ici. Texte des issues : les issues publiques #534, #522, #505, #523, #517, #524, #521, #525, #526 et #506 du dépôt. Règles : skill `armadai-rules`.
+**Spec :** `docs/design/specs/2026-10-27-v1-open-defects-design.md`, avec sa section « Cadre » et les 14 décisions de Dimitri du 2026-10-27 (9 dans la spec, 5 dans le cadre), qui ne sont pas rejouées ici. Texte des issues : les issues publiques #534, #522, #505, #523, #517, #524, #521, #525, #526 et #506 du dépôt. Règles : skill `armadai-rules`.
 
 **Branche de lot :** `fix/v1-open-defects`, worktree `../armadai-v1-defects` (à côté du dépôt principal), depuis `master` (`6b22e0b` au moment du plan). Les tâches s'y suivent en série, de 1 à 4.
 
@@ -125,7 +125,7 @@ L'adoption ne prend que des hooks **identiques** à ceux que `link` ajoute, et s
 ### Tâche 1 [adapter-specialist] : `settings.json` — ordre, nombres, `permissions`, adoption (#505, #522, #534)
 
 **Fichiers :**
-- Commit d'abord (étape 0) : `docs/superpowers/specs/2026-10-27-v1-open-defects-design.md`, `docs/superpowers/plans/2026-10-27-v1-open-defects.md`, `.armadai/skills/armadai-rules/SKILL.md` (les trois sont modifiés ou non suivis dans le dépôt principal), puis la copie `.claude/skills/armadai-rules/` par `armadai link --target claude`.
+- Commit d'abord (étape 0) : `docs/design/specs/2026-10-27-v1-open-defects-design.md`, `docs/design/plans/2026-10-27-v1-open-defects-plan.md`, `.armadai/skills/armadai-rules/SKILL.md` (les trois sont modifiés ou non suivis dans le dépôt principal), puis la copie `.claude/skills/armadai-rules/` par `armadai link --target claude`.
 - Modifier : `crates/armadai/src/compile/claude_settings.rs`, `compile/json_keys.rs` (exposer la fusion, message de conflit), `compile/patch.rs` (`apply_settings`, `preflight_settings`), `cli/link.rs` (drapeau, lignes de rapport), `cli/mod.rs` (`Link { adopt_hooks }`), chaque appelant de `link::execute` (`/usr/bin/grep -rn "link::execute" crates/armadai/src`), `docs/wiki/link.md`, `CHANGELOG.md`.
 - Tests : `claude_settings.rs`, `json_keys.rs`, `patch.rs` (modules de tests), `crates/armadai/tests/link_new_cli.rs` ; fixtures nouvelles `crates/armadai/tests/fixtures/rc8-manifest/` (voir étape 4).
 - Golden à lister en étape 0 : `/usr/bin/grep -rln "existing identical hook\|already set to another value\|adopt" crates/armadai/tests crates/armadai/src docs` ; `/usr/bin/grep -rln "Overwrite existing files that differ" crates/armadai/tests` (aide de `link` figée) ; le test de complétion (`cli/mod.rs`) ne fige pas les options de `link`. Attendu par l'architecte, non vérifié : aucun golden de `tests/golden/` ne contient la ligne « not owned » (leurs projets partent d'un `settings.json` absent) ; `link_new_cli.rs` peut en contenir.

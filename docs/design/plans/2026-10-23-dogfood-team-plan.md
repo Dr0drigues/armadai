@@ -8,20 +8,20 @@ kind: plan
 
 # L'équipe d'ArmadAI décrite avec ArmadAI : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** réécrire `.armadai/` du dépôt avec l'équipe et les flows de la spec, une skill `armadai-rules` sur la prise `code-standards`, puis lier vers Claude sur la branche pour relecture.
 
 **Architecture:** uniquement du contenu sous `.armadai/` (agents, modèle `checker`, flows `lot` et `task`, skills) et les fichiers générés par `armadai link --target claude` (bloc `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json`) ; mise à jour de `.claude/CLAUDE.md`. Aucun code Rust.
 
-**Spec:** `docs/superpowers/specs/2026-10-23-dogfood-team-design.md`
+**Spec:** `docs/design/specs/2026-10-23-dogfood-team-design.md`
 
 ## Global Constraints
 
 - `project.yaml` : `schema_version: 1`, `name: armadai`, `targets: [claude]`, `coordinator: lead`, `policy: { delegation: strict, free_agents: [Explore, Plan, general-purpose] }`.
 - Ids : `lead analyst framer architect schema-specialist adapter-specialist cli-specialist guardian validator` ; `dev-lead` et `qa-specialist` disparaissent.
 - Modèle `templates/checker.md` repris du pack `crates/armadai-core/starters/concept-to-code/templates/checker.md`, adapté (rejets actionnables ; revue d'un diff ou d'une branche ; lecture seule) ; `guardian` et `validator` en sont des instances.
-- Skills : `briefing`, `cadre`, `diagrams` reprises du pack et adaptées (specs dans `docs/superpowers/specs/`, plans dans `docs/superpowers/plans/`, cadre = `armadai-rules`) ; nouvelle skill `armadai-rules` avec `metadata: { armadai-slot: code-standards }`.
+- Skills : `briefing`, `cadre`, `diagrams` reprises du pack et adaptées (specs dans `docs/design/specs/`, plans dans `docs/design/plans/`, cadre = `armadai-rules`) ; nouvelle skill `armadai-rules` avec `metadata: { armadai-slot: code-standards }`.
 - Prise `code-standards` sur les trois spécialistes, `guardian`, `validator`.
 - Flows `lot` et `task` exactement comme la spec §4.
 - Prompts en français (comme les agents actuels du dépôt), agents qui rendent leurs questions à `lead` et ne délèguent jamais.

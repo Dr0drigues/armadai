@@ -8,7 +8,7 @@ kind: plan
 
 # Plan — améliorations de `armadai graph`
 
-- Spec : `docs/superpowers/specs/2026-11-02-graph-improvements-design.md` (commit `f2f3b3a`).
+- Spec : `docs/design/specs/2026-11-02-graph-improvements-design.md` (commit `f2f3b3a`).
 - Cadre : rendu par `framer` le 2026-11-02 (règles, contrainte `--watch`, tableau des points à trancher). La réponse de Dimitri sur les dépendances est « Dans crates/armadai (Recommandé) ».
 - Branche `feat/graph-improvements`, dans le worktree du lot (désigné `<worktree>` ci-dessous).
 - **État au 2026-11-02** (rapporté par `lead` et par la revue de branche) :

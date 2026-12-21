@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 4, lot B1 — commandes et prises : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** ajouter au modèle canonique les commandes (`.armadai/commands/<id>.md`) et les prises (`slots:` d'agent, `metadata.armadai-slot` de skill), compilées vers Claude Code et OpenCode 2.x.
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack:** Rust 2024, serde + serde-saphyr, schemars, serde_json.
 
-**Spec:** `docs/superpowers/specs/2026-10-21-step4b1-commands-design.md`
+**Spec:** `docs/design/specs/2026-10-21-step4b1-commands-design.md`
 
 ## Global Constraints
 

@@ -10,12 +10,12 @@ Copilot.
 ArmadAI n'exécute pas d'agents : c'est l'assistant cible qui les exécute. Il n'y a ni moteur
 d'exécution, ni TUI, ni interface web, ni stockage. Le recentrage (ce qui a été retiré, gardé ou
 gelé) est décrit dans
-[la spec de l'étape 0](docs/superpowers/specs/2026-10-09-step0-retrait-surfaces-design.md). Le
+[la spec de l'étape 0](docs/design/specs/2026-10-09-step0-retrait-surfaces-design.md). Le
 code retiré reste récupérable depuis le commit `9b02047` (tag `pre-v1-declaratif`).
 
 État : les étapes 0 à 3 sont mergées (retrait des surfaces, modèle canonique avec `validate` et
 `migrate` #464, `link` sur ce modèle avec l'adaptateur Claude Code et le rapport de conformité
-#468, création guidée et starters natifs #472). Leurs specs sont dans `docs/superpowers/specs/`.
+#468, création guidée et starters natifs #472). Leurs specs sont dans `docs/design/specs/`.
 
 ---
 

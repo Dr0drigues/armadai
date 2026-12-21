@@ -8,7 +8,7 @@ kind: frame
 
 # Cadre du lot « variables de pack : clés de `native` et `vars` des instances »
 
-Date : 2026-11-04 · Étape `frame` du flow `lot` · Spec : `docs/superpowers/specs/2026-11-04-pack-vars-keys-instances-design.md` (#545, #546 ; 4 décisions de Dimitri du 2026-11-04 citées dans la spec, non rediscutées). Branche `fix/pack-vars-keys-instances`, sur master `54db202`. Cadre du lot précédent réutilisé, pas recopié : `docs/superpowers/specs/2026-11-03-pack-management-frame.md` (sections 1 et 3 bis ; les décisions Q1, Q3, Q4, Q7 y sont celles qui comptent ici).
+Date : 2026-11-04 · Étape `frame` du flow `lot` · Spec : `docs/design/specs/2026-11-04-pack-vars-keys-instances-design.md` (#545, #546 ; 4 décisions de Dimitri du 2026-11-04 citées dans la spec, non rediscutées). Branche `fix/pack-vars-keys-instances`, sur master `54db202`. Cadre du lot précédent réutilisé, pas recopié : `docs/design/specs/2026-11-03-pack-management-frame.md` (sections 1 et 3 bis ; les décisions Q1, Q3, Q4, Q7 y sont celles qui comptent ici).
 
 Lu : la spec, le cadre précédent, `armadai-rules`, `crates/armadai-model/src/pack_vars.rs` (lignes 1-200). Pas de Bash : aucune commande lancée ; `pack/effective.rs`, `agent_templates.rs` et les tests existants non relus, marqués « à vérifier » quand ils comptent.
 

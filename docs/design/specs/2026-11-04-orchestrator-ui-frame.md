@@ -98,7 +98,7 @@ Recommandation : B ou C selon que vous voulez qu'un futur lot ajoute d'autres pl
 
 **6. Dossiers parcourus pour les documents produits (L5)** (bloque : plan L5 ; non bloquant avant).
 - A. `docs/` du projet seul, récursif, fichiers `.md` modifiés depuis le début de la session.
-- B. `docs/superpowers/{specs,plans}/` seulement (ce que l'équipe d'ArmadAI produit).
+- B. `docs/design/{specs,plans}/` seulement (ce que l'équipe d'ArmadAI produit).
 - C. Liste déclarée dans `project.yaml` (`ui.documents: [docs, notes]`), défaut A.
 Recommandation : C avec défaut A. B n'aide pas les projets qui ne suivent pas cette arborescence. Plus de clé à valider (code de diagnostic, schéma), donc à ne prendre que si vous visez d'autres projets que celui d'ArmadAI.
 

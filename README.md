@@ -142,7 +142,7 @@ native files for Claude Code · Codex · OpenCode · Copilot  (+ .armadai/link-m
 ```
 
 What the declarative refocus removed, and what comes next, is specified in
-[the step 0 spec](docs/superpowers/specs/2026-10-09-step0-retrait-surfaces-design.md).
+[the step 0 spec](docs/design/specs/2026-10-09-step0-retrait-surfaces-design.md).
 
 ## Documentation
 

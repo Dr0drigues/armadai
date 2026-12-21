@@ -8,10 +8,10 @@ kind: plan
 
 # Plan : normes de documentation, lot 2 (`normes-docs-2`, issue #636) : `armadai docs`
 
-- Spec : `docs/superpowers/specs/2026-12-21-lot-normes-docs-2-design.md` (approuvée, neuf décisions de Dimitri intégrées ; les textes du §4.6 sont validés tels quels).
+- Spec : `docs/design/specs/2026-12-21-normes-docs-2-design.md` (approuvée, neuf décisions de Dimitri intégrées ; les textes du §4.6 sont validés tels quels).
 - Branche : `feature/normes-docs-2`, worktree `armadai-docs2`, tête de départ `0bcf12d` (master `f7e2c9d` + spec).
 - Décisions : `armadai journal show --lot normes-docs-2` ; cadre du lot rendu par `framer` le 2026-12-21 (repris au §1).
-- Modèle de forme et interfaces réutilisées : plan du lot 1, `docs/superpowers/plans/2026-12-18-lot-normes-docs.md`.
+- Modèle de forme et interfaces réutilisées : plan du lot 1, `docs/design/plans/2026-12-18-normes-docs-plan.md`.
 
 ## 0. Ce qui a été mesuré pour ce plan
 

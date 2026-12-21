@@ -8,7 +8,7 @@ kind: plan
 
 # Plan : variables de pack dans les clés de `native` et les `vars:` des instances
 
-Date : 2026-11-04 · Étape `plan` du flow `lot` · Spec : `docs/superpowers/specs/2026-11-04-pack-vars-keys-instances-design.md` (#545, #546) · Cadre : `docs/superpowers/specs/2026-11-04-pack-vars-keys-instances-frame.md` (section 3 bis) · Branche `fix/pack-vars-keys-instances` sur `54db202`.
+Date : 2026-11-04 · Étape `plan` du flow `lot` · Spec : `docs/design/specs/2026-11-04-pack-vars-keys-instances-design.md` (#545, #546) · Cadre : `docs/design/specs/2026-11-04-pack-vars-keys-instances-frame.md` (section 3 bis) · Branche `fix/pack-vars-keys-instances` sur `54db202`.
 
 Décisions de Dimitri appliquées (2026-11-04, mot pour mot) : « Substituer (Recommandé) » (#546) ; « Hors lot, issue (Recommandé) » (contrôle général, #547) ; « Erreur (Recommandé) » (collision) ; « Erreur pour une clé (Recommandé) » (variable absente dans une clé) ; « Refuser une clé élargie (Recommandé) », règle : toute variable vide dans une clé = erreur, avant toute écriture. Valeurs et `vars:` d'instance : avertissement + vide, inchangé.
 

@@ -8,7 +8,7 @@ kind: plan
 
 # Plan : normes de documentation, lot 1 (`normes-docs`)
 
-- Spec : `docs/superpowers/specs/2026-12-18-lot-normes-docs-design.md` (lot 1 seulement ; le §4.8 est hors périmètre).
+- Spec : `docs/design/specs/2026-12-18-normes-docs-design.md` (lot 1 seulement ; le §4.8 est hors périmètre).
 - Branche : `feature/normes-docs` (tête de départ `19565cf`).
 - Décisions : `armadai journal show --lot normes-docs` (20 entrées, dont celles du cadre, 2026-12-18 10:31).
 - Règles : skill `armadai-rules`, reprises ici seulement quand elles changent une tâche.

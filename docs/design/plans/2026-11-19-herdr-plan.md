@@ -8,7 +8,7 @@ kind: plan
 
 # Plan du lot herdr : ArmadAI sous Herdr.app
 
-Spec : `docs/superpowers/specs/2026-11-19-lot-herdr-design.md` (commit `66c9305`). Branche `feat/lot-herdr`, worktree dédié. Cadre : réponse de `framer` (2026-11-19) et règles `armadai-rules` du 2026-11-19. Journal : `armadai journal show --lot herdr`.
+Spec : `docs/design/specs/2026-11-19-herdr-design.md` (commit `66c9305`). Branche `feat/lot-herdr`, worktree dédié. Cadre : réponse de `framer` (2026-11-19) et règles `armadai-rules` du 2026-11-19. Journal : `armadai journal show --lot herdr`.
 
 Ce plan compte **7 tâches** (une de mesure, six de code et de doc) : une seule PR suffit (seuil de coupe de la spec, risque 9 : une dizaine).
 

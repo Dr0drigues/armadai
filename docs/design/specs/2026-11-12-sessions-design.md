@@ -18,7 +18,7 @@ Dimitri a décidé le 2026-11-12, à la question « Quelles pistes prendre dans 
 
 Décisions de Dimitri sur la conception (2026-11-12), mot pour mot : verrou de worktree « Verrou de worktree (Recommandé) » ; cycle de vie « pack pin explicite + update refusé (Recommandé) » ; liens vers le chantier sous verrou « Refuse avec la raison (Recommandé) » ; emplacement du journal « Un fichier par lot » (`state/journal-<lot>.jsonl`, contre la recommandation de l'analyst : un fichier unique) ; format « JSONL via journal add (Recommandé) » ; lecture « Consigne + journal: read (Recommandé) » ; lien « Par flow (Recommandé) » ; découpage « 2 PR (Recommandé) ».
 
-Sources : le retour d'expérience du pack (privé, hors dépôt), section « Après la 1.7.0 » et pistes du bilan 1.4 à 1.6 ; la spec et le plan du lot précédent (`2026-11-10-retex-orchestration`).
+Sources : le retour d'expérience du pack (privé, hors dépôt), section « Après la 1.7.0 » et pistes du bilan 1.4 à 1.6 ; la spec et le plan du lot précédent (`2026-11-10-retex-orchestration-design`).
 
 ## 2. Objectifs, non-objectifs, anti-objectifs
 

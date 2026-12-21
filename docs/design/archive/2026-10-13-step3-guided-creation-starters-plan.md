@@ -8,7 +8,7 @@ kind: plan
 
 # Étape 3 — Création guidée, starters natifs, flows, Mermaid : plan d'implémentation
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal :** Rendre la création native au modèle canonique : starters natifs, `new agent|flow|automation|skill` (interactif ou non), gabarits de flows, `armadai graph` (Mermaid).
 
@@ -16,7 +16,7 @@ kind: plan
 
 **Tech Stack :** Rust 2024, `armadai-model`, `dialoguer`, `include_dir`, `clap`.
 
-**Spec :** `docs/superpowers/specs/2026-10-13-step3-guided-creation-starters-design.md` (lire en entier ; §2 = T1–T9).
+**Spec :** `docs/design/specs/2026-10-13-step3-guided-creation-starters-design.md` (lire en entier ; §2 = T1–T9).
 
 ## Global Constraints
 

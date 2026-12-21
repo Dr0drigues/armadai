@@ -8,11 +8,11 @@ kind: plan
 
 # flow status : attribuer une exécution au flow lancé — plan d'implémentation
 
-> **Pour les agents :** sous-skill requise : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans, tâche par tâche. Les étapes se cochent (`- [ ]`).
+> **Pour les agents :** sous-skill requise : subagent-driven-development (recommandé) ou executing-plans, d'un plugin externe, tâche par tâche. Les étapes se cochent (`- [ ]`).
 
 **Objectif :** enregistrer le nom de la commande que l'utilisateur tape dans Claude Code (`UserPromptExpansion`) et, quand ce nom est l'identifiant d'un flow, attribuer l'exécution à ce flow : plus de mauvais flow deviné, plus d'étape perdue quand des sous-agents se chevauchent, l'exécution précédente affichée `interrupted`. Sans ligne `command` dans le journal, la sortie ne change pas d'un caractère.
 
-**Spec :** `docs/superpowers/specs/2026-10-26-flow-status-run-attribution-design.md` (avec son « Cadre » et les décisions de Dimitri du 2026-10-26). Issue publique : #527.
+**Spec :** `docs/design/specs/2026-10-26-flow-status-run-attribution-design.md` (avec son « Cadre » et les décisions de Dimitri du 2026-10-26). Issue publique : #527.
 
 **Branche de lot :** `fix/flow-status-run-attribution`, depuis `master` (`6da1328` au moment du plan). La spec et ce plan, non suivis sur `master`, sont commités par la tâche 1 (étape 0).
 
@@ -89,7 +89,7 @@ Une exécution attribuée sans aucune étape démarrée n'est pas rendue (décis
 ### Tâche 1 [adapter-specialist] : enregistrer la commande tapée
 
 **Fichiers :**
-- Commit d'abord : `docs/superpowers/specs/2026-10-26-flow-status-run-attribution-design.md`, `docs/superpowers/plans/2026-10-26-flow-status-run-attribution.md`.
+- Commit d'abord : `docs/design/specs/2026-10-26-flow-status-run-attribution-design.md`, `docs/design/plans/2026-10-26-flow-status-run-attribution-plan.md`.
 - Modifier : `crates/armadai/src/flow_status/record.rs` (types, `event_from_hook`, `log_line`, `record`, en-tête du module), les littéraux `FlowEvent` qui ne compilent plus (`crates/armadai/src/flow_status/runs.rs`, tests : helpers `start`/`stop` ; ajouter `command: None` sans rien changer d'autre).
 - Test d'intégration : le fichier qui lance déjà `__record-flow-event` s'il existe (le trouver : `grep -rln "__record-flow-event" crates/armadai/tests`), sinon `crates/armadai/tests/record_flow_event_cli.rs`.
 
