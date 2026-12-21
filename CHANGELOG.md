@@ -1,3 +1,9 @@
+## Unreleased
+
+### Changed
+
+- The design documents of the repository (specs, plans, archive) move to docs/design, each with a header and a name that follow the team documentation norms; docs/design/INDEX.md lists them. (#639)
+
 ## v1.0.0-rc.19 (2026-12-21)
 
 Nineteenth release candidate: team documentation norms (#632, #636). Moving from rc.18: nothing changes in a project without a `docs` key in `project.yaml`; add `docs: {}` to turn on `team.md`, the doc-writing instruction, the checks of `validate` and `armadai docs`, and mark `docs: write` the agents that write documents. With serde-saphyr 3.0 (#625), a quoted number or boolean in `project.yaml`, an agent, a flow or a pack file is now refused: remove the quotes; write `!!str` for `!str`.
@@ -577,7 +583,7 @@ ArmadAI becomes a declarative compiler: agents, prompts and
 skills are described once and compiled by `armadai link` into the native files of Claude Code,
 Codex, OpenCode and Copilot. Everything that executed agents is removed. The removed code is
 recoverable from commit `9b02047`. Spec:
-`docs/superpowers/specs/2026-10-09-step0-retrait-surfaces-design.md`.
+`docs/design/specs/2026-10-09-step0-retrait-surfaces-design.md`.
 
 The step 0 parts below cover the refocus and the two security PRs (#436, #437) only; earlier
 unreleased changes since rc.5 are not itemised here. Where a later step changed a step 0 entry,

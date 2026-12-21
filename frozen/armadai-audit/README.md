@@ -36,6 +36,6 @@ frozen, not maintained.
 ## Future
 
 The audit is to be rebuilt on the declarative model after v1 (see
-`docs/superpowers/specs/2026-10-09-step0-retrait-surfaces-design.md`,
+`docs/design/specs/2026-10-09-step0-retrait-surfaces-design.md`,
 section 2.3). Until then this crate is the reference implementation to start
 from.
