@@ -2,7 +2,7 @@
 type: deliverable
 lot: docs-rework
 run: lot#docs-rework
-state: draft
+state: final
 date: 2026-12-21
 kind: plan
 ---

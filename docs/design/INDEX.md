@@ -49,7 +49,7 @@ generated: armadai
 - [plans/2026-12-07-herdr-mod-plan.md](plans/2026-12-07-herdr-mod-plan.md): Plan du lot herdr-mod (2026-12-07) (2026-12-07, lot herdr-mod, obsolete)
 - [plans/2026-12-17-clean-plan.md](plans/2026-12-17-clean-plan.md): Plan du lot clean : retrait de `ui.*` et de l'intégration Herdr (2026-12-17, lot clean, final)
 - [plans/2026-12-18-normes-docs-plan.md](plans/2026-12-18-normes-docs-plan.md): Plan : normes de documentation, lot 1 (`normes-docs`) (2026-12-18, lot normes-docs, final)
-- [plans/2026-12-21-docs-rework-plan.md](plans/2026-12-21-docs-rework-plan.md): Plan du lot docs-rework (#639) : le dépôt applique ses propres normes de documents (2026-12-21, lot docs-rework, draft)
+- [plans/2026-12-21-docs-rework-plan.md](plans/2026-12-21-docs-rework-plan.md): Plan du lot docs-rework (#639) : le dépôt applique ses propres normes de documents (2026-12-21, lot docs-rework, final)
 - [plans/2026-12-21-normes-docs-2-plan.md](plans/2026-12-21-normes-docs-2-plan.md): Plan : normes de documentation, lot 2 (`normes-docs-2`, issue #636) : `armadai docs` (2026-12-21, lot normes-docs-2, final)
 
 ### research
@@ -92,7 +92,7 @@ generated: armadai
 - [specs/2026-12-07-herdr-mod-design.md](specs/2026-12-07-herdr-mod-design.md): Lot herdr-mod : un mod Herdr.app général, avec une couche ArmadAI qui se détecte (2026-12-07, lot herdr-mod, obsolete)
 - [specs/2026-12-17-clean-design.md](specs/2026-12-17-clean-design.md): Lot clean : retrait de l'interface Claude (`ui.*`) et de l'intégration Herdr (2026-12-17, lot clean, final)
 - [specs/2026-12-18-normes-docs-design.md](specs/2026-12-18-normes-docs-design.md): Normes de documentation d'une équipe ArmadAI (lot `normes-docs`, lot 1 sur 2) (2026-12-18, lot normes-docs, final)
-- [specs/2026-12-21-docs-rework-design.md](specs/2026-12-21-docs-rework-design.md): Le dépôt applique ses propres normes de documents (lot `docs-rework`, issue #639, lot 3 des normes de documentation) (2026-12-21, lot docs-rework, draft)
+- [specs/2026-12-21-docs-rework-design.md](specs/2026-12-21-docs-rework-design.md): Le dépôt applique ses propres normes de documents (lot `docs-rework`, issue #639, lot 3 des normes de documentation) (2026-12-21, lot docs-rework, final)
 - [specs/2026-12-21-normes-docs-2-design.md](specs/2026-12-21-normes-docs-2-design.md): Normes de documentation d'une équipe ArmadAI : `armadai docs` (lot `normes-docs-2`, lot 2 sur 2, issue #636) (2026-12-21, lot normes-docs-2, final)
 
 ## Team

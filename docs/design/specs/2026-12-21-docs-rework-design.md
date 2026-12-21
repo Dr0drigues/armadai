@@ -1,7 +1,7 @@
 ---
 type: deliverable
 lot: docs-rework
-state: draft
+state: final
 date: 2026-12-21
 kind: spec
 ---
@@ -168,7 +168,7 @@ Procédure hors critères : l'essai réel avec Dimitri (`trial.sh` + `TRIAL.md`)
 | Q10 `runs/` local | `.git/info/exclude` (`/docs/design/runs/`), pas `.gitignore` ; étape locale hors diff (§4.7) |
 | D1 du plan, `runs/` et l'index | « exclude: [runs] (Recommandé) » : `docs: {dir: docs/design, exclude: [runs]}`, pour que l'`INDEX.md` versionné ne liste pas les fiches locales |
 
-Aucune question en attente. Statut : prête pour le cadre (`frame`).
+Aucune question en attente. Statut : livrée (lot fusionné).
 
 ## Historique : première version des questions (avant les réponses du 2026-12-21, caduques sauf le choix retenu)
 
