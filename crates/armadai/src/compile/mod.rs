@@ -7,11 +7,13 @@
 pub mod claude;
 pub mod claude_settings;
 pub mod docs;
+pub mod docs_index;
 pub mod json_keys;
 pub mod legacy_targets;
 pub mod opencode;
 pub mod patch;
 pub mod report;
+pub mod run_sheet;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

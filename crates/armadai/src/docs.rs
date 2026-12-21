@@ -22,6 +22,64 @@ const OPTIONS: MatchOptions = MatchOptions {
     require_literal_leading_dot: false,
 };
 
+/// The keys `armadai docs` reads in a document header; unknown keys are ignored.
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct DocHeader {
+    #[serde(rename = "type")]
+    pub doc_type: Option<String>,
+    pub kind: Option<String>,
+    pub lot: Option<String>,
+    pub state: Option<String>,
+    pub date: Option<String>,
+    pub run: Option<String>,
+    pub generated: Option<String>,
+    pub events: Option<u64>,
+}
+
+/// The header of a document and the body that follows it, or `None` when the header is
+/// missing or unreadable. It imposes nothing: `check_doc` is what judges a header.
+pub fn read_header(text: &str) -> Option<(DocHeader, &str)> {
+    let (yaml, body, _) = armadai_model::split_frontmatter(text)?;
+    Some((armadai_model::yaml::from_str(yaml).ok()?, body))
+}
+
+/// The first `# ` line of the body, else the file name.
+pub fn title(text: &str, file_name: &str) -> String {
+    let body = armadai_model::split_frontmatter(text).map_or(text, |(_, body, _)| body);
+    body.lines()
+        .find_map(|l| l.strip_prefix("# "))
+        .map_or_else(|| file_name.to_string(), |t| t.trim().to_string())
+}
+
+/// Text for a Markdown link text, title or heading: `\`, `[`, `]` and `<` escaped.
+pub fn escape_md(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '\\' | '[' | ']' | '<') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A Markdown link target: a path with a space, a parenthesis, `<` or `>` goes between `<`
+/// and `>`, with `\`, `<` and `>` escaped inside.
+pub fn link_target(path: &str) -> String {
+    if path.contains([' ', '(', ')', '<', '>']) {
+        let mut inner = String::new();
+        for c in path.chars() {
+            if matches!(c, '\\' | '<' | '>') {
+                inner.push('\\');
+            }
+            inner.push(c);
+        }
+        format!("<{inner}>")
+    } else {
+        path.to_string()
+    }
+}
+
 /// The compiled `docs.exclude` patterns.
 pub struct Excludes(Vec<Pattern>);
 
@@ -226,5 +284,47 @@ mod tests {
         for p in ["", "a**", "***", "[a", "a[b", "{a,b}"] {
             assert!(armadai_model::docs_exclude_problem(p).is_some(), "{p:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    #[test]
+    fn read_header_cases() {
+        let (h, body) = read_header(
+            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\nsurprise: yes\n---\n# T\n",
+        )
+        .unwrap();
+        assert_eq!(
+            h,
+            DocHeader {
+                doc_type: Some("run".into()),
+                kind: Some("plan".into()),
+                lot: Some("menu".into()),
+                state: Some("final".into()),
+                date: Some("2026-12-18".into()),
+                run: Some("deliver#menu".into()),
+                generated: Some("armadai".into()),
+                events: Some(142),
+            }
+        );
+        assert_eq!(body, "# T\n");
+        assert!(read_header("# no header\n").is_none());
+        assert!(read_header("---\ntype: [unclosed\n---\nbody\n").is_none());
+    }
+
+    #[test]
+    fn title_cases() {
+        assert_eq!(
+            title("---\ntype: team\n---\n\n\n# Plan A\n\ntext\n", "a.md"),
+            "Plan A"
+        );
+        assert_eq!(title("no title here\n", "a.md"), "a.md");
+        assert_eq!(title("## Not a title\n", "a.md"), "a.md");
+        assert_eq!(link_target("a b.md"), "<a b.md>");
+        assert_eq!(link_target("a(b).md"), "<a(b).md>");
+        assert_eq!(link_target("a.md"), "a.md");
     }
 }

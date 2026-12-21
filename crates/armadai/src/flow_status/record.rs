@@ -297,6 +297,15 @@ fn record(raw: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Every event of one session log; a line that does not parse is skipped.
+pub fn read_log(path: &Path) -> Vec<FlowEvent> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +327,27 @@ mod tests {
             cwd,
             log_line(&ev).strip_suffix('\n').unwrap().to_string(),
         )
+    }
+
+    #[test]
+    fn read_log_skips_unreadable_lines() {
+        let ev = |ts| FlowEvent {
+            ts,
+            event: EventKind::Start,
+            agent_id: String::new(),
+            agent_type: "a".into(),
+            state: None,
+            command: None,
+            flow: None,
+            step: None,
+            lot: None,
+            reference: None,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.jsonl");
+        let text = format!("{}not json\n{}", log_line(&ev(10)), log_line(&ev(20)));
+        std::fs::write(&path, text).unwrap();
+        assert_eq!(read_log(&path), vec![ev(10), ev(20)]);
     }
 
     #[test]

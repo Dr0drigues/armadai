@@ -1,0 +1,811 @@
+//! `armadai docs`: the run sheets (`<docs.dir>/runs/<lot>.md`, rebuilt from the session
+//! records) and the index (`<docs.dir>/INDEX.md`) of the team documents.
+//!
+//! Everything is decided before the first write (`plan`): the files, then the questions,
+//! then the checks of the destinations. `--confirm-docs` alone is consent to replace what the
+//! command did not write or to write through a symbolic link; `--force` only lifts the
+//! `events` guard of a run sheet and appears in no conflict decision. Under `--check` nothing
+//! is asked and nothing is written.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, bail};
+use armadai_model::{DOC_TYPES, Docs, Project};
+
+use super::link_docs::{self, Consent};
+use crate::compile::docs_index::{IndexEntry, render_index};
+use crate::compile::run_sheet::{
+    Free, INITIAL_FREE, SessionRuns, free_text, group_by_lot, render_sheet, sheet_name,
+};
+use crate::docs::{Excludes, documents, read_header, title};
+use crate::flow_status::record::{log_path, read_log};
+use crate::flow_status::render::sessions;
+use crate::flow_status::runs::runs;
+
+const CONFIRM: &str = "run armadai docs in a terminal to confirm, or use --confirm-docs";
+const NO_DOCS: &str =
+    "armadai docs needs a docs block in .armadai/project.yaml (docs: {} turns it on)";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Element {
+    Sheet,
+    Index,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    /// To write; the text is what the line shows in parentheses.
+    Write(String),
+    UpToDate,
+    Kept(String),
+    NotWritten(String),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Planned {
+    pub element: Element,
+    /// Relative to the base (the folder holding the real `.armadai`).
+    pub rel: PathBuf,
+    /// Relative to `docs.dir`, as the line shows it.
+    pub shown: String,
+    pub content: String,
+    pub outcome: Outcome,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct DocsPlan {
+    pub files: Vec<Planned>,
+    /// Whole lines about a lot that has no sheet, with the lot name they are sorted on.
+    pub lot_lines: Vec<(String, String)>,
+    pub no_lot: usize,
+    pub unreadable: usize,
+    pub no_recording: bool,
+}
+
+fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// A path relative to `docs.dir`, with `/` whatever the platform.
+fn slashed(p: &Path) -> String {
+    p.components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn is_link(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn read_existing(path: &Path) -> anyhow::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("cannot read {}", path.display())),
+    }
+}
+
+fn generated(text: &str) -> bool {
+    read_header(text).is_some_and(|(h, _)| h.generated.as_deref() == Some("armadai"))
+}
+
+/// A file to write, with what it may still need before it is: consent for a link on the way
+/// (`at`), consent to replace a foreign index.
+struct Cand {
+    planned: Planned,
+    at: Option<PathBuf>,
+    foreign: bool,
+}
+
+/// Everything decided before any write; each question goes through `ask`, never under
+/// `--check` (`consent.dry_run`) and never without a terminal (`consent.interactive`).
+pub(crate) fn plan(
+    root: &Path,
+    base: &Path,
+    docs: &Docs,
+    project: &Project,
+    force: bool,
+    consent: Consent,
+    ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>,
+) -> anyhow::Result<DocsPlan> {
+    let dir = docs.dir().trim_end_matches('/');
+    let dir_abs = base.join(dir);
+    let excludes = Excludes::new(&docs.exclude)
+        .map_err(|(p, why)| anyhow::anyhow!("docs.exclude pattern {p} is refused: {why}"))?;
+
+    // one `runs()` call per session: the events of two sessions are never merged
+    let mut sessions_runs = Vec::new();
+    for (id, _) in sessions(root) {
+        let Some(path) = log_path(root, &id) else {
+            continue;
+        };
+        let events = read_log(&path);
+        let (Some(first), Some(last)) = (
+            events.iter().map(|e| e.ts).min(),
+            events.iter().map(|e| e.ts).max(),
+        ) else {
+            continue;
+        };
+        sessions_runs.push(SessionRuns {
+            id,
+            first,
+            last,
+            events: events.len(),
+            runs: runs(project, &events),
+        });
+    }
+    sessions_runs.sort_by(|a, b| (a.first, &a.id).cmp(&(b.first, &b.id)));
+    let (lots, no_lot) = group_by_lot(&sessions_runs);
+
+    // the documents on disk (relative to docs.dir, sorted)
+    let mut unreadable = 0;
+    let mut disk: BTreeMap<String, String> = BTreeMap::new();
+    for found in documents(&dir_abs, &excludes) {
+        let Ok(path) = found else {
+            unreadable += 1;
+            continue;
+        };
+        let rel = slashed(path.strip_prefix(&dir_abs).unwrap_or(&path));
+        match std::fs::read_to_string(&path) {
+            Ok(t) => {
+                disk.insert(rel, t);
+            }
+            Err(_) => unreadable += 1,
+        }
+    }
+    let run_docs: Vec<(String, String)> = disk
+        .iter()
+        .filter_map(|(rel, t)| Some((rel.clone(), read_header(t)?.0.run?)))
+        .collect();
+
+    let mut cands: Vec<Cand> = Vec::new();
+    let mut lot_lines = Vec::new();
+    let no_recording = sessions_runs.is_empty();
+    let runs_dir = Path::new(dir).join("runs");
+
+    let names: Vec<(&str, Option<String>)> = lots
+        .iter()
+        .map(|l| (l.lot.as_str(), sheet_name(&l.lot)))
+        .collect();
+    for lot in &lots {
+        let Some(name) = sheet_name(&lot.lot) else {
+            lot_lines.push((lot.lot.clone(), format!(
+                "docs: run sheet for lot {}: not-written (a lot must start with a letter or a digit to name a sheet)",
+                lot.lot
+            )));
+            continue;
+        };
+        let same: Vec<&str> = names
+            .iter()
+            .filter(|(l, n)| *l != lot.lot && n.as_deref() == Some(&name))
+            .map(|(l, _)| *l)
+            .collect();
+        if !same.is_empty() {
+            lot_lines.push((lot.lot.clone(), format!(
+                "docs: run sheet for lot {}: not-written (runs/{name} is also the sheet of lot {})",
+                lot.lot,
+                same.join(", ")
+            )));
+            continue;
+        }
+        let shown = format!("runs/{name}");
+        let rel = runs_dir.join(&name);
+        let abs = base.join(&rel);
+        let mut planned = Planned {
+            element: Element::Sheet,
+            rel,
+            shown: shown.clone(),
+            content: String::new(),
+            outcome: Outcome::UpToDate,
+        };
+        if is_link(&abs) {
+            planned.outcome = Outcome::NotWritten(format!(
+                "{shown} is a symbolic link; armadai docs does not write through it"
+            ));
+            cands.push(Cand {
+                planned,
+                at: None,
+                foreign: false,
+            });
+            continue;
+        }
+        let existing = read_existing(&abs)?;
+        let (free, moved) = match free_text(existing.as_deref()) {
+            Free::New => (INITIAL_FREE.to_string(), false),
+            Free::Kept(t) => (t, false),
+            Free::Moved(t) => (t, true),
+            Free::Damaged => {
+                planned.outcome = Outcome::NotWritten(
+                    "the free block markers are missing; restore them or delete the sheet".into(),
+                );
+                cands.push(Cand {
+                    planned,
+                    at: None,
+                    foreign: false,
+                });
+                continue;
+            }
+        };
+        planned.content = render_sheet(lot, &sessions_runs, &free, &run_docs);
+        let held = existing
+            .as_deref()
+            .filter(|t| generated(t))
+            .and_then(|t| read_header(t)?.0.events);
+        planned.outcome = match (&existing, held) {
+            (Some(_), Some(n)) if !force && (lot.events as u64) < n => Outcome::Kept(format!(
+                "local records hold {} events, the sheet rests on {n}; --force to replace it",
+                lot.events
+            )),
+            (Some(t), _) if *t == planned.content => Outcome::UpToDate,
+            _ if moved => Outcome::Write("hand-written text moved into the free block".into()),
+            _ => Outcome::Write(format!(
+                "{}, {}, {}",
+                plural(lot.flows.len(), "flow"),
+                plural(lot.flows.iter().map(|(_, r)| r.len()).sum(), "run"),
+                plural(lot.events, "event")
+            )),
+        };
+        let at = matches!(planned.outcome, Outcome::Write(_))
+            .then(|| link_docs::symlink_on_the_way(base, &runs_dir))
+            .flatten();
+        cands.push(Cand {
+            planned,
+            at,
+            foreign: false,
+        });
+    }
+
+    // sheets armadai docs wrote whose lot this machine has no record of: left as they are
+    if !no_recording && let Ok(entries) = std::fs::read_dir(base.join(&runs_dir)) {
+        let known: BTreeSet<String> = names.iter().filter_map(|(_, n)| n.clone()).collect();
+        let mut left: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
+            .filter(|(n, _)| n.ends_with(".md") && !known.contains(n))
+            .collect();
+        left.sort();
+        for (name, path) in left {
+            let ours = std::fs::read_to_string(&path).is_ok_and(|t| {
+                read_header(&t).is_some_and(|(h, _)| {
+                    h.generated.as_deref() == Some("armadai")
+                        && h.doc_type.as_deref() == Some("run")
+                })
+            });
+            if ours {
+                cands.push(Cand {
+                    planned: Planned {
+                        element: Element::Sheet,
+                        rel: runs_dir.join(&name),
+                        shown: format!("runs/{name}"),
+                        content: String::new(),
+                        outcome: Outcome::Kept("no local record of this lot".into()),
+                    },
+                    at: None,
+                    foreign: false,
+                });
+            }
+        }
+    }
+    cands.sort_by(|a, b| a.planned.shown.cmp(&b.planned.shown));
+    let mut gate = Gate {
+        consent,
+        ask,
+        dir,
+        linked: None,
+    };
+    // the sheets are final before the index lists them
+    for c in &mut cands {
+        finalize(base, &mut gate, c);
+    }
+
+    // the index lists what will be on disk once the sheets are written
+    let mut texts: BTreeMap<String, String> = disk;
+    texts.remove("INDEX.md");
+    for c in &cands {
+        let p = &c.planned;
+        if matches!(p.outcome, Outcome::Write(_) | Outcome::UpToDate)
+            && !excludes.excludes(Path::new(&p.shown))
+        {
+            texts.insert(p.shown.clone(), p.content.clone());
+        }
+    }
+    let mut entries = Vec::new();
+    for (rel, text) in &texts {
+        match read_header(text) {
+            Some((h, _)) if h.doc_type.as_deref() == Some("index") => {}
+            Some((h, _))
+                if h.doc_type
+                    .as_deref()
+                    .is_some_and(|t| DOC_TYPES.contains(&t)) =>
+            {
+                let file = rel.rsplit('/').next().unwrap_or(rel);
+                entries.push(IndexEntry {
+                    rel: rel.clone(),
+                    header: h,
+                    title: title(text, file),
+                });
+            }
+            _ => unreadable += 1,
+        }
+    }
+
+    let index_rel = Path::new(dir).join("INDEX.md");
+    let index_abs = base.join(&index_rel);
+    let existing = read_existing(&index_abs)?;
+    let foreign = existing.as_deref().is_some_and(|t| !generated(t));
+    if !(foreign && excludes.excludes(Path::new("INDEX.md"))) {
+        let mut planned = Planned {
+            element: Element::Index,
+            rel: index_rel,
+            shown: "INDEX.md".into(),
+            content: render_index(&entries),
+            outcome: Outcome::UpToDate,
+        };
+        let mut at = None;
+        if is_link(&index_abs) {
+            planned.outcome = Outcome::NotWritten(
+                "INDEX.md is a symbolic link; armadai docs does not write through it".into(),
+            );
+        } else if existing.as_deref() != Some(planned.content.as_str()) {
+            planned.outcome = Outcome::Write(plural(entries.len(), "document"));
+            at = link_docs::symlink_on_the_way(base, Path::new(dir));
+        }
+        let mut c = Cand {
+            planned,
+            at,
+            foreign,
+        };
+        finalize(base, &mut gate, &mut c);
+        cands.push(c);
+    }
+
+    Ok(DocsPlan {
+        files: cands.into_iter().map(|c| c.planned).collect(),
+        lot_lines,
+        no_lot,
+        unreadable,
+        no_recording,
+    })
+}
+
+/// The questions of one run: the link on the way (asked once for every file behind it), then
+/// a foreign index. `--force` is not a parameter on purpose.
+struct Gate<'a> {
+    consent: Consent,
+    ask: &'a mut dyn FnMut(&str) -> anyhow::Result<bool>,
+    dir: &'a str,
+    /// The answer to the link question, once asked.
+    linked: Option<bool>,
+}
+
+impl Gate<'_> {
+    fn asking(&self) -> bool {
+        !self.consent.dry_run && self.consent.interactive
+    }
+
+    /// `Err(reason)` when a file behind the link at `at` is not to be written.
+    fn link(&mut self, at: &Path) -> Result<(), String> {
+        if self.consent.confirm {
+            return Ok(());
+        }
+        // a link below docs.dir (the runs folder) names that folder; a link on docs.dir's own
+        // path names docs.dir
+        let below = !Path::new(self.dir).starts_with(at);
+        let dir = if below {
+            at.display().to_string()
+        } else {
+            self.dir.to_string()
+        };
+        if !self.asking() {
+            return Err(format!(
+                "{dir} is reached through a symbolic link at {}; {CONFIRM}",
+                at.display()
+            ));
+        }
+        let yes = match self.linked {
+            Some(a) => a,
+            None => {
+                let what = if below {
+                    "the run sheets"
+                } else {
+                    "the run sheets and the index"
+                };
+                let q = format!(
+                    "{dir} goes through a symbolic link at {}. Write {what} there?",
+                    at.display()
+                );
+                // an interrupted or failed question is a no
+                let a = (self.ask)(&q).unwrap_or(false);
+                self.linked = Some(a);
+                a
+            }
+        };
+        if yes {
+            Ok(())
+        } else {
+            Err("you answered no".into())
+        }
+    }
+
+    fn foreign(&mut self, rel: &Path) -> Result<(), String> {
+        if self.consent.confirm {
+            return Ok(());
+        }
+        if !self.asking() {
+            return Err("INDEX.md exists and was not written by armadai docs; --confirm-docs replaces it, or exclude it with docs.exclude".into());
+        }
+        let q = format!(
+            "{} exists and was not written by armadai docs. Replace it?",
+            rel.display()
+        );
+        if (self.ask)(&q).unwrap_or(false) {
+            Ok(())
+        } else {
+            Err("you answered no".into())
+        }
+    }
+}
+
+/// What a file that is still to be written needs first: consent for the link on the way, a
+/// destination `check_destination` accepts, consent to replace a foreign index.
+fn finalize(base: &Path, gate: &mut Gate, c: &mut Cand) {
+    if !matches!(c.planned.outcome, Outcome::Write(_)) {
+        return;
+    }
+    let mut trust = PathBuf::from(".");
+    if let Some(at) = &c.at {
+        if let Err(why) = gate.link(at) {
+            c.planned.outcome = Outcome::NotWritten(why);
+            return;
+        }
+        let folder = match c.planned.element {
+            Element::Sheet => Path::new(gate.dir).join("runs"),
+            Element::Index => PathBuf::from(gate.dir),
+        };
+        trust = crate::linker::manifest::resolve_real(base, &folder);
+    }
+    if let Err(e) = crate::compile::check_destination(base, &trust, &c.planned.rel) {
+        c.planned.outcome = Outcome::NotWritten(e.to_string());
+        return;
+    }
+    if c.foreign
+        && let Err(why) = gate.foreign(&c.planned.rel)
+    {
+        c.planned.outcome = Outcome::NotWritten(why);
+    }
+}
+
+/// Writes every file decided `Write`: the sheets, then the index. `runs/` is created here,
+/// with the first sheet.
+pub(crate) fn write(plan: &DocsPlan, base: &Path) -> anyhow::Result<()> {
+    for f in &plan.files {
+        if matches!(f.outcome, Outcome::Write(_)) {
+            crate::compile::patch::write_atomic(&base.join(&f.rel), &f.content)?;
+        }
+    }
+    Ok(())
+}
+
+/// The stdout lines, and the number of differences for `--check`: a file that would be
+/// written or is not written. `kept`, up to date, the lots without a sheet and the counts are
+/// not differences.
+pub(crate) fn lines(plan: &DocsPlan, check: bool) -> (Vec<String>, usize) {
+    let mut out = Vec::new();
+    let mut diffs = 0;
+    if plan.no_recording {
+        out.push("docs: no recording found under .armadai/state/claude: run sheets are not written or checked".to_string());
+    }
+    let line = |p: &Planned| {
+        let what = match p.element {
+            Element::Sheet => "run sheet",
+            Element::Index => "index",
+        };
+        let how = match &p.outcome {
+            Outcome::Write(d) => format!("{} ({d})", if check { "would write" } else { "written" }),
+            Outcome::UpToDate => "up-to-date".to_string(),
+            Outcome::Kept(r) => format!("kept ({r})"),
+            Outcome::NotWritten(r) => format!("not-written ({r})"),
+        };
+        format!("docs: {what} {}: {how}", p.shown)
+    };
+    let (sheets, index): (Vec<&Planned>, Vec<&Planned>) =
+        plan.files.iter().partition(|p| p.element == Element::Sheet);
+    out.extend(sheets.iter().map(|p| line(p)));
+    let mut lot_lines = plan.lot_lines.clone();
+    lot_lines.sort();
+    out.extend(lot_lines.into_iter().map(|(_, l)| l));
+    out.extend(index.iter().map(|p| line(p)));
+    diffs += plan
+        .files
+        .iter()
+        .filter(|p| matches!(p.outcome, Outcome::Write(_) | Outcome::NotWritten(_)))
+        .count();
+    if plan.unreadable > 0 {
+        out.push(if plan.unreadable == 1 {
+            "docs: 1 document has no readable header and is not indexed (armadai validate lists them)".to_string()
+        } else {
+            format!(
+                "docs: {} documents have no readable header and are not indexed (armadai validate lists them)",
+                plan.unreadable
+            )
+        });
+    }
+    if plan.no_lot > 0 {
+        out.push(if plan.no_lot == 1 {
+            "docs: 1 run has no lot and is left out of the run sheets (start delegations with [flow/step#lot])".to_string()
+        } else {
+            format!(
+                "docs: {} runs have no lot and are left out of the run sheets (start delegations with [flow/step#lot])",
+                plan.no_lot
+            )
+        });
+    }
+    (out, diffs)
+}
+
+pub fn execute(check: bool, force: bool, confirm_docs: bool) -> anyhow::Result<()> {
+    use std::io::{IsTerminal, Write as _};
+    let (root, _view, project) = super::link::load_project()?;
+    let Some(docs) = &project.manifest.docs else {
+        bail!(NO_DOCS);
+    };
+    let base = link_docs::base_of(&root)?;
+    // the records live where the hooks wrote them: the same root `flow status` reads
+    let records = crate::claude_adapter::policy_gate::resolve_project(&std::env::current_dir()?)
+        .unwrap_or_else(|| root.clone());
+    let consent = Consent {
+        confirm: confirm_docs,
+        dry_run: check,
+        interactive: std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
+    };
+    // `--force` is no consent here; the default answer is no
+    let mut ask = |q: &str| -> anyhow::Result<bool> {
+        Ok(dialoguer::Confirm::new()
+            .with_prompt(q)
+            .default(false)
+            .interact()?)
+    };
+    let plan = plan(&records, &base, docs, &project, force, consent, &mut ask)?;
+    if !check {
+        write(&plan, &base)?;
+    }
+    let (out, diffs) = lines(&plan, check);
+    for l in out {
+        println!("{l}");
+    }
+    if check && diffs > 0 {
+        eprintln!(
+            "docs: {}",
+            if diffs == 1 {
+                "1 file is different or missing (run armadai docs to write it)".to_string()
+            } else {
+                format!("{diffs} files are different or missing (run armadai docs to write them)")
+            }
+        );
+        std::io::stdout().flush()?;
+        // like `pack test`: the lines are the answer, `Error:` would prefix a validated text
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    const LINK_Q: &str =
+        "docs/team goes through a symbolic link at docs. Write the run sheets and the index there?";
+    const FOREIGN_Q: &str =
+        "docs/team/INDEX.md exists and was not written by armadai docs. Replace it?";
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        root: PathBuf,
+        project: Project,
+    }
+
+    /// A project with one marked session (so there is a sheet), `docs` a link to `real`, and a
+    /// hand-written index behind it: two files, both behind the link, one of them foreign.
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("p");
+        let a = root.join(".armadai");
+        std::fs::create_dir_all(a.join("agents")).unwrap();
+        std::fs::create_dir_all(a.join("flows")).unwrap();
+        std::fs::create_dir_all(a.join("state/claude")).unwrap();
+        std::fs::write(a.join("project.yaml"), "schema_version: 1\ndocs: {}\n").unwrap();
+        std::fs::write(
+            a.join("agents/dev.md"),
+            "---\ndescription: d\ndocs: write\n---\nB\n",
+        )
+        .unwrap();
+        std::fs::write(
+            a.join("flows/deliver.yaml"),
+            "steps:\n  build: { agent: dev }\n",
+        )
+        .unwrap();
+        let line = |v: serde_json::Value| format!("{v}\n");
+        let log = line(serde_json::json!({"ts": 1_797_585_300u64, "event": "mark",
+            "agent_type": "dev", "flow": "deliver", "step": "build", "lot": "menu"}))
+            + &line(serde_json::json!({"ts": 1_797_585_301u64, "event": "start",
+                "agent_id": "b1", "agent_type": "dev"}))
+            + &line(serde_json::json!({"ts": 1_797_585_330u64, "event": "stop",
+                "agent_id": "b1", "agent_type": "dev"}));
+        std::fs::write(a.join("state/claude/s1.jsonl"), log).unwrap();
+        std::fs::create_dir_all(root.join("real/team")).unwrap();
+        std::fs::write(root.join("real/team/INDEX.md"), "mine\n").unwrap();
+        std::os::unix::fs::symlink("real", root.join("docs")).unwrap();
+        let (project, _) = armadai_model::load_checked(&root).unwrap();
+        Fixture {
+            _dir: dir,
+            root,
+            project,
+        }
+    }
+
+    fn plan_with(
+        f: &Fixture,
+        consent: Consent,
+        ask: &mut dyn FnMut(&str) -> anyhow::Result<bool>,
+    ) -> DocsPlan {
+        let docs = f.project.manifest.docs.as_ref().unwrap();
+        plan(&f.root, &f.root, docs, &f.project, false, consent, ask).unwrap()
+    }
+
+    fn terminal() -> Consent {
+        Consent {
+            interactive: true,
+            ..Consent::default()
+        }
+    }
+
+    fn never(q: &str) -> anyhow::Result<bool> {
+        panic!("no question was expected, got: {q}")
+    }
+
+    fn outcomes(p: &DocsPlan) -> Vec<(&str, &Outcome)> {
+        p.files
+            .iter()
+            .map(|f| (f.shown.as_str(), &f.outcome))
+            .collect()
+    }
+
+    fn no() -> Outcome {
+        Outcome::NotWritten("you answered no".into())
+    }
+
+    #[test]
+    fn questions_go_through_ask() {
+        let f = fixture();
+        // yes to both: each question once, the link first, whatever the number of files
+        let mut asked = Vec::new();
+        let p = plan_with(&f, terminal(), &mut |q| {
+            asked.push(q.to_string());
+            Ok(true)
+        });
+        assert_eq!(asked, [LINK_Q, FOREIGN_Q]);
+        assert!(
+            matches!(
+                outcomes(&p)[..],
+                [
+                    ("runs/menu.md", Outcome::Write(_)),
+                    ("INDEX.md", Outcome::Write(_))
+                ]
+            ),
+            "{:?}",
+            outcomes(&p)
+        );
+        // no to the link: every file behind it is not written, and the index is not asked about
+        let mut asked = Vec::new();
+        let p = plan_with(&f, terminal(), &mut |q| {
+            asked.push(q.to_string());
+            Ok(false)
+        });
+        assert_eq!(asked, [LINK_Q]);
+        assert_eq!(outcomes(&p), [("runs/menu.md", &no()), ("INDEX.md", &no())]);
+        // yes to the link, no to the index
+        let mut asked = Vec::new();
+        let p = plan_with(&f, terminal(), &mut |q| {
+            asked.push(q.to_string());
+            Ok(q == LINK_Q)
+        });
+        assert_eq!(asked, [LINK_Q, FOREIGN_Q]);
+        assert!(matches!(
+            outcomes(&p)[0],
+            ("runs/menu.md", Outcome::Write(_))
+        ));
+        assert_eq!(outcomes(&p)[1], ("INDEX.md", &no()));
+        // an interrupted question is a no
+        let p = plan_with(&f, terminal(), &mut |_| anyhow::bail!("interrupted"));
+        assert_eq!(outcomes(&p), [("runs/menu.md", &no()), ("INDEX.md", &no())]);
+        // an interrupted question about the index is a no too
+        let p = plan_with(&f, terminal(), &mut |q| {
+            if q == LINK_Q {
+                Ok(true)
+            } else {
+                anyhow::bail!("interrupted")
+            }
+        });
+        assert_eq!(outcomes(&p)[1], ("INDEX.md", &no()));
+    }
+
+    #[test]
+    fn a_link_on_the_runs_folder_names_that_folder() {
+        let f = fixture();
+        // only `docs/team/runs` is a link: the index is not behind it
+        std::fs::remove_file(f.root.join("docs")).unwrap();
+        std::fs::create_dir_all(f.root.join("docs/team")).unwrap();
+        std::fs::create_dir_all(f.root.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink("../../elsewhere", f.root.join("docs/team/runs")).unwrap();
+        let mut asked = Vec::new();
+        let p = plan_with(&f, terminal(), &mut |q| {
+            asked.push(q.to_string());
+            Ok(false)
+        });
+        assert_eq!(
+            asked,
+            [
+                "docs/team/runs goes through a symbolic link at docs/team/runs. Write the run sheets there?"
+            ]
+        );
+        assert_eq!(outcomes(&p)[0], ("runs/menu.md", &no()));
+        let p = plan_with(&f, Consent::default(), &mut never);
+        assert_eq!(
+            outcomes(&p)[0],
+            (
+                "runs/menu.md",
+                &Outcome::NotWritten("docs/team/runs is reached through a symbolic link at docs/team/runs; run armadai docs in a terminal to confirm, or use --confirm-docs".into())
+            )
+        );
+    }
+
+    #[test]
+    fn nothing_is_asked_without_a_terminal_or_under_check() {
+        let f = fixture();
+        let why = "docs/team is reached through a symbolic link at docs; run armadai docs in a terminal to confirm, or use --confirm-docs";
+        let want = [
+            ("runs/menu.md", Outcome::NotWritten(why.into())),
+            ("INDEX.md", Outcome::NotWritten(why.into())),
+        ];
+        for consent in [
+            Consent::default(),
+            Consent {
+                dry_run: true,
+                interactive: true,
+                ..Consent::default()
+            },
+        ] {
+            let p = plan_with(&f, consent, &mut never);
+            let got: Vec<_> = outcomes(&p)
+                .into_iter()
+                .map(|(s, o)| (s, o.clone()))
+                .collect();
+            assert_eq!(got, want, "{consent:?}");
+        }
+    }
+
+    #[test]
+    fn check_with_confirm_docs_accepts_without_asking() {
+        let f = fixture();
+        let c = Consent {
+            confirm: true,
+            dry_run: true,
+            interactive: true,
+        };
+        let p = plan_with(&f, c, &mut never);
+        assert!(
+            matches!(
+                outcomes(&p)[..],
+                [
+                    ("runs/menu.md", Outcome::Write(_)),
+                    ("INDEX.md", Outcome::Write(_))
+                ]
+            ),
+            "{:?}",
+            outcomes(&p)
+        );
+    }
+}

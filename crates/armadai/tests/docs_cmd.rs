@@ -1,0 +1,953 @@
+//! `armadai docs`: the run sheets rebuilt from the session records, and the index of the team
+//! documents. Black box (the real binary, no terminal, so every question is "no terminal"):
+//! the questions themselves are unit tests of `cli::docs`.
+
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+
+const DELIVER: &str = "steps:\n  design: { agent: architect }\n  build: { agent: dev }\n  guard: { agent: qa, states: [approved, rejected] }\nlinks:\n  - { from: design, to: build }\n  - { from: build, to: guard }\n  - { from: guard, to: build, when: rejected }\n";
+const SHIP: &str = "steps:\n  release: { agent: rel }\n";
+
+/// 2026-12-18 09:15:00 UTC
+const T0: u64 = 1_797_585_300;
+
+const SHEET: &str = "docs/team/runs/menu.md";
+const INDEX: &str = "docs/team/INDEX.md";
+const NO_TERMINAL_INDEX: &str = "docs: index INDEX.md: not-written (INDEX.md exists and was not written by armadai docs; --confirm-docs replaces it, or exclude it with docs.exclude)";
+const NO_RECORD: &str =
+    "docs: no recording found under .armadai/state/claude: run sheets are not written or checked\n";
+const FREE_NOTE: &str =
+    "Notes of the team: kept as written when `armadai docs` regenerates this sheet.";
+
+struct Env {
+    dir: tempfile::TempDir,
+}
+
+struct Out {
+    code: Option<i32>,
+    out: String,
+    err: String,
+}
+
+impl Env {
+    fn with(manifest: &str) -> Env {
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env { dir };
+        std::fs::create_dir_all(env.root().join(".git")).unwrap();
+        std::fs::create_dir_all(env.dir.path().join("config")).unwrap();
+        env.write(".armadai/project.yaml", manifest);
+        for a in ["architect", "dev", "qa", "rel"] {
+            env.write(
+                &format!(".armadai/agents/{a}.md"),
+                "---\ndescription: d\ndocs: write\n---\nB\n",
+            );
+        }
+        env.write(".armadai/flows/deliver.yaml", DELIVER);
+        env.write(".armadai/flows/ship.yaml", SHIP);
+        env
+    }
+
+    /// A project with `docs: {}`.
+    fn new() -> Env {
+        Env::with("schema_version: 1\ndocs: {}\n")
+    }
+
+    fn root(&self) -> PathBuf {
+        self.dir.path().join("project")
+    }
+
+    fn write(&self, rel: &str, text: &str) {
+        let p = self.root().join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+
+    fn read(&self, rel: &str) -> String {
+        std::fs::read_to_string(self.root().join(rel)).unwrap()
+    }
+
+    fn exists(&self, rel: &str) -> bool {
+        self.root().join(rel).symlink_metadata().is_ok()
+    }
+
+    /// A session log made of the given JSON lines.
+    fn log(&self, session: &str, text: &str) {
+        self.write(&format!(".armadai/state/claude/{session}.jsonl"), text);
+    }
+
+    /// `armadai docs <args>` from `cwd`, isolated.
+    fn run_in(&self, cwd: &Path, args: &[&str]) -> Out {
+        let out = Command::cargo_bin("armadai")
+            .unwrap()
+            .current_dir(cwd)
+            .env("ARMADAI_CONFIG_DIR", self.dir.path().join("config"))
+            .env("CLAUDE_CONFIG_DIR", self.dir.path().join("claude"))
+            .env("HOME", self.dir.path())
+            .env("NO_COLOR", "1")
+            .args(args)
+            .timeout(std::time::Duration::from_secs(20))
+            .output()
+            .unwrap();
+        Out {
+            code: out.status.code(),
+            out: String::from_utf8_lossy(&out.stdout).into_owned(),
+            err: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }
+    }
+
+    fn docs(&self, args: &[&str]) -> Out {
+        let mut a = vec!["docs"];
+        a.extend_from_slice(args);
+        self.run_in(&self.root(), &a)
+    }
+}
+
+/// One delegation: a marker, then the sub-agent's start and stop (3 events).
+fn step(t: u64, flow: &str, step: &str, lot: Option<&str>, agent: &str, id: &str) -> String {
+    step_with(t, flow, step, lot, agent, id, None, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn step_with(
+    t: u64,
+    flow: &str,
+    step: &str,
+    lot: Option<&str>,
+    agent: &str,
+    id: &str,
+    state: Option<&str>,
+    reference: Option<&str>,
+) -> String {
+    let mut mark = serde_json::json!({"ts": t, "event": "mark", "agent_type": agent,
+        "flow": flow, "step": step});
+    if let Some(l) = lot {
+        mark["lot"] = l.into();
+    }
+    let start = serde_json::json!({"ts": t + 1, "event": "start", "agent_id": id,
+        "agent_type": agent});
+    let stop = serde_json::json!({"ts": t + 30, "event": "stop", "agent_id": id,
+        "agent_type": agent, "state": state, "ref": reference});
+    format!("{mark}\n{start}\n{stop}\n")
+}
+
+/// An unmarked run: only a start and a stop (2 events).
+fn unmarked(t: u64, agent: &str, id: &str) -> String {
+    let start = serde_json::json!({"ts": t, "event": "start", "agent_id": id, "agent_type": agent});
+    let stop =
+        serde_json::json!({"ts": t + 30, "event": "stop", "agent_id": id, "agent_type": agent});
+    format!("{start}\n{stop}\n")
+}
+
+/// Lot `menu`: two flows, three runs, two sessions, 15 events.
+fn menu(env: &Env) {
+    let mut s1 = step(T0, "deliver", "design", Some("menu"), "architect", "a1");
+    s1 += &step_with(
+        T0 + 40,
+        "deliver",
+        "build",
+        Some("menu"),
+        "dev",
+        "b1",
+        None,
+        Some("feature/menu"),
+    );
+    s1 += &step_with(
+        T0 + 100,
+        "deliver",
+        "guard",
+        Some("menu"),
+        "qa",
+        "c1",
+        Some("approved"),
+        None,
+    );
+    s1 += &step(T0 + 200, "ship", "release", Some("menu"), "rel", "d1");
+    env.log("3f2a9c11", &s1);
+    // a line that is no event: read as nothing, and not counted
+    let s2 = step(
+        T0 + 7200,
+        "deliver",
+        "design",
+        Some("menu"),
+        "architect",
+        "e1",
+    ) + "not json\n";
+    env.log("b81d40aa", &s2);
+}
+
+const MENU_SHEET: &str = "---
+type: run
+lot: menu
+state: draft
+generated: armadai
+events: 15
+---
+
+# Runs of lot menu
+
+<!-- armadai:free:start -->
+Notes of the team: kept as written when `armadai docs` regenerates this sheet.
+<!-- armadai:free:end -->
+
+## deliver: in progress
+
+### Session 3f2a9c (2026-12-18 09:15:00 to 2026-12-18 09:18:50 UTC)
+
+| Step | Agent | Mark | State | REF |
+|---|---|---|---|---|
+| design | architect | done | done |  |
+| build | dev | done | done | feature/menu |
+| guard | qa | done | approved |  |
+
+| Time (UTC) | From | To | State |
+|---|---|---|---|
+| 2026-12-18 09:15:41 | design | build | done |
+| 09:16:41 | build | guard | done |
+
+### Session b81d40 (2026-12-18 11:15:00 to 2026-12-18 11:15:30 UTC)
+
+| Step | Agent | Mark | State | REF |
+|---|---|---|---|---|
+| design | architect | done | done |  |
+| build | dev | pending |  |  |
+| guard | qa | pending |  |  |
+
+## ship: finished
+
+### Session 3f2a9c (2026-12-18 09:15:00 to 2026-12-18 09:18:50 UTC)
+
+| Step | Agent | Mark | State | REF |
+|---|---|---|---|---|
+| release | rel | done | done |  |
+";
+
+// ---------------------------------------------------------------------------------------------
+// refusals
+
+#[test]
+fn without_docs_it_refuses_and_writes_nothing() {
+    let env = Env::with("schema_version: 1\n");
+    menu(&env);
+    let o = env.docs(&[]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(1),
+            "",
+            "Error: armadai docs needs a docs block in .armadai/project.yaml (docs: {} turns it on)\n"
+        )
+    );
+    assert!(!env.exists("docs"));
+}
+
+#[test]
+fn an_invalid_project_exits_1_like_link() {
+    let env = Env::with("schema_version: 1\ndocs: {}\ncoordinator: nobody\n");
+    let o = env.docs(&[]);
+    assert_eq!((o.code, o.out.as_str()), (Some(1), ""));
+    assert!(
+        o.err
+            .ends_with("Error: the project is invalid; nothing was written\n"),
+        "{}",
+        o.err
+    );
+    assert!(!env.exists("docs"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// run sheets
+
+#[test]
+fn it_writes_the_sheet_of_a_marked_lot() {
+    let env = Env::new();
+    menu(&env);
+    let o = env.docs(&[]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(0),
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+             docs: index INDEX.md: written (1 document)\n",
+            ""
+        )
+    );
+    assert_eq!(env.read(SHEET), MENU_SHEET);
+}
+
+#[test]
+fn a_second_run_is_up_to_date_and_keeps_the_free_block() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    let noted = env
+        .read(SHEET)
+        .replace(FREE_NOTE, "my own notes\nsecond line");
+    env.write(SHEET, &noted);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/menu.md: up-to-date\ndocs: index INDEX.md: up-to-date\n"
+    );
+    assert_eq!(env.read(SHEET), noted);
+    // a new event changes the sheet; the free block comes back as written
+    env.log(
+        "c0ffee00",
+        &step(T0 + 9000, "ship", "release", Some("menu"), "rel", "f1"),
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/menu.md: written (2 flows, 4 runs, 18 events)\n\
+         docs: index INDEX.md: up-to-date\n"
+    );
+    let text = env.read(SHEET);
+    assert!(
+        text.contains(
+            "<!-- armadai:free:start -->\nmy own notes\nsecond line\n<!-- armadai:free:end -->"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("events: 18\n"), "{text}");
+}
+
+#[test]
+fn two_sessions_are_never_merged_by_the_command() {
+    let env = Env::new();
+    // the same flow and lot in two sessions: two blocks, each with its own steps
+    env.log(
+        "aaaaaa11",
+        &step(T0, "deliver", "design", Some("menu"), "architect", "a1"),
+    );
+    env.log(
+        "bbbbbb22",
+        &step(T0 + 500, "deliver", "build", Some("menu"), "dev", "b1"),
+    );
+    env.docs(&[]);
+    let text = env.read(SHEET);
+    assert_eq!(text.matches("### Session ").count(), 2, "{text}");
+    assert!(
+        text.contains("### Session aaaaaa (2026-12-18 09:15:00 to 2026-12-18 09:15:30 UTC)\n\n| Step | Agent | Mark | State | REF |\n|---|---|---|---|---|\n| design | architect | done | done |  |\n| build | dev | pending |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("### Session bbbbbb (2026-12-18 09:23:20 to 2026-12-18 09:23:50 UTC)\n\n| Step | Agent | Mark | State | REF |\n|---|---|---|---|---|\n| design | architect | pending |"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_hand_written_sheet_is_moved_once() {
+    let env = Env::new();
+    menu(&env);
+    env.write(
+        SHEET,
+        "---\ntype: run\nlot: menu\nstate: draft\n---\n\n# Old sheet\n\nwritten by hand\n",
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (hand-written text moved into the free block)"
+    );
+    let text = env.read(SHEET);
+    let want = "<!-- armadai:free:start -->\n```yaml\ntype: run\nlot: menu\nstate: draft\n```\n\n\n# Old sheet\n\nwritten by hand\n<!-- armadai:free:end -->";
+    assert!(text.contains(want), "{text}");
+    assert!(text.starts_with(
+        "---\ntype: run\nlot: menu\nstate: draft\ngenerated: armadai\nevents: 15\n---\n"
+    ));
+    // the second run keeps it as it is, and does not move it again
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: up-to-date"
+    );
+    assert_eq!(env.read(SHEET), text);
+}
+
+#[test]
+fn the_events_guard() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    // a sheet that rests on more events than the records of this machine hold
+    let rich = env
+        .read(SHEET)
+        .replace("events: 15\n", "events: 142\n")
+        .replace(FREE_NOTE, "kept notes");
+    env.write(SHEET, &rich);
+    let o = env.docs(&[]);
+    assert_eq!(
+        (o.code, o.out.lines().next().unwrap()),
+        (
+            Some(0),
+            "docs: run sheet runs/menu.md: kept (local records hold 15 events, the sheet rests on 142; --force to replace it)"
+        )
+    );
+    assert_eq!(env.read(SHEET), rich);
+    // a kept sheet is no difference for --check
+    let o = env.docs(&["--check"]);
+    assert_eq!((o.code, o.err.as_str()), (Some(0), ""));
+    // --force replaces it, the free block stays
+    let o = env.docs(&["--force"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)"
+    );
+    let text = env.read(SHEET);
+    assert_eq!(text, MENU_SHEET.replace(FREE_NOTE, "kept notes"));
+    // equal counts are no guard (the sheet is up to date)
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: up-to-date"
+    );
+}
+
+#[test]
+fn a_sheet_without_a_local_record_of_its_lot_is_kept() {
+    let env = Env::new();
+    menu(&env);
+    let other = MENU_SHEET
+        .replace("lot: menu", "lot: gone")
+        .replace("lot menu", "lot gone");
+    env.write("docs/team/runs/gone.md", &other);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().collect::<Vec<_>>()[..2],
+        [
+            "docs: run sheet runs/gone.md: kept (no local record of this lot)",
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)",
+        ]
+    );
+    assert_eq!(env.read("docs/team/runs/gone.md"), other);
+}
+
+#[test]
+fn damaged_markers_are_not_written() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    let good = env.read(SHEET);
+    let end = "<!-- armadai:free:end -->";
+    let start = "<!-- armadai:free:start -->";
+    let damaged = [
+        good.replace(&format!("{start}\n"), ""),
+        good.replace(&format!("{end}\n"), ""),
+        good.replace(start, "@@")
+            .replace(end, start)
+            .replace("@@", end),
+        good.replace(start, &format!("{start}\n{start}")),
+    ];
+    for text in damaged {
+        env.write(SHEET, &text);
+        // a new event so that the sheet would change
+        env.log(
+            "c0ffee00",
+            &step(T0 + 9000, "ship", "release", Some("menu"), "rel", "f1"),
+        );
+        let o = env.docs(&[]);
+        assert_eq!(
+            o.out.lines().next().unwrap(),
+            "docs: run sheet runs/menu.md: not-written (the free block markers are missing; restore them or delete the sheet)"
+        );
+        assert_eq!(env.read(SHEET), text);
+        std::fs::remove_file(env.root().join(".armadai/state/claude/c0ffee00.jsonl")).unwrap();
+    }
+}
+
+#[test]
+fn sheetless_lot_lines_sort_on_the_lot_name() {
+    let env = Env::new();
+    let mut log = step(T0, "deliver", "design", Some("-a"), "architect", "a1");
+    log += &step(
+        T0 + 100,
+        "deliver",
+        "design",
+        Some("-a-b"),
+        "architect",
+        "a2",
+    );
+    env.log("s1", &log);
+    let o = env.docs(&[]);
+    let lots: Vec<&str> = o
+        .out
+        .lines()
+        .filter_map(|l| l.strip_prefix("docs: run sheet for lot "))
+        .map(|l| l.split(':').next().unwrap())
+        .collect();
+    assert_eq!(lots, ["-a", "-a-b"]);
+}
+
+#[test]
+fn lots_that_cannot_name_a_sheet_get_none() {
+    let env = Env::new();
+    let mut log = step(T0, "deliver", "design", Some("Y2"), "architect", "a1");
+    log += &step(T0 + 100, "deliver", "design", Some("y2"), "architect", "a2");
+    log += &step(T0 + 200, "deliver", "design", Some("-x"), "architect", "a3");
+    env.log("s1", &log);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet for lot -x: not-written (a lot must start with a letter or a digit to name a sheet)\n\
+         docs: run sheet for lot Y2: not-written (runs/y2.md is also the sheet of lot y2)\n\
+         docs: run sheet for lot y2: not-written (runs/y2.md is also the sheet of lot Y2)\n\
+         docs: index INDEX.md: written (0 documents)\n"
+    );
+    assert!(!env.exists("docs/team/runs"));
+}
+
+#[test]
+fn runs_without_a_lot_are_reported() {
+    let env = Env::new();
+    env.log("s1", &unmarked(T0, "architect", "a1"));
+    env.log("s2", &unmarked(T0 + 500, "architect", "a2"));
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: index INDEX.md: written (0 documents)\n\
+         docs: 2 runs have no lot and are left out of the run sheets (start delegations with [flow/step#lot])\n"
+    );
+    env.log("s2", "");
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: index INDEX.md: up-to-date\n\
+         docs: 1 run has no lot and is left out of the run sheets (start delegations with [flow/step#lot])\n"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// the index
+
+const PLAN_DOC: &str = "---\ntype: deliverable\nkind: plan\ndate: 2026-12-18\nlot: menu\nstate: final\nrun: deliver#menu\n---\n\n# Plan of the menu\n";
+const SPEC_DOC: &str = "---\ntype: deliverable\nkind: analysis\nstate: draft\n---\n\n# Analysis\n";
+const BARE_DOC: &str = "---\ntype: deliverable\nstate: final\n---\nno title here\n";
+
+fn documents(env: &Env) {
+    env.write("docs/team/2026-12-18-menu-plan.md", PLAN_DOC);
+    env.write("docs/team/analysis.md", SPEC_DOC);
+    env.write("docs/team/bare.md", BARE_DOC);
+    env.write(
+        "docs/team/team.md",
+        "---\ntype: team\nstate: final\n---\n\n# The team\n",
+    );
+    env.write("docs/team/old/skipped.md", PLAN_DOC);
+    env.write("docs/team/noheader.md", "nothing\n");
+}
+
+const INDEX_WITH_DOCS: &str = "---
+type: index
+state: final
+generated: armadai
+---
+
+# Index
+
+## Deliverables
+
+### analysis
+
+- [analysis.md](analysis.md): Analysis (draft)
+
+### plan
+
+- [2026-12-18-menu-plan.md](2026-12-18-menu-plan.md): Plan of the menu (2026-12-18, lot menu, final)
+
+### (no kind)
+
+- [bare.md](bare.md): bare.md (final)
+
+## Runs
+
+- [runs/menu.md](runs/menu.md): Runs of lot menu (lot menu, draft)
+
+## Team
+
+- [team.md](team.md): The team (final)
+";
+
+#[test]
+fn the_index_is_written_and_stable() {
+    let env = Env::with("schema_version: 1\ndocs: { exclude: [old] }\n");
+    menu(&env);
+    documents(&env);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+         docs: index INDEX.md: written (5 documents)\n\
+         docs: 1 document has no readable header and is not indexed (armadai validate lists them)\n"
+    );
+    assert_eq!(env.read(INDEX), INDEX_WITH_DOCS);
+    // the sheet links the deliverable whose `run` names this flow and lot
+    assert!(
+        env.read(SHEET).contains(
+            "\nDocuments of this run: [2026-12-18-menu-plan.md](../2026-12-18-menu-plan.md)\n"
+        ),
+        "{}",
+        env.read(SHEET)
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/menu.md: up-to-date\n\
+         docs: index INDEX.md: up-to-date\n\
+         docs: 1 document has no readable header and is not indexed (armadai validate lists them)\n"
+    );
+    // a new document: the count is the documents listed, the index among the files never one
+    env.write("docs/team/extra.md", SPEC_DOC);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().nth(1).unwrap(),
+        "docs: index INDEX.md: written (6 documents)"
+    );
+}
+
+#[test]
+fn excluded_generated_files_are_still_written() {
+    let env = Env::with("schema_version: 1\ndocs: { exclude: [INDEX.md, runs] }\n");
+    menu(&env);
+    env.write("docs/team/analysis.md", SPEC_DOC);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+         docs: index INDEX.md: written (1 document)\n"
+    );
+    let index = env.read(INDEX);
+    assert!(index.contains("- [analysis.md](analysis.md): Analysis (draft)\n"));
+    assert!(!index.contains("runs/menu.md"), "{index}");
+    assert!(!index.contains("INDEX.md"), "{index}");
+    assert!(env.exists(SHEET));
+}
+
+#[test]
+fn a_foreign_index_is_not_replaced_without_consent() {
+    let env = Env::new();
+    env.write(INDEX, "# my own index\n");
+    let o = env.docs(&[]);
+    assert_eq!(
+        (o.code, o.out.as_str()),
+        (
+            Some(0),
+            format!("{NO_RECORD}{NO_TERMINAL_INDEX}\n").as_str()
+        )
+    );
+    assert_eq!(env.read(INDEX), "# my own index\n");
+    let o = env.docs(&["--confirm-docs"]);
+    assert_eq!(
+        o.out,
+        format!("{NO_RECORD}docs: index INDEX.md: written (0 documents)\n")
+    );
+    assert!(env.read(INDEX).starts_with("---\ntype: index\n"));
+}
+
+#[test]
+fn force_is_no_consent() {
+    let env = Env::new();
+    env.write(INDEX, "# my own index\n");
+    let o = env.docs(&["--force"]);
+    assert_eq!(o.out, format!("{NO_RECORD}{NO_TERMINAL_INDEX}\n"));
+    assert_eq!(env.read(INDEX), "# my own index\n");
+}
+
+#[test]
+fn an_excluded_foreign_index_is_left_alone() {
+    let env = Env::with("schema_version: 1\ndocs: { exclude: [INDEX.md] }\n");
+    menu(&env);
+    env.write(INDEX, "# my own index\n");
+    let sheet_line = "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n";
+    let o = env.docs(&[]);
+    assert_eq!((o.code, o.out.as_str()), (Some(0), sheet_line));
+    assert_eq!(env.read(INDEX), "# my own index\n");
+    // not even with the consent flag; and --check does not count it
+    let o = env.docs(&["--confirm-docs"]);
+    assert_eq!(
+        (o.code, o.out.as_str()),
+        (Some(0), "docs: run sheet runs/menu.md: up-to-date\n")
+    );
+    assert_eq!(env.read(INDEX), "# my own index\n");
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (Some(0), "docs: run sheet runs/menu.md: up-to-date\n", "")
+    );
+    // a generated index that is excluded is still written
+    env.write(
+        INDEX,
+        "---\ntype: index\nstate: final\ngenerated: armadai\n---\n\n# Index\n\nstale\n",
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: run sheet runs/menu.md: up-to-date\ndocs: index INDEX.md: written (1 document)\n"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// --check
+
+#[test]
+fn check_writes_nothing() {
+    let env = Env::new();
+    menu(&env);
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(1),
+            "docs: run sheet runs/menu.md: would write (2 flows, 3 runs, 15 events)\n\
+             docs: index INDEX.md: would write (1 document)\n",
+            "docs: 2 files are different or missing (run armadai docs to write them)\n"
+        )
+    );
+    assert!(!env.exists("docs"), "--check created a folder");
+    env.docs(&[]);
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(0),
+            "docs: run sheet runs/menu.md: up-to-date\ndocs: index INDEX.md: up-to-date\n",
+            ""
+        )
+    );
+    // one file different: the summary is singular
+    let edited = env.read(INDEX).replace("# Index", "# Index\n\nedited");
+    env.write(INDEX, &edited);
+    let o = env.docs(&["--check", "--force", "--confirm-docs"]);
+    assert_eq!(
+        (o.code, o.err.as_str()),
+        (
+            Some(1),
+            "docs: 1 file is different or missing (run armadai docs to write it)\n"
+        )
+    );
+    assert_eq!(env.read(INDEX), edited);
+}
+
+#[test]
+fn check_without_recordings_judges_the_index_only() {
+    let env = Env::new();
+    // a sheet on disk from another machine; this one has no record
+    env.write(SHEET, &MENU_SHEET.replace(FREE_NOTE, "from elsewhere"));
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.out.as_str()),
+        (
+            Some(1),
+            "docs: no recording found under .armadai/state/claude: run sheets are not written or checked\n\
+             docs: index INDEX.md: would write (1 document)\n"
+        )
+    );
+    assert_eq!(
+        o.err,
+        "docs: 1 file is different or missing (run armadai docs to write it)\n"
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out,
+        "docs: no recording found under .armadai/state/claude: run sheets are not written or checked\n\
+         docs: index INDEX.md: written (1 document)\n"
+    );
+    assert!(
+        env.read(INDEX)
+            .contains("- [runs/menu.md](runs/menu.md): Runs of lot menu (lot menu, draft)\n")
+    );
+    let o = env.docs(&["--check"]);
+    assert_eq!(o.code, Some(0));
+    assert!(env.read(SHEET).contains("from elsewhere"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// links
+
+#[cfg(unix)]
+mod links {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn a_symbolic_link_is_not_written_through_without_consent() {
+        let env = Env::new();
+        menu(&env);
+        std::fs::create_dir_all(env.root().join("real")).unwrap();
+        symlink("real", env.root().join("docs")).unwrap();
+        let why = "docs/team is reached through a symbolic link at docs; run armadai docs in a terminal to confirm, or use --confirm-docs";
+        let o = env.docs(&[]);
+        assert_eq!(
+            (o.code, o.out.as_str()),
+            (
+                Some(0),
+                format!(
+                    "docs: run sheet runs/menu.md: not-written ({why})\n\
+                     docs: index INDEX.md: not-written ({why})\n"
+                )
+                .as_str()
+            )
+        );
+        assert!(!env.exists("real/team"));
+        let o = env.docs(&["--confirm-docs"]);
+        assert_eq!(
+            o.out,
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+             docs: index INDEX.md: written (1 document)\n"
+        );
+        assert_eq!(env.read("real/team/runs/menu.md"), MENU_SHEET);
+    }
+
+    #[test]
+    fn a_sheet_that_is_a_link_is_never_written() {
+        let env = Env::new();
+        menu(&env);
+        env.write("elsewhere.md", "do not touch\n");
+        std::fs::create_dir_all(env.root().join("docs/team/runs")).unwrap();
+        symlink("../../../elsewhere.md", env.root().join(SHEET)).unwrap();
+        for args in [&[][..], &["--confirm-docs"][..]] {
+            let o = env.docs(args);
+            assert_eq!(
+                o.out.lines().next().unwrap(),
+                "docs: run sheet runs/menu.md: not-written (runs/menu.md is a symbolic link; armadai docs does not write through it)"
+            );
+        }
+        assert_eq!(env.read("elsewhere.md"), "do not touch\n");
+    }
+
+    #[test]
+    fn an_index_that_is_a_link_is_never_written() {
+        let env = Env::new();
+        env.write(
+            "elsewhere.md",
+            "---\ntype: index\ngenerated: armadai\n---\nold\n",
+        );
+        std::fs::create_dir_all(env.root().join("docs/team")).unwrap();
+        symlink("../../elsewhere.md", env.root().join(INDEX)).unwrap();
+        let o = env.docs(&["--confirm-docs"]);
+        assert_eq!(
+            o.out,
+            format!(
+                "{NO_RECORD}docs: index INDEX.md: not-written (INDEX.md is a symbolic link; armadai docs does not write through it)\n"
+            )
+        );
+        assert_eq!(
+            env.read("elsewhere.md"),
+            "---\ntype: index\ngenerated: armadai\n---\nold\n"
+        );
+    }
+
+    #[test]
+    fn a_folder_linked_into_the_sources_is_refused_even_confirmed() {
+        for target in [".git/x", ".armadai/x"] {
+            let env = Env::new();
+            menu(&env);
+            std::fs::create_dir_all(env.root().join(target)).unwrap();
+            symlink(target, env.root().join("docs")).unwrap();
+            let o = env.docs(&["--confirm-docs"]);
+            assert_eq!(
+                o.out,
+                "docs: run sheet runs/menu.md: not-written (docs/team/runs/menu.md would write into .git/ or .armadai/)\n\
+                 docs: index INDEX.md: not-written (docs/team/INDEX.md would write into .git/ or .armadai/)\n",
+                "{target}"
+            );
+            assert!(!env.exists(&format!("{target}/team")), "{target}");
+        }
+    }
+
+    #[test]
+    fn a_link_below_docs_dir_is_asked_for_too() {
+        let env = Env::new();
+        menu(&env);
+        std::fs::create_dir_all(env.root().join("docs/team")).unwrap();
+        std::fs::create_dir_all(env.root().join("elsewhere")).unwrap();
+        symlink("../../elsewhere", env.root().join("docs/team/runs")).unwrap();
+        let o = env.docs(&[]);
+        assert_eq!(
+            o.out.lines().next().unwrap(),
+            "docs: run sheet runs/menu.md: not-written (docs/team/runs is reached through a symbolic link at docs/team/runs; run armadai docs in a terminal to confirm, or use --confirm-docs)"
+        );
+        // the index is not behind that link: written
+        assert_eq!(
+            o.out.lines().nth(1).unwrap(),
+            "docs: index INDEX.md: written (0 documents)"
+        );
+        let o = env.docs(&["--confirm-docs"]);
+        assert_eq!(
+            o.out.lines().next().unwrap(),
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)"
+        );
+        assert_eq!(env.read("elsewhere/menu.md"), MENU_SHEET);
+    }
+
+    #[test]
+    fn a_worktree_reads_the_records_of_its_main_checkout() {
+        let env = Env::new();
+        menu(&env);
+        // a checkout of its own whose `.armadai` is the main one (worktrees share it by link)
+        let wt = env.dir.path().join("wt");
+        std::fs::create_dir_all(wt.join("src/deep")).unwrap();
+        std::fs::create_dir_all(env.root().join(".git/worktrees/wt")).unwrap();
+        std::fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}/.git/worktrees/wt\n", env.root().display()),
+        )
+        .unwrap();
+        symlink(env.root().join(".armadai"), wt.join(".armadai")).unwrap();
+        let o = env.run_in(&wt.join("src/deep"), &["docs"]);
+        assert_eq!(
+            (o.code, o.out.lines().next().unwrap()),
+            (
+                Some(0),
+                "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)"
+            ),
+            "{}",
+            o.err
+        );
+        assert_eq!(env.read(SHEET), MENU_SHEET);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// the rest
+
+#[test]
+fn generated_files_validate() {
+    let env = Env::new();
+    menu(&env);
+    env.write("docs/team/2026-12-18-menu-plan.md", PLAN_DOC);
+    env.write(
+        "docs/team/team.md",
+        "---\ntype: team\nstate: final\n---\n\n# The team\n",
+    );
+    env.docs(&[]);
+    let out = env.run_in(&env.root(), &["validate"]);
+    assert_eq!(out.code, Some(0), "{}{}", out.out, out.err);
+    assert!(out.out.contains("0 error(s)"), "{}", out.out);
+    assert!(!out.out.contains("runs/menu.md"), "{}", out.out);
+    assert!(!out.out.contains("INDEX.md"), "{}", out.out);
+}
+
+#[test]
+fn help_texts() {
+    let env = Env::new();
+    let top = env.run_in(&env.root(), &["--help"]).out;
+    assert!(
+        top.lines().any(|l| l.trim_start().starts_with("docs")
+            && l.ends_with("Write the run sheets and the index of the team documents")),
+        "{top}"
+    );
+    let o = env.docs(&["--help"]);
+    for line in [
+        "Write the run sheets and the index of the team documents",
+        "Write nothing; exit 1 if a file would change",
+        "Replace a run sheet even when the local records hold fewer events than it rests on",
+        "Write even over an INDEX.md armadai docs did not write, or through a symbolic link",
+    ] {
+        assert!(
+            o.out
+                .lines()
+                .any(|l| l.trim() == line || l.trim_end().ends_with(line)),
+            "{line}\n{}",
+            o.out
+        );
+    }
+}

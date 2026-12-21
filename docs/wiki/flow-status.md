@@ -3,7 +3,9 @@
 `armadai flow status` shows, for a Claude Code session, where each flow of the project stands:
 which steps are done, which one is running, which are still to come, and how many times a loop
 went round. It reads what `armadai link` made Claude Code record while the flows ran. It runs
-nothing: ArmadAI has no execution engine, it only observes.
+nothing: ArmadAI has no execution engine, it only observes. `armadai docs` turns the same
+recordings into a versioned run sheet per lot: see
+[Team documents](team-docs.md#run-sheets-and-index).
 
 MVP: Claude Code only (the report says `flow recording: not-compiled (Claude Code only for now)`
 for OpenCode, Codex and Copilot).

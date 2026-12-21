@@ -58,7 +58,7 @@ pub(super) fn ordered(runs: &[Run]) -> Vec<&Run> {
     ordered
 }
 
-fn status_word(run: &Run) -> &'static str {
+pub(crate) fn status_word(run: &Run) -> &'static str {
     if run.finished {
         "finished"
     } else if run.interrupted {
@@ -84,7 +84,7 @@ fn status_text(v: &StepView) -> String {
 }
 
 /// A table cell: a `|` written by an agent (a state, say) must not end the cell.
-fn cell(text: &str) -> String {
+pub(crate) fn cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
@@ -140,7 +140,7 @@ pub fn render_md(runs: &[Run], session: &str, last_event_at: Option<u64>) -> Str
     out
 }
 
-fn utc(ts: u64, fmt: &str) -> String {
+pub(crate) fn utc(ts: u64, fmt: &str) -> String {
     jiff::Timestamp::from_second(ts as i64)
         .map(|d| d.strftime(fmt).to_string())
         .unwrap_or_else(|_| "?".into())
