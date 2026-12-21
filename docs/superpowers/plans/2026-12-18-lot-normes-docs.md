@@ -314,7 +314,7 @@ Fichiers : `crates/armadai/Cargo.toml`, `Cargo.lock`, `crates/armadai/src/docs.r
 pub fn project_base(root: &Path) -> anyhow::Result<PathBuf>;   // extracted from journal.rs, which calls it (journal.rs:129)
 pub struct Excludes(Vec<glob::Pattern>);
 impl Excludes {
-    pub fn new(patterns: &[String]) -> Result<Self, (String, String)>; // leading `./` and trailing `/` dropped (`./old/` = `old`); (pattern, glob error) -> invalid-docs-exclude
+    pub fn new(patterns: &[String]) -> Result<Self, (String, String)>; // every `.` segment and empty segment dropped (`././old`, `old/./`, `./old/` = `old`); (pattern, glob error) -> invalid-docs-exclude
     pub fn excludes(&self, rel: &Path) -> bool; // the path or one of its parents; never `team.md` at the root
 }
 /// What `documents` finds: a document to check, or a path it could not read.
@@ -348,6 +348,9 @@ Tests :
 | `an_excluded_file_is_not_reported` : même fichier, `exclude: [old/**]` placé sous `old/` → 0 ; sans motif → 1 (critère 6) | ignorer `exclude` |
 | `subfolders_are_checked` : `docs/team/a/b/c.md` cassé → signalé | lire le dossier sans récursion |
 | `an_unreadable_subfolder_names_itself_and_the_rest_is_checked` (unix, droits retirés) : `docs/team/sub/` illisible → un `doc-missing-header` exact `docs/team/sub cannot be read: …`, et un livrable cassé voisin est signalé | nommer la racine au lieu du dossier fautif ; abandonner au premier chemin illisible |
+| `a_leading_dot_slash_in_an_exclude_pattern_is_dropped` : `exclude: ["./old"]` exclut `old/` | ne plus retirer le `./` initial |
+| `every_dot_segment_of_an_exclude_pattern_is_dropped` : `././old`, `old/./`, `./old/`, `old//`, `.//old`, `./**/old` excluent comme `old` (ou `**/old`) | garder les segments `.` (deux tests rougissent) |
+| `a_bare_dot_exclude_pattern_excludes_nothing` : `.` et `./` valident et n'excluent rien | un motif vide devient `**` |
 | `an_unreadable_file_names_itself_and_the_rest_is_checked` (unix) : `docs/team/b.md` illisible → `docs/team/b.md cannot be read: …`, le voisin cassé signalé | abandonner au premier chemin illisible ; nommer le dossier au lieu du fichier |
 | `a_linked_file_is_checked_and_a_linked_folder_is_not_entered` (unix) : `linked.md` lien vers un `.md` cassé hors du dossier → signalé ; `dir` lien vers un dossier contenant un `.md` cassé → rien | ignorer les fichiers liés ; suivre les dossiers liés |
 | `a_pack_docs_is_read_from_the_real_project` : pack déclare `docs: {dir: notes}`, projet sans `docs` → `notes/x.md` du vrai projet contrôlé | lire depuis `sources` |
@@ -748,7 +751,7 @@ Phrase de la section « Lessons in the journal » (Dimitri, 2026-12-18, « Oui, 
 
 Phrase ajoutée à la fin de la même section (Dimitri, 2026-12-18, « Oui, cette phrase (Recommandé) ») : `The journal is local and not versioned: a lesson stays in the journal and does not appear in the docs folder.`
 
-Note sur `docs.exclude` (revue de branche) : le `./` initial d'un motif est retiré comme le `/` final (`./old` = `old`), sans nouveau texte visible ; la section « Excluding files » du wiki le dit.
+Note sur `docs.exclude` (revue de branche) : chaque segment `.` et chaque segment vide d'un motif sont retirés (`./old`, `././old`, `old/./`, `old//` = `old`), comme `docs.dir` ignore les segments `.` ; `.` et `./` seuls n'excluent rien. Sans nouveau texte visible ; la phrase de la section « Excluding files » du wiki (`./old/` = `old`) reste vraie (Dimitri, 2026-12-21, « Les garder (Recommandé) »).
 
 Table de la section « Adopting an existing folder » (Dimitri, 2026-12-18, « Oui, une table (Recommandé) », puis `held` vers `draft` et `closed` ambigu ; lignes planned, todo, in review, blocked, merged, cancelled ajoutées sur note de `lead`). Recopiée telle que livrée dans `docs/wiki/team-docs.md` :
 
