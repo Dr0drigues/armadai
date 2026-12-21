@@ -548,19 +548,76 @@ fn sheetless_lot_lines_sort_on_the_lot_name() {
 #[test]
 fn lots_that_cannot_name_a_sheet_get_none() {
     let env = Env::new();
-    let mut log = step(T0, "deliver", "design", Some("Y2"), "architect", "a1");
-    log += &step(T0 + 100, "deliver", "design", Some("y2"), "architect", "a2");
-    log += &step(T0 + 200, "deliver", "design", Some("-x"), "architect", "a3");
+    let mut log = step(T0, "deliver", "design", Some("-x"), "architect", "a1");
+    log += &step(T0 + 100, "deliver", "design", Some(".y"), "architect", "a2");
     env.log("s1", &log);
+    // --check: the sheetless lots are a difference of their own, the file count is unchanged
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.err.as_str()),
+        (
+            Some(1),
+            "docs: 1 file is different or missing (run armadai docs to write it)\n\
+             docs: 2 lots have no sheet\n"
+        )
+    );
     let o = env.docs(&[]);
     assert_eq!(
         o.out,
         "docs: run sheet for lot -x: not-written (a lot must start with a letter or a digit to name a sheet)\n\
-         docs: run sheet for lot Y2: not-written (runs/y2.md is also the sheet of lot y2)\n\
-         docs: run sheet for lot y2: not-written (runs/y2.md is also the sheet of lot Y2)\n\
-         docs: index INDEX.md: written (0 documents)\n"
+         docs: run sheet for lot .y: not-written (a lot must start with a letter or a digit to name a sheet)\n\
+         docs: index INDEX.md: written (0 documents)\n\
+         docs: 2 lots have no sheet (a lot must start with a letter or a digit to name a sheet)\n"
     );
     assert!(!env.exists("docs/team/runs"));
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.err.as_str()),
+        (Some(1), "docs: 2 lots have no sheet\n")
+    );
+}
+
+#[test]
+fn two_lots_in_two_cases_get_two_sheets() {
+    let env = Env::new();
+    let mut log = step(T0, "deliver", "design", Some("Y2"), "architect", "a1");
+    log += &step(T0 + 100, "deliver", "design", Some("y2"), "architect", "a2");
+    env.log("s1", &log);
+    let o = env.docs(&[]);
+    assert!(
+        o.out.contains("docs: run sheet runs/Y2.md: written ("),
+        "{}",
+        o.out
+    );
+    assert!(
+        o.out.contains("docs: run sheet runs/y2_2.md: written ("),
+        "{}",
+        o.out
+    );
+    assert!(!o.out.contains("not-written"), "{}", o.out);
+    assert!(env.read("docs/team/runs/Y2.md").contains("lot: Y2\n"));
+    assert!(env.read("docs/team/runs/y2_2.md").contains("lot: y2\n"));
+}
+
+#[test]
+fn a_second_file_claiming_a_lot_is_kept() {
+    let env = Env::new();
+    env.log(
+        "s1",
+        &step(T0, "deliver", "design", Some("Y2"), "architect", "a1"),
+    );
+    let sheet = "---\ntype: run\nlot: Y2\nstate: draft\ngenerated: armadai\nevents: 1\ncounted: lot\n---\n\n# Runs of lot Y2\n";
+    env.write("docs/team/runs/a.md", sheet);
+    env.write("docs/team/runs/b.md", sheet);
+    let o = env.docs(&[]);
+    assert!(
+        o.out.lines().any(
+            |l| l == "docs: run sheet runs/b.md: kept (lot Y2 already has its sheet runs/a.md)"
+        ),
+        "{}",
+        o.out
+    );
+    assert!(env.read("docs/team/runs/b.md") == sheet, "b.md was touched");
 }
 
 #[test]

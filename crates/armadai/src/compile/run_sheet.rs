@@ -85,13 +85,60 @@ pub fn group_by_lot(sessions: &[SessionRuns]) -> (Vec<LotRuns>, usize) {
     (grouped, without)
 }
 
-/// `<lot lowercased>.md`, or `None` when the lot does not start with a letter or a digit
-/// (the journal's rule).
-pub fn sheet_name(lot: &str) -> Option<String> {
-    lot.chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphanumeric())
-        .then(|| format!("{}.md", lot.to_ascii_lowercase()))
+/// The sheet file name of each lot (`Err`: the lot does not start with a letter or a digit,
+/// the journal's rule, so it cannot name a sheet). `existing` is every file of `runs/` with the
+/// `lot:` of its header when it has one.
+///
+/// A lot keeps its case (`Y2.md`). A lot that already has a sheet (header `lot:` equal to it)
+/// keeps that file's name; any other lot takes `<lot>.md`, or `<lot>_2.md`, `_3`... when that
+/// name, lower-cased, is already taken: names are compared lower-cased so that no two lots name
+/// one file on a case-insensitive disk. Pure: no decision reads the file system.
+pub fn assign_names(
+    lots: &[&str],
+    existing: &[(String, Option<String>)],
+) -> BTreeMap<String, Result<String, ()>> {
+    let mut names = BTreeMap::new();
+    let mut taken: std::collections::BTreeSet<String> = existing
+        .iter()
+        .filter(|(_, l)| l.is_some())
+        .map(|(f, _)| f.to_ascii_lowercase())
+        .collect();
+    let mut sorted: Vec<&str> = lots.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let mut files: Vec<&(String, Option<String>)> = existing.iter().collect();
+    files.sort();
+    let mut pending = Vec::new();
+    for lot in sorted {
+        if !lot
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        {
+            names.insert(lot.to_string(), Err(()));
+        } else if let Some((f, _)) = files.iter().find(|(_, l)| l.as_deref() == Some(lot)) {
+            names.insert(lot.to_string(), Ok(f.clone()));
+        } else {
+            pending.push(lot);
+        }
+    }
+    for lot in pending {
+        let mut n = 1;
+        let name = loop {
+            let name = if n == 1 {
+                format!("{lot}.md")
+            } else {
+                format!("{lot}_{n}.md")
+            };
+            if !taken.contains(&name.to_ascii_lowercase()) {
+                break name;
+            }
+            n += 1;
+        };
+        taken.insert(name.to_ascii_lowercase());
+        names.insert(lot.to_string(), Ok(name));
+    }
+    names
 }
 
 /// `final` when the last run of every flow of the lot is finished, else `draft`.
@@ -676,12 +723,48 @@ mod tests {
         assert_eq!(cited_sessions(&text), vec!["aaaaaa", "bbbbbb"]);
     }
 
+    fn names(
+        lots: &[&str],
+        existing: &[(&str, Option<&str>)],
+    ) -> Vec<(String, Result<String, ()>)> {
+        let existing: Vec<(String, Option<String>)> = existing
+            .iter()
+            .map(|(f, l)| (f.to_string(), l.map(String::from)))
+            .collect();
+        assign_names(lots, &existing).into_iter().collect()
+    }
+
+    fn ok(lot: &str, name: &str) -> (String, Result<String, ()>) {
+        (lot.to_string(), Ok(name.to_string()))
+    }
+
     #[test]
-    fn sheet_name_cases() {
-        assert_eq!(sheet_name("Menu").as_deref(), Some("menu.md"));
-        assert_eq!(sheet_name("v1.2-a").as_deref(), Some("v1.2-a.md"));
-        assert_eq!(sheet_name("-x"), None);
-        assert_eq!(sheet_name(".x"), None);
+    fn names_keep_the_case_and_suffix_collisions() {
+        assert_eq!(
+            names(&["y2", "Y2", "v1.2-a", "-x"], &[]),
+            vec![
+                ("-x".to_string(), Err(())),
+                ok("Y2", "Y2.md"),
+                ok("v1.2-a", "v1.2-a.md"),
+                ok("y2", "y2_2.md"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_existing_sheet_keeps_its_name() {
+        assert_eq!(
+            names(&["Y2"], &[("y2.md", Some("Y2"))]),
+            vec![ok("Y2", "y2.md")]
+        );
+    }
+
+    #[test]
+    fn a_name_taken_by_another_lot_in_another_case() {
+        assert_eq!(
+            names(&["Y2"], &[("y2.md", Some("y2"))]),
+            vec![ok("Y2", "Y2_2.md")]
+        );
     }
 
     const GENERATED: &str = "---\ntype: run\nlot: a1\nstate: draft\ngenerated: armadai\nevents: 3\n---\n\n# Runs of lot a1\n\n<!-- armadai:free:start -->\nmine\n<!-- armadai:free:end -->\n\n## deliver: finished\n";

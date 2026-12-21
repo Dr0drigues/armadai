@@ -16,8 +16,8 @@ use armadai_model::{DOC_TYPES, Docs, Project};
 use super::link_docs::{self, Consent};
 use crate::compile::docs_index::{IndexEntry, render_index};
 use crate::compile::run_sheet::{
-    Free, INITIAL_FREE, SessionRuns, cited_sessions, free_text, group_by_lot, render_sheet,
-    sheet_name,
+    Free, INITIAL_FREE, SessionRuns, assign_names, cited_sessions, free_text, group_by_lot,
+    render_sheet,
 };
 use crate::docs::{Excludes, documents, read_header, title};
 use crate::flow_status::record::{EventKind, log_path, read_log};
@@ -59,9 +59,20 @@ pub(crate) struct DocsPlan {
     pub files: Vec<Planned>,
     /// Whole lines about a lot that has no sheet, with the lot name they are sorted on.
     pub lot_lines: Vec<(String, String)>,
+    /// Lots whose name cannot name a sheet.
+    pub sheetless: usize,
     pub no_lot: usize,
     pub unreadable: usize,
     pub no_recording: bool,
+}
+
+/// `1 lot has no sheet` / `3 lots have no sheet`.
+fn no_sheet(n: usize) -> String {
+    if n == 1 {
+        "1 lot has no sheet".into()
+    } else {
+        format!("{n} lots have no sheet")
+    }
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -174,31 +185,33 @@ pub(crate) fn plan(
     let no_recording = sessions_runs.is_empty();
     let runs_dir = Path::new(dir).join("runs");
 
-    let names: Vec<(&str, Option<String>)> = lots
-        .iter()
-        .map(|l| (l.lot.as_str(), sheet_name(&l.lot)))
+    // the sheet files already in runs/, with the lot their header names
+    let on_disk: Vec<(String, Option<String>)> = std::fs::read_dir(base.join(&runs_dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let lot = std::fs::read_to_string(e.path())
+                .ok()
+                .and_then(|t| read_header(&t)?.0.lot);
+            name.ends_with(".md").then_some((name, lot))
+        })
         .collect();
+    // over every lot of the records, not a selection: a name never depends on the others shown
+    let all: Vec<&str> = lots.iter().map(|l| l.lot.as_str()).collect();
+    let names = assign_names(&all, &on_disk);
+    let mut sheetless = 0;
     for lot in &lots {
-        let Some(name) = sheet_name(&lot.lot) else {
+        let Ok(name) = names[&lot.lot].clone() else {
+            sheetless += 1;
             lot_lines.push((lot.lot.clone(), format!(
                 "docs: run sheet for lot {}: not-written (a lot must start with a letter or a digit to name a sheet)",
                 lot.lot
             )));
             continue;
         };
-        let same: Vec<&str> = names
-            .iter()
-            .filter(|(l, n)| *l != lot.lot && n.as_deref() == Some(&name))
-            .map(|(l, _)| *l)
-            .collect();
-        if !same.is_empty() {
-            lot_lines.push((lot.lot.clone(), format!(
-                "docs: run sheet for lot {}: not-written (runs/{name} is also the sheet of lot {})",
-                lot.lot,
-                same.join(", ")
-            )));
-            continue;
-        }
         let shown = format!("runs/{name}");
         let rel = runs_dir.join(&name);
         let abs = base.join(&rel);
@@ -289,34 +302,47 @@ pub(crate) fn plan(
 
     // sheets armadai docs wrote whose lot this machine has no record of: left as they are
     if !no_recording && let Ok(entries) = std::fs::read_dir(base.join(&runs_dir)) {
-        let known: BTreeSet<String> = names.iter().filter_map(|(_, n)| n.clone()).collect();
+        let known: BTreeSet<String> = names
+            .values()
+            .filter_map(|n| n.as_ref().ok())
+            .map(|n| n.to_ascii_lowercase())
+            .collect();
         let mut left: Vec<(String, PathBuf)> = entries
             .flatten()
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
             .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
-            .filter(|(n, _)| n.ends_with(".md") && !known.contains(n))
+            .filter(|(n, _)| n.ends_with(".md") && !known.contains(&n.to_ascii_lowercase()))
             .collect();
         left.sort();
         for (name, path) in left {
-            let ours = std::fs::read_to_string(&path).is_ok_and(|t| {
-                read_header(&t).is_some_and(|(h, _)| {
+            let header = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| read_header(&t).map(|(h, _)| h))
+                .filter(|h| {
                     h.generated.as_deref() == Some("armadai")
                         && h.doc_type.as_deref() == Some("run")
-                })
-            });
-            if ours {
-                cands.push(Cand {
-                    planned: Planned {
-                        element: Element::Sheet,
-                        rel: runs_dir.join(&name),
-                        shown: format!("runs/{name}"),
-                        content: String::new(),
-                        outcome: Outcome::Kept("no local record of this lot".into()),
-                    },
-                    at: None,
-                    foreign: false,
                 });
-            }
+            let Some(header) = header else { continue };
+            // a second file claiming a lot that has its sheet elsewhere
+            let owner = header
+                .lot
+                .as_ref()
+                .and_then(|l| Some((l, names.get(l)?.as_ref().ok()?)));
+            let why = match owner {
+                Some((l, n)) => format!("lot {l} already has its sheet runs/{n}"),
+                None => "no local record of this lot".to_string(),
+            };
+            cands.push(Cand {
+                planned: Planned {
+                    element: Element::Sheet,
+                    rel: runs_dir.join(&name),
+                    shown: format!("runs/{name}"),
+                    content: String::new(),
+                    outcome: Outcome::Kept(why),
+                },
+                at: None,
+                foreign: false,
+            });
         }
     }
     cands.sort_by(|a, b| a.planned.shown.cmp(&b.planned.shown));
@@ -395,6 +421,7 @@ pub(crate) fn plan(
     Ok(DocsPlan {
         files: cands.into_iter().map(|c| c.planned).collect(),
         lot_lines,
+        sheetless,
         no_lot,
         unreadable,
         no_recording,
@@ -548,6 +575,12 @@ pub(crate) fn lines(plan: &DocsPlan, check: bool) -> (Vec<String>, usize) {
     lot_lines.sort();
     out.extend(lot_lines.into_iter().map(|(_, l)| l));
     out.extend(index.iter().map(|p| line(p)));
+    if plan.sheetless > 0 {
+        out.push(format!(
+            "docs: {} (a lot must start with a letter or a digit to name a sheet)",
+            no_sheet(plan.sheetless)
+        ));
+    }
     diffs += plan
         .files
         .iter()
@@ -606,15 +639,22 @@ pub fn execute(check: bool, force: bool, confirm_docs: bool) -> anyhow::Result<(
     for l in out {
         println!("{l}");
     }
-    if check && diffs > 0 {
-        eprintln!(
-            "docs: {}",
-            if diffs == 1 {
-                "1 file is different or missing (run armadai docs to write it)".to_string()
-            } else {
-                format!("{diffs} files are different or missing (run armadai docs to write them)")
-            }
-        );
+    if check && (diffs > 0 || plan.sheetless > 0) {
+        if diffs > 0 {
+            eprintln!(
+                "docs: {}",
+                if diffs == 1 {
+                    "1 file is different or missing (run armadai docs to write it)".to_string()
+                } else {
+                    format!(
+                        "{diffs} files are different or missing (run armadai docs to write them)"
+                    )
+                }
+            );
+        }
+        if plan.sheetless > 0 {
+            eprintln!("docs: {}", no_sheet(plan.sheetless));
+        }
         std::io::stdout().flush()?;
         // like `pack test`: the lines are the answer, `Error:` would prefix a validated text
         std::process::exit(1);
