@@ -117,16 +117,24 @@ fn previous_digest(root: &Path, base: &Path, rel: &Path) -> Option<String> {
         .and_then(|e| e.digest)
 }
 
+/// The first component of `dir` under `base` that is a symbolic link, relative to `base`.
+#[allow(dead_code)] // also used by armadai docs (task 4); the allow goes with the wiring
+pub fn symlink_on_the_way(base: &Path, dir: &Path) -> Option<PathBuf> {
+    let mut at = PathBuf::new();
+    for c in dir.components() {
+        at.push(c);
+        if std::fs::symlink_metadata(base.join(&at)).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Some(at);
+        }
+    }
+    None
+}
+
 /// The conflicts, symbolic link first.
 fn conflicts(root: &Path, base: &Path, dir: &str, rel: &Path, content: &[u8]) -> Vec<DocsConflict> {
     let mut out = Vec::new();
-    let mut at = PathBuf::new();
-    for c in Path::new(dir).components() {
-        at.push(c);
-        if std::fs::symlink_metadata(base.join(&at)).is_ok_and(|m| m.file_type().is_symlink()) {
-            out.push(DocsConflict::Symlink { at: at.clone() });
-            break;
-        }
+    if let Some(at) = symlink_on_the_way(base, Path::new(dir)) {
+        out.push(DocsConflict::Symlink { at });
     }
     let path = base.join(rel);
     let digest = previous_digest(root, base, rel);
@@ -725,6 +733,28 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(f.root.join("elsewhere.md")).unwrap(),
             "x\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_on_the_way_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let on = |d: &str| symlink_on_the_way(&base, Path::new(d));
+        std::fs::create_dir_all(base.join("plain/team/runs")).unwrap();
+        assert_eq!(on("plain/team/runs"), None);
+        assert_eq!(on("missing/dir"), None);
+        // the first link wins, even when a later component is one too
+        std::fs::create_dir_all(base.join("elsewhere/team")).unwrap();
+        std::os::unix::fs::symlink(base.join("elsewhere"), base.join("docs")).unwrap();
+        std::os::unix::fs::symlink(base.join("plain"), base.join("elsewhere/team/runs")).unwrap();
+        assert_eq!(on("docs/team/runs"), Some(PathBuf::from("docs")));
+        // a link only at the last component
+        std::os::unix::fs::symlink(base.join("plain"), base.join("plain/team/runs2")).unwrap();
+        assert_eq!(
+            on("plain/team/runs2"),
+            Some(PathBuf::from("plain/team/runs2"))
         );
     }
 }
