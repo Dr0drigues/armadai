@@ -26,14 +26,15 @@ const OPTIONS: MatchOptions = MatchOptions {
 pub struct Excludes(Vec<Pattern>);
 
 impl Excludes {
-    /// A trailing `/` is dropped: `old/` reads as `old`, the folder.
+    /// A leading `./` and a trailing `/` are dropped: `./old/` reads as `old`, the folder.
     /// `Err((pattern, why))` for the first pattern the crate refuses (the model already
     /// refuses the same ones, so this is a guard, never a panic).
     pub fn new(patterns: &[String]) -> Result<Self, (String, String)> {
         patterns
             .iter()
             .map(|p| {
-                Pattern::new(p.trim_end_matches('/')).map_err(|e| (p.clone(), e.msg.to_string()))
+                Pattern::new(p.strip_prefix("./").unwrap_or(p).trim_end_matches('/'))
+                    .map_err(|e| (p.clone(), e.msg.to_string()))
             })
             .collect::<Result<_, _>>()
             .map(Excludes)

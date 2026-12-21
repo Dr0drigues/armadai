@@ -357,3 +357,14 @@ mod unix {
         );
     }
 }
+
+#[test]
+fn a_leading_dot_slash_in_an_exclude_pattern_is_dropped() {
+    let env = Env::new("schema_version: 1\ndocs:\n  exclude: ['./old']\n");
+    put(&env.root(), "docs/team/old/bad.md", BAD_DOC);
+    let (code, out) = env.run(&["validate"]);
+    assert_eq!(
+        (code, out.as_str()),
+        (Some(0), "0 error(s), 0 warning(s)\n")
+    );
+}
