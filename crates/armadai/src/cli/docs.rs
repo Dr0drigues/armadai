@@ -193,9 +193,11 @@ pub(crate) fn plan(
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let lot = std::fs::read_to_string(e.path())
-                .ok()
-                .and_then(|t| read_header(&t)?.0.lot);
+            // only a run sheet owns a lot: a deliverable that names a lot is not its sheet
+            let lot = std::fs::read_to_string(e.path()).ok().and_then(|t| {
+                let h = read_header(&t)?.0;
+                h.lot.filter(|_| h.doc_type.as_deref() == Some("run"))
+            });
             name.ends_with(".md").then_some((name, lot))
         })
         .collect();

@@ -578,6 +578,47 @@ fn lots_that_cannot_name_a_sheet_get_none() {
 }
 
 #[test]
+fn one_lot_without_a_sheet_is_counted_in_the_singular() {
+    let env = Env::new();
+    env.log(
+        "s1",
+        &step(T0, "deliver", "design", Some("-x"), "architect", "a1"),
+    );
+    let o = env.docs(&["--check"]);
+    assert_eq!(
+        (o.code, o.err.as_str()),
+        (
+            Some(1),
+            "docs: 1 file is different or missing (run armadai docs to write it)\n\
+             docs: 1 lot has no sheet\n"
+        )
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().last().unwrap(),
+        "docs: 1 lot has no sheet (a lot must start with a letter or a digit to name a sheet)"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_a_run_sheet_does_not_own_a_lot() {
+    let env = Env::new();
+    env.log(
+        "s1",
+        &step(T0, "deliver", "design", Some("a"), "architect", "a1"),
+    );
+    let hand = "---\ntype: deliverable\nlot: a\nstate: final\n---\n\n# Hand written\n";
+    env.write("docs/team/runs/notes.md", hand);
+    let o = env.docs(&[]);
+    assert!(
+        o.out.contains("docs: run sheet runs/a.md: written ("),
+        "{}",
+        o.out
+    );
+    assert_eq!(env.read("docs/team/runs/notes.md"), hand);
+}
+
+#[test]
 fn two_lots_in_two_cases_get_two_sheets() {
     let env = Env::new();
     let mut log = step(T0, "deliver", "design", Some("Y2"), "architect", "a1");
