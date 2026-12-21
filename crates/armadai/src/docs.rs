@@ -26,15 +26,19 @@ const OPTIONS: MatchOptions = MatchOptions {
 pub struct Excludes(Vec<Pattern>);
 
 impl Excludes {
-    /// A leading `./` and a trailing `/` are dropped: `./old/` reads as `old`, the folder.
+    /// Every `.` segment and empty segment (leading `./`, trailing `/`, `//`) is dropped:
+    /// `./old/` reads as `old`, the folder.
     /// `Err((pattern, why))` for the first pattern the crate refuses (the model already
     /// refuses the same ones, so this is a guard, never a panic).
     pub fn new(patterns: &[String]) -> Result<Self, (String, String)> {
         patterns
             .iter()
             .map(|p| {
-                Pattern::new(p.strip_prefix("./").unwrap_or(p).trim_end_matches('/'))
-                    .map_err(|e| (p.clone(), e.msg.to_string()))
+                let kept: Vec<&str> = p
+                    .split('/')
+                    .filter(|s| !s.is_empty() && *s != ".")
+                    .collect();
+                Pattern::new(&kept.join("/")).map_err(|e| (p.clone(), e.msg.to_string()))
             })
             .collect::<Result<_, _>>()
             .map(Excludes)

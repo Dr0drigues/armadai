@@ -368,3 +368,27 @@ fn a_leading_dot_slash_in_an_exclude_pattern_is_dropped() {
         (Some(0), "0 error(s), 0 warning(s)\n")
     );
 }
+
+#[test]
+fn every_dot_segment_of_an_exclude_pattern_is_dropped() {
+    for pat in ["././old", "old/./", "./old/", "old//", ".//old", "./**/old"] {
+        let env = Env::new(&format!("schema_version: 1\ndocs:\n  exclude: ['{pat}']\n"));
+        put(&env.root(), "docs/team/old/bad.md", BAD_DOC);
+        let (code, out) = env.run(&["validate"]);
+        assert_eq!(
+            (code, out.as_str()),
+            (Some(0), "0 error(s), 0 warning(s)\n"),
+            "pattern {pat}"
+        );
+    }
+}
+
+#[test]
+fn a_bare_dot_exclude_pattern_excludes_nothing() {
+    for pat in [".", "./"] {
+        let env = Env::new(&format!("schema_version: 1\ndocs:\n  exclude: ['{pat}']\n"));
+        put(&env.root(), "docs/team/old/bad.md", BAD_DOC);
+        let (code, _) = env.run(&["validate"]);
+        assert_eq!(code, Some(1), "pattern {pat}");
+    }
+}
