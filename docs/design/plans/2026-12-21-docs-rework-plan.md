@@ -318,15 +318,18 @@ sequenceDiagram
   participant D as Dimitri
   participant G as git (checkout principal)
   participant A as armadai
-  D->>G: git update-index --no-skip-worktree CLAUDE.md (après sauvegarde)
+  D->>G: sauvegarde de CLAUDE.md (bak), puis git update-index --no-skip-worktree CLAUDE.md
+  D->>G: git checkout -- CLAUDE.md (retire le bloc local, absent de HEAD)
   D->>G: git pull (master avec docs/design)
-  D->>G: réappliquer le bloc local de CLAUDE.md, reposer skip-worktree
   D->>A: project.yaml : docs devient {dir: docs/design, exclude: [runs]}
-  D->>G: .git/info/exclude : /docs/team/ devient /docs/design/runs/
-  D->>A: armadai link --target claude (retire docs/team/team.md, réécrit docs/design/team.md)
+  D->>G: .git/info/exclude : la ligne /docs/team/ est retirée, /docs/design/runs/ ajoutée
+  D->>A: armadai link --target claude (réécrit le bloc de CLAUDE.md, retire docs/team/team.md, docs/design/team.md up-to-date)
+  D->>G: git update-index --skip-worktree CLAUDE.md
   D->>A: armadai docs --check (attendu : 0)
   D->>G: git check-ignore -v docs/design/runs/x.md (ignoré) ; git check-ignore docs/design/INDEX.md (rien)
 ```
+
+Le `git checkout -- CLAUDE.md` est obligatoire. Le `CLAUDE.md` du checkout principal porte le bloc `<!-- armadai:begin -->`, absent de HEAD : sans ce checkout, le `git pull` refuse (« Your local changes … would be overwritten by merge », rc 1). Git propose alors `stash`, que les règles du dépôt interdisent. Le bloc n'a pas à être recopié à la main, puisque `link` le réécrit. La sauvegarde ne sert que de filet. Constat de la revue de branche du 2026-12-21 : la séquence corrigée, rejouée sur un clone, donne `pull` rc 0, `link` rc 0 (ancien `docs/team/team.md` retiré, `team.md` up-to-date, un seul bloc dans `CLAUDE.md`), `docs --check` 0, `runs/` ignoré et `INDEX.md` non ignoré.
 
 Pourquoi après la fusion : avec `docs.dir: docs/design` posé plus tôt, `link` écrirait `docs/design/team.md`, non suivi, dans le checkout principal, et le `git pull` de la fusion refuserait de l'écraser. Si la mesure de T6 donne `not-compiled` pour la page d'équipe, Dimitri répond oui à la question de `link` (le contenu est le même). Facultatif : la ligne `.P/` de `.git/info/exclude` peut partir aussi ; elle ne compte pas dans `git grep`.
 

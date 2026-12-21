@@ -16,7 +16,7 @@ ArmadAI impose aux équipes qui l'utilisent un dossier de documents unique (`doc
 
 ```mermaid
 flowchart LR
-  A["l'ancien dossier<br/>specs 37, plans 29, archive 7<br/>0 en-tête"] -->|"git mv + en-têtes + liens"| B["docs/design<br/>(docs: {dir: docs/design})"]
+  A["l'ancien dossier<br/>specs 37, plans 29, archive 7<br/>0 en-tête"] -->|"git mv + en-têtes + liens"| B["docs/design<br/>(docs: {dir: docs/design, exclude: [runs]})"]
   B --> V["armadai validate : 0 erreur"]
   B --> C["armadai docs --check : 0 écart"]
   A -. "le nom de l'ancien plugin disparaît partout" .-> Z["git grep -il de ce nom : vide"]
@@ -26,7 +26,7 @@ flowchart LR
 
 **Objectifs**
 
-1. Un seul dossier de documents, `docs/design`, déclaré par `docs: {dir: docs/design}` dans `.armadai/project.yaml`, contient les specs, les plans, l'archive, `team.md` et `INDEX.md` ; `runs/` reste local.
+1. Un seul dossier de documents, `docs/design`, déclaré par `docs: {dir: docs/design, exclude: [runs]}` dans `.armadai/project.yaml`, contient les specs, les plans, l'archive, `team.md` et `INDEX.md` ; `runs/` reste local et l'index ne le liste pas.
 2. Chaque document de ce dossier a un en-tête valide (`type`, `lot`, `state`, `date`, `kind`), un nom conforme à la norme, et `armadai validate` rend 0 erreur sur le dépôt.
 3. `armadai docs` génère `INDEX.md` dans ce dossier, et `armadai docs --check` rend 0.
 4. Aucune mention du nom de l'ancien plugin dans les fichiers versionnés (dossier, README, ARCHITECTURE, CLAUDE.md, wiki, commentaires de code, tests, crate gelé), hors décision contraire de Dimitri sur l'historique (Q8).
@@ -51,7 +51,7 @@ flowchart LR
 
 - Règles `armadai-rules` : dépôt public (rien de privé) ; `frozen/armadai-audit` : ne pas l'étendre, vérifier par `cd frozen/armadai-audit && cargo check --all-targets && cargo test` ; barrière complète avant push (les commentaires de `manifest.rs` et de son test touchent au code) ; entrée `CHANGELOG.md` (`Unreleased`, #639) ; essais avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés.
 - Norme du wiki `team-docs.md` : seul un deliverable est nommé par règle ; le nom doit coïncider avec le `date` et le `lot` de son en-tête (`doc-bad-name`) ; `lot` : 1 à 40 caractères `[A-Za-z0-9.-]` ; `state` : `draft`, `final`, `obsolete`.
-- Le worktree ne contient pas `.armadai/` ni `.claude/` (ignorés) : les mesures `validate` se font sur une copie jetable. Le `.armadai/project.yaml` du checkout principal porte `docs: {}` (ajouté localement le 2026-12-21) : il devient `docs: {dir: docs/design}` ; la ligne n'est pas versionnée. L'entrée locale `docs/team/` de `.git/info/exclude` n'a plus d'objet (le dossier `docs/team` n'existe pas et n'existera pas) : elle est remplacée par `/docs/design/runs/` (§4.7).
+- Le worktree ne contient pas `.armadai/` ni `.claude/` (ignorés) : les mesures `validate` se font sur une copie jetable. Le `.armadai/project.yaml` du checkout principal porte `docs: {}` (ajouté localement le 2026-12-21) : il devient `docs: {dir: docs/design, exclude: [runs]}` ; la ligne n'est pas versionnée. L'entrée locale `docs/team/` de `.git/info/exclude` n'a plus d'objet (le dossier `docs/team` n'existe pas et n'existera pas) : elle est remplacée par `/docs/design/runs/` (§4.7).
 - Wiki : le job `Test sync script` lit tout lien `.md` du wiki comme une source (leçon du lot 2) : un lien du wiki vers un document de spec doit rester une URL absolue vers GitHub, comme aujourd'hui.
 
 ## 4. Conception
@@ -80,11 +80,11 @@ Remarque : les noms ne donnent pas le lot de façon fiable. Ils portent parfois 
 
 ### 4.2 Dossier cible et déclaration
 
-Décidé : `docs/design`, déclaré `docs: {dir: docs/design}` (ce n'est pas le défaut `docs/team`, donc `dir` est explicite). Les 66 specs et plans y entrent avec les 7 documents d'archive ; `team.md` et `INDEX.md` y sont versionnés ; `runs/` reste local. Le wiki, le thème et `ai-agent-prompt.md` restent dehors (`dir` n'est jamais `docs`). Sous-dossiers conservés : `specs/`, `plans/`, `archive/`.
+Décidé : `docs/design`, déclaré `docs: {dir: docs/design, exclude: [runs]}` (ce n'est pas le défaut `docs/team`, donc `dir` est explicite ; `exclude: [runs]` garde les fiches locales hors de l'`INDEX.md` versionné, décision D1 du plan, Dimitri, 2026-12-21). Les 66 specs et plans y entrent avec les 7 documents d'archive ; `team.md` et `INDEX.md` y sont versionnés ; `runs/` reste local. Le wiki, le thème et `ai-agent-prompt.md` restent dehors (`dir` n'est jamais `docs`). Sous-dossiers conservés : `specs/`, `plans/`, `archive/`.
 
 `runs/` local : ArmadAI n'ignore ni ne commite jamais rien (règle du lot 1). Décidé : une entrée `/docs/design/runs/` dans `.git/info/exclude`, étape locale hors diff (§4.7). Ce fichier vit dans le dossier git commun : il vaut pour tous les worktrees de ce clone (à mesurer, critère 6) ; un autre clone doit refaire l'entrée.
 
-`.armadai/project.yaml` n'est pas versionné ici : la déclaration `docs` est donc locale, et `validate`/`docs --check` ne peuvent pas la juger en CI (décidé : pas de CI pour l'instant, voir R4). Le dépôt n'exerce la norme que sur le poste de Dimitri tant que l'équipe n'est pas versionnée ; le lot le dit plutôt que de le cacher. `team.md` n'est écrit par `link` que sur un poste où l'équipe est liée : pour le versionner, Dimitri lance `armadai link` après le déplacement et l'ajoute au commit.
+`.armadai/project.yaml` n'est pas versionné ici : la déclaration `docs` est donc locale, et `validate`/`docs --check` ne peuvent pas la juger en CI (décidé : pas de CI pour l'instant, voir R4). Le dépôt n'exerce la norme que sur le poste de Dimitri tant que l'équipe n'est pas versionnée ; le lot le dit plutôt que de le cacher. `team.md` n'est écrit par `link` que sur un poste où l'équipe est liée : pour le versionner, le plan le génère avec `INDEX.md` sur une copie jetable qui porte `.armadai/` (plan, T6) et le commite ; après la fusion, le `link` du checkout principal le trouve `up-to-date` (plan, § 6).
 
 ### 4.3 En-têtes
 
@@ -124,7 +124,7 @@ Décidé : script + table. Un script jetable (hors dépôt, dans le dossier temp
 
 ### 4.7 Côté local (hors dépôt, à lister dans le rapport)
 
-Éditions à faire dans `.armadai/` du checkout principal : `agents/analyst.md`, `agents/architect.md`, `agents/lead.md`, `templates/checker.md`, `skills/armadai-rules/SKILL.md`, `skills/diagrams/SKILL.md`, `skills/briefing/SKILL.md` ; puis `armadai link --target claude` pour que `.claude/` suive (le mot dans `.claude/agents/reviewer|guardian|validator.md` vient d'une source à retrouver). Les chemins de l'ancien dossier de specs et de plans, dans les agents et les skills, deviennent ceux du nouveau dossier. Rien n'est versionné ; les journaux `.armadai/state/` sont de l'historique et ne changent pas. Étapes locales, hors diff : `docs: {}` devient `docs: {dir: docs/design}` dans `.armadai/project.yaml` ; dans `.git/info/exclude` (dossier git commun, donc tous les worktrees de ce clone), l'entrée `docs/team/` est remplacée par `/docs/design/runs/` ; un autre clone refait cette entrée. Les agents `docs: write` (analyst, architect, marqués par Dimitri) écriront alors sous `docs/design` : leur consigne compilée suit le `dir`, et le chemin donné par `lead` à l'appel prévaut (les specs et plans vont sous `specs/` et `plans/`).
+Éditions à faire dans `.armadai/` du checkout principal : `agents/analyst.md`, `agents/architect.md`, `agents/lead.md`, `templates/checker.md`, `skills/armadai-rules/SKILL.md`, `skills/diagrams/SKILL.md`, `skills/briefing/SKILL.md` ; puis `armadai link --target claude` pour que `.claude/` suive (le mot dans `.claude/agents/reviewer|guardian|validator.md` vient d'une source à retrouver). Les chemins de l'ancien dossier de specs et de plans, dans les agents et les skills, deviennent ceux du nouveau dossier. Rien n'est versionné ; les journaux `.armadai/state/` sont de l'historique et ne changent pas. Étapes locales, hors diff, après la fusion (plan, § 6) : `docs: {}` devient `docs: {dir: docs/design, exclude: [runs]}` dans `.armadai/project.yaml` ; dans `.git/info/exclude` (dossier git commun, donc tous les worktrees de ce clone), l'entrée `docs/team/` est remplacée par `/docs/design/runs/` ; un autre clone refait cette entrée. Les agents `docs: write` (analyst, architect, marqués par Dimitri) écriront alors sous `docs/design` : leur consigne compilée suit le `dir`, et le chemin donné par `lead` à l'appel prévaut (les specs et plans vont sous `specs/` et `plans/`).
 
 ## 5. Critères d'acceptation
 
@@ -132,8 +132,8 @@ Décidé : script + table. Un script jetable (hors dépôt, dans le dossier temp
 2. `git grep -il` du nom de l'ancien plugin ne rend aucun fichier (CHANGELOG et crate gelé compris, décidés) ; la spec elle-même a été nettoyée du mot en même temps.
 3. Les 66 specs et plans et les 7 documents d'archive sont sous `docs/design` (`specs/`, `plans/`, `archive/`), déplacés par `git mv` (`git log --follow` retrouve leur historique).
 4. Chaque document du dossier commence par un en-tête `---` avec `type`, `lot`, `state` et `date` valides (`armadai validate`, 0 `doc-missing-header`).
-5. `armadai validate` du dépôt, avec `docs: {dir: docs/design}` déclaré, sort 0 et ne rend aucune erreur `doc-*` (mesuré sur une copie avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés).
-6. `armadai docs` écrit `docs/design/INDEX.md`, qui liste les 73 documents (et `team.md` si `link` l'a écrit) ; une seconde exécution rend `up-to-date` et `armadai docs --check` sort 0. Avec l'entrée `/docs/design/runs/` posée dans `.git/info/exclude` (étape locale), `git check-ignore -v docs/design/runs/x.md` lancé depuis le worktree répond que le chemin est ignoré par ce fichier, et `git check-ignore docs/design/INDEX.md` ne répond rien.
+5. `armadai validate` du dépôt, avec `docs: {dir: docs/design, exclude: [runs]}` déclaré, sort 0 et ne rend aucune erreur `doc-*` (mesuré sur une copie avec `HOME`, `ARMADAI_CONFIG_DIR` et `CLAUDE_CONFIG_DIR` isolés).
+6. `armadai docs` écrit `docs/design/INDEX.md`, qui liste les 75 documents (les 73 d'origine, cette spec et le plan du lot, mesure du plan) et `team.md` si `link` l'a écrit, sans aucune fiche `runs/` ; une seconde exécution rend `up-to-date` et `armadai docs --check` sort 0. Avec l'entrée `/docs/design/runs/` posée dans `.git/info/exclude` (étape locale), `git check-ignore -v docs/design/runs/x.md` lancé depuis le worktree répond que le chemin est ignoré par ce fichier, et `git check-ignore docs/design/INDEX.md` ne répond rien.
 7. Aucun lien Markdown ni chemin en texte du dépôt ne pointe vers un fichier qui n'existe plus : vérification sur les chemins `docs/` de README, ARCHITECTURE, CLAUDE.md, wiki, CHANGELOG, plans, specs, commentaires de code (script de vérification rejoué par `validator`).
 8. La barrière complète est verte (`fmt`, `clippy`, `test`, `build -p armadai-core`, `build -p armadai-model`) et le crate gelé aussi (`cd frozen/armadai-audit && cargo check --all-targets && cargo test`).
 9. Le wiki se construit comme avant : le job `Test sync script` de la CI reste vert.
@@ -166,6 +166,7 @@ Procédure hors critères : l'essai réel avec Dimitri (`trial.sh` + `TRIAL.md`)
 | Q8 CHANGELOG, CI | CHANGELOG réécrit ; pas de `validate` ni `docs --check` en CI |
 | Q9 crate gelé | renommer le faux nom de plugin (4 lignes de test, 1 de README), puis `cargo check --all-targets && cargo test` du crate |
 | Q10 `runs/` local | `.git/info/exclude` (`/docs/design/runs/`), pas `.gitignore` ; étape locale hors diff (§4.7) |
+| D1 du plan, `runs/` et l'index | « exclude: [runs] (Recommandé) » : `docs: {dir: docs/design, exclude: [runs]}`, pour que l'`INDEX.md` versionné ne liste pas les fiches locales |
 
 Aucune question en attente. Statut : prête pour le cadre (`frame`).
 
