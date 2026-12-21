@@ -162,7 +162,7 @@ Règles appliquées (spec § 4.3 et 4.4, décisions Q2 à Q5) :
 | S37 | specs/2026-12-21-lot-docs-rework-design.md | specs/2026-12-21-docs-rework-design.md | docs-rework | J | draft | spec | 2026-12-21 | `final` à la fusion (MANDATE Q7) |
 | S38 | specs/2026-12-21-lot-normes-docs-2-design.md | specs/2026-12-21-normes-docs-2-design.md | normes-docs-2 | J | final | spec | 2026-12-21 | |
 
-Total : 7 + 30 + 38 = 75. Sur ces 75, 44 gardent leur nom et changent seulement de dossier ; 31 sont renommés.
+Total : 7 + 30 + 38 = 75. Sur ces 75, 27 gardent leur nom et changent seulement de dossier ; 48 sont renommés.
 
 **Cas confirmés par Dimitri (2026-12-21)**
 - **a** (lots #12 et #13) : le titre parle de « lot #12 » et « lot #13 », mais aucun journal ne porte ces ids. Ils prennent le nom du fichier : `retex-orchestration` et `sessions`. Réponse de Dimitri : « Nom du fichier (Recommandé) ».
@@ -180,7 +180,7 @@ Les 75 documents (moins ce plan et la spec du lot, voir § 1), `README.md`, `ARC
 
 ### 4.2 Règles, dans cet ordre
 
-1. **Noms de fichiers** : pour chacune des 31 lignes renommées de la table, l'ancien nom de base (`<ancien>.md`) devient le nouveau. Une occurrence n'est remplacée que si le caractère qui la précède n'est ni une lettre, ni un chiffre, ni `-`, ni `_`. Cette limite gauche empêche qu'un nom en touche un autre. Mesure de sécurité : aucun ancien nom n'est sous-chaîne d'un autre ancien nom avec cette limite (le script le vérifie et s'arrête sinon).
+1. **Noms de fichiers** : pour chacune des 48 lignes renommées de la table, l'ancien nom de base (`<ancien>.md`) devient le nouveau. Une occurrence n'est remplacée que si le caractère qui la précède n'est ni une lettre, ni un chiffre, ni `-`, ni `_`. Cette limite gauche empêche qu'un nom en touche un autre. Mesure de sécurité : aucun ancien nom n'est sous-chaîne d'un autre ancien nom avec cette limite (le script le vérifie et s'arrête sinon).
 2. **Dossier** : la chaîne `docs/P/` devient `docs/design/`, partout, URL GitHub du wiki comprise. Cela couvre les chemins de fichiers, les dossiers (`docs/P/specs/`), les motifs (`docs/P/plans/*`) et `docs/P/{specs,plans}/`.
 3. **Ligne « sous-skill » en anglais** (11 fichiers : A2, A5, A6, A7, P1 à P7) : `P:subagent-driven-development (recommended) or P:executing-plans` devient `subagent-driven-development (recommended) or executing-plans, from an external plugin,`. La phrase obtenue : « Use subagent-driven-development (recommended) or executing-plans, from an external plugin, to implement this plan task-by-task. »
 4. **Ligne « sous-skill » en français** (2 fichiers : P8, P9) : `P:subagent-driven-development (recommandé) ou P:executing-plans,` devient `subagent-driven-development (recommandé) ou executing-plans, d'un plugin externe,`.
