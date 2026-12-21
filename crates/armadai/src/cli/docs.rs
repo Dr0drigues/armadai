@@ -199,7 +199,7 @@ pub(crate) fn plan(
             name.ends_with(".md").then_some((name, lot))
         })
         .collect();
-    // the sheets under runs/archive/, by the lot their header names (compared in lower case):
+    // the sheets under runs/archive/, by the lot their header names (exact: rc.19 writes the lot as is, only the file name is lower case):
     // such a lot has its sheet, so it takes no name in runs/ and is never rewritten
     let archive_dir = runs_dir.join("archive");
     let mut archived: Vec<(String, String)> = std::fs::read_dir(base.join(&archive_dir))
@@ -213,14 +213,11 @@ pub(crate) fn plan(
             let lot = header
                 .lot
                 .filter(|_| header.doc_type.as_deref() == Some("run"))?;
-            name.ends_with(".md").then(|| (lot.to_lowercase(), name))
+            name.ends_with(".md").then_some((lot, name))
         })
         .collect();
     archived.sort();
-    let archived_name = |lot: &str| {
-        let key = lot.to_lowercase();
-        archived.iter().find(|(l, _)| *l == key).map(|(_, n)| n)
-    };
+    let archived_name = |lot: &str| archived.iter().find(|(l, _)| l == lot).map(|(_, n)| n);
     // over every lot of the records, not a selection: a name never depends on the others shown
     let all: Vec<&str> = lots
         .iter()
@@ -364,10 +361,13 @@ pub(crate) fn plan(
                 });
             let Some(header) = header else { continue };
             // a second file claiming a lot that has its sheet elsewhere
-            let owner = header
-                .lot
-                .as_ref()
-                .and_then(|l| Some((l, names.get(l)?.as_ref().ok()?)));
+            let owner = header.lot.as_ref().and_then(|l| {
+                let n = match archived_name(l) {
+                    Some(n) => format!("archive/{n}"),
+                    None => names.get(l)?.as_ref().ok()?.clone(),
+                };
+                Some((l, n))
+            });
             let why = match owner {
                 Some((l, n)) => format!("lot {l} already has its sheet runs/{n}"),
                 None => "no local record of this lot".to_string(),
