@@ -338,10 +338,14 @@ pub fn remove_stale_docs(
             continue;
         }
         let element = format!("stale {}", e.path.display());
-        let own = manifest::is_trusted(&base, trust, &e.path)
+        let trusted = manifest::is_trusted(&base, trust, &e.path);
+        let own = trusted
             && (e.digest.as_deref())
                 .is_some_and(|d| manifest::check_digest(d, &path) == DigestCheck::Matches);
-        if own && dry_run {
+        if !trusted {
+            // outside the base: never touched, and not "edited" either
+            report.push(KEY, element, Status::Approximated, Some(UNTRUSTED_RECORD));
+        } else if own && dry_run {
             report.push(KEY, element, Status::Compiled, Some(WOULD_REMOVE));
         } else if own && std::fs::remove_file(&path).is_ok() {
             report.push(KEY, element, Status::Compiled, Some(REMOVED));
@@ -372,11 +376,9 @@ pub fn unlink_text(base: &Path, report: &Report) -> String {
     for l in &report.lines {
         let recorded = l.element.strip_prefix("stale ").unwrap_or(&l.element);
         let real = entry_path(base, Path::new(recorded));
-        let shown = [Some(base.to_path_buf()), std::fs::canonicalize(base).ok()]
-            .into_iter()
-            .flatten()
-            .find_map(|b| real.strip_prefix(b).ok().map(Path::to_path_buf))
-            .unwrap_or_else(|| PathBuf::from(recorded));
+        let shown = real
+            .strip_prefix(base)
+            .map_or_else(|_| PathBuf::from(recorded), Path::to_path_buf);
         let path = shown.display();
         match l.reason.as_deref() {
             Some(REMOVED) => out.push_str(&format!("docs: removed {path}\n")),

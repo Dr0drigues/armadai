@@ -434,8 +434,12 @@ mod tests {
             .replace(&sha256(&page), &sha256(b"victim\n"));
         std::fs::write(&path, forged).unwrap();
         set_docs(&env, false);
-        link(&env, &[]);
+        let out = link(&env, &[]);
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "victim\n");
+        assert!(
+            lines(&out).contains(&"docs: stale ../outside.txt: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)"),
+            "{out}"
+        );
     }
 
     /// `.armadai` is a link to a folder whose parent is not the project root (a worktree that

@@ -271,6 +271,14 @@ fn a_linked_armadai_outside_root_unlinks_its_page() {
     assert!(!page(&main).exists(), "{out}");
     assert!(!main.root.join("docs").exists(), "{out}");
     assert_eq!(std::fs::read_to_string(&outside).unwrap(), "victim\n");
+    assert!(
+        out.lines().any(|l| l
+            == format!(
+                "docs: stale {}: approximated (previous record not trusted: its root is not this project; remove the file by hand if it is stale)",
+                outside.display()
+            )),
+        "{out}"
+    );
 }
 
 #[test]
