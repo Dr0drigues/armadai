@@ -118,6 +118,8 @@ pub(crate) struct Select {
     pub index_only: bool,
     /// `--lot` patterns (whole-name match); empty means every lot.
     pub lots: Vec<String>,
+    /// `--close` lot ids (exact): their sheet is written closed.
+    pub close: Vec<String>,
     /// `--force`: lifts the `events` guard of a run sheet.
     pub force: bool,
 }
@@ -193,8 +195,20 @@ pub(crate) fn plan(
     if !unmatched.is_empty() {
         bail!("no lot matches {}", unmatched.join(", "));
     }
+    // `--close` names lots exactly; one the records do not hold refuses the run too
+    if let Some(c) = select
+        .close
+        .iter()
+        .find(|c| !lots.iter().any(|l| &l.lot == *c))
+    {
+        bail!("--close {c}: no lot of that name in the local records");
+    }
+    // `--lot` and `--close` together select both; either alone selects only its own
+    let has_selection = !patterns.is_empty() || !select.close.is_empty();
     let selected = |lot: &str| {
-        patterns.is_empty() || patterns.iter().any(|(_, g)| g.matches_with(lot, OPTIONS))
+        !has_selection
+            || select.close.iter().any(|c| c == lot)
+            || patterns.iter().any(|(_, g)| g.matches_with(lot, OPTIONS))
     };
 
     // the documents on disk (relative to docs.dir, sorted)
@@ -311,6 +325,21 @@ pub(crate) fn plan(
             continue;
         }
         let existing = read_existing(&abs)?;
+        let closing = select.close.contains(&lot.lot);
+        // a sheet marked closed, or final (even by hand), is kept; --force rebuilds it
+        let shut = existing
+            .as_deref()
+            .and_then(read_header)
+            .is_some_and(|(h, _)| h.closed == Some(true) || h.state.as_deref() == Some("final"));
+        if shut && !select.force {
+            planned.outcome = Outcome::Kept("closed".into());
+            cands.push(Cand {
+                planned,
+                at: None,
+                foreign: false,
+            });
+            continue;
+        }
         let (free, moved) = match free_text(existing.as_deref()) {
             Free::New => (INITIAL_FREE.to_string(), false),
             Free::Kept(t) => (t, false),
@@ -327,7 +356,7 @@ pub(crate) fn plan(
                 continue;
             }
         };
-        planned.content = render_sheet(lot, &sessions_runs, &free, &run_docs);
+        planned.content = render_sheet(lot, &sessions_runs, &free, &run_docs, closing);
         let header = existing
             .as_deref()
             .filter(|t| generated(t))
@@ -347,6 +376,17 @@ pub(crate) fn plan(
                 .as_deref()
                 .is_some_and(|t| cited_sessions(t).iter().any(|c| !local.contains(c)));
         planned.outcome = match (&existing, held) {
+            (Some(_), _) if closing && foreign_sessions && !select.force => bail!(
+                "--close {}: sheet written by rc.19 from sessions this machine does not have; --force to close it anyway",
+                lot.lot
+            ),
+            (Some(_), Some(n)) if closing && !rc19 && !select.force && (lot.events as u64) < n => {
+                bail!(
+                    "--close {}: local records hold {} events, the sheet rests on {n}; --force to close it anyway",
+                    lot.lot,
+                    lot.events
+                )
+            }
             (Some(_), _) if foreign_sessions && !select.force => Outcome::Kept(
                 "sheet written by rc.19 from sessions this machine does not have; --force to replace it"
                     .into(),
@@ -367,6 +407,9 @@ pub(crate) fn plan(
                 plural(lot.events, "event")
             )),
         };
+        if closing && matches!(planned.outcome, Outcome::Write(_)) {
+            planned.outcome = Outcome::Write("closed".into());
+        }
         let at = matches!(planned.outcome, Outcome::Write(_))
             .then(|| link_docs::symlink_on_the_way(base, &runs_dir))
             .flatten();
@@ -404,7 +447,7 @@ pub(crate) fn plan(
                 });
             let Some(header) = header else { continue };
             // a selection leaves out the files of the other lots, and those of no lot
-            if !patterns.is_empty() && header.lot.as_deref().is_none_or(|l| !selected(l)) {
+            if has_selection && header.lot.as_deref().is_none_or(|l| !selected(l)) {
                 continue;
             }
             // a second file claiming a lot that has its sheet elsewhere
@@ -702,6 +745,7 @@ pub fn execute(
     confirm_docs: bool,
     index_only: bool,
     lot: Vec<String>,
+    close: Vec<String>,
 ) -> anyhow::Result<()> {
     use std::io::{IsTerminal, Write as _};
     let (root, _view, project) = super::link::load_project()?;
@@ -721,6 +765,9 @@ pub fn execute(
         if !lot.is_empty() {
             passed.push("--lot");
         }
+        if !close.is_empty() {
+            passed.push("--close");
+        }
         if force {
             passed.push("--force");
         }
@@ -736,6 +783,7 @@ pub fn execute(
     let select = Select {
         index_only: cause.is_some(),
         lots: lot,
+        close,
         force,
     };
     let base = link_docs::base_of(&root)?;

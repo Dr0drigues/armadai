@@ -228,12 +228,14 @@ pub fn render_sheet(
     sessions: &[SessionRuns],
     free: &str,
     docs: &[(String, String)],
+    closed: bool,
 ) -> String {
     let mut out = format!(
-        "---\ntype: run\nlot: {}\nstate: {}\ngenerated: armadai\nevents: {}\ncounted: lot\n---\n\n# Runs of lot {}\n\n{FREE_START}{free}{FREE_END}\n",
+        "---\ntype: run\nlot: {}\nstate: {}\ngenerated: armadai\nevents: {}\ncounted: lot\n{}---\n\n# Runs of lot {}\n\n{FREE_START}{free}{FREE_END}\n",
         yaml_lot(&lot.lot),
-        sheet_state(lot),
+        if closed { "final" } else { sheet_state(lot) },
         lot.events,
+        if closed { "closed: true\n" } else { "" },
         lot.lot
     );
     for (flow, runs) in &lot.flows {
@@ -450,7 +452,7 @@ mod tests {
     fn menu_sheet() -> String {
         let s = menu_sessions();
         let (lots, _) = group_by_lot(&s);
-        render_sheet(&lots[0], &s, INITIAL_FREE, &docs())
+        render_sheet(&lots[0], &s, INITIAL_FREE, &docs(), false)
     }
 
     fn golden(name: &str, got: &str) {
@@ -528,7 +530,8 @@ mod tests {
         let (lots, _) = group_by_lot(&s);
         assert_eq!(sheet_state(&lots[0]), "draft");
         assert!(
-            render_sheet(&lots[0], &s, INITIAL_FREE, &[]).contains("\n## deliver: interrupted\n")
+            render_sheet(&lots[0], &s, INITIAL_FREE, &[], false)
+                .contains("\n## deliver: interrupted\n")
         );
     }
 
@@ -594,7 +597,7 @@ mod tests {
         assert_eq!(marked.len(), 1, "{marked:?}");
         let s = vec![session("s1", T0, T0 + 40, &[], marked)];
         let (lots, _) = group_by_lot(&s);
-        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[]);
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[], false);
         assert_eq!(sheet.matches("### Session").count(), 1, "{sheet}");
         assert_eq!(
             sheet.matches("| design | architect |").count(),
@@ -622,7 +625,7 @@ mod tests {
             vec![r("one"), r("two")],
         )];
         let (lots, _) = group_by_lot(&s);
-        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[]);
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[], false);
         let titles: Vec<&str> = sheet.lines().filter(|l| l.starts_with("### ")).collect();
         assert_eq!(
             titles,
@@ -648,7 +651,7 @@ mod tests {
                 false,
             )],
         )];
-        let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);
+        let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[], false);
         assert!(
             sheet
                 .lines()
@@ -819,7 +822,7 @@ mod tests {
         };
         let s = menu_sessions();
         let (lots, _) = group_by_lot(&s);
-        let sheet = render_sheet(&lots[0], &s, &t, &[]);
+        let sheet = render_sheet(&lots[0], &s, &t, &[], false);
         assert_eq!(free_text(Some(&sheet)), Free::Kept(t));
     }
 
@@ -840,7 +843,7 @@ mod tests {
                 &[],
                 vec![run("deliver", Some(lot), vec![], true, false)],
             )];
-            let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);
+            let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[], false);
             let d = armadai_model::check_doc(Path::new("docs/team/runs/x.md"), "x.md", &sheet);
             assert!(d.is_empty(), "{lot}: {d:?}");
             assert_eq!(
@@ -872,7 +875,7 @@ mod tests {
             ("my plan.md".to_string(), "deliver#menu".to_string()),
             ("plan (v2).md".to_string(), "deliver#menu".to_string()),
         ];
-        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &docs);
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &docs, false);
         assert!(
             sheet.contains("Documents of this run: [my plan.md](<../my plan.md>), [plan (v2).md](<../plan (v2).md>)\n"),
             "{sheet}"
@@ -897,7 +900,7 @@ mod tests {
         assert!(t.ends_with("last line\n"), "{t:?}");
         let s = menu_sessions();
         let (lots, _) = group_by_lot(&s);
-        let sheet = render_sheet(&lots[0], &s, &t, &[]);
+        let sheet = render_sheet(&lots[0], &s, &t, &[], false);
         assert!(
             sheet.contains("last line\n<!-- armadai:free:end -->\n"),
             "{sheet}"
@@ -914,7 +917,7 @@ mod tests {
         let s = menu_sessions();
         let (lots, _) = group_by_lot(&s);
         let docs = vec![("a]b<c.md".to_string(), "deliver#menu".to_string())];
-        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &docs);
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &docs, false);
         assert!(
             sheet.contains("Documents of this run: [a\\]b\\<c.md](<../a]b\\<c.md>)\n"),
             "{sheet}"

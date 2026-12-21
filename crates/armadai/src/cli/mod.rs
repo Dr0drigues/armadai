@@ -332,6 +332,9 @@ pub enum Command {
         /// Only the lots matching this pattern (* and ?); repeatable
         #[arg(long, value_name = "PATTERN")]
         lot: Vec<String>,
+        /// Write the sheet of this lot as closed (state: final, closed: true); repeatable
+        #[arg(long, value_name = "LOT")]
+        close: Vec<String>,
         /// Write even over an INDEX.md armadai docs did not write, or through a symbolic link
         #[arg(long)]
         confirm_docs: bool,
@@ -612,8 +615,9 @@ pub fn handle(cli: Cli) -> anyhow::Result<()> {
             force,
             index_only,
             lot,
+            close,
             confirm_docs,
-        } => docs::execute(check, force, confirm_docs, index_only, lot),
+        } => docs::execute(check, force, confirm_docs, index_only, lot, close),
         Command::Unlink {
             target,
             dry_run,

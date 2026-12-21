@@ -36,6 +36,8 @@ pub struct DocHeader {
     pub events: Option<u64>,
     /// `lot` on sheets whose `events` counts the lot's own `mark` lines (rc.19 sheets lack it).
     pub counted: Option<String>,
+    /// `true` on a sheet `armadai docs --close` wrote: it is kept as it is.
+    pub closed: Option<bool>,
 }
 
 /// The header of a document and the body that follows it, or `None` when the header is
@@ -296,7 +298,7 @@ mod header_tests {
     #[test]
     fn read_header_cases() {
         let (h, body) = read_header(
-            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\ncounted: lot\nsurprise: yes\n---\n# T\n",
+            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\ncounted: lot\nclosed: true\nsurprise: yes\n---\n# T\n",
         )
         .unwrap();
         assert_eq!(
@@ -311,6 +313,7 @@ mod header_tests {
                 generated: Some("armadai".into()),
                 events: Some(142),
                 counted: Some("lot".into()),
+                closed: Some(true),
             }
         );
         assert_eq!(body, "# T\n");
