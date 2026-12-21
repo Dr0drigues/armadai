@@ -5,14 +5,14 @@
 //! subdirectory or a git worktree), so the logs read are the ones written.
 
 use std::io::IsTerminal;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use armadai_model::Project;
 
 use crate::cli::term;
 use crate::flow_status::line::{Piece, open_run};
-use crate::flow_status::record::{FlowEvent, GROUP_SEP, log_path};
+use crate::flow_status::record::{FlowEvent, GROUP_SEP, log_path, read_log};
 use crate::flow_status::render;
 use crate::flow_status::runs::{Mark, Run, runs};
 use crate::flow_status::watch;
@@ -483,15 +483,6 @@ impl View {
             _ => format!("{NO_ACTIVITY}\n"),
         }
     }
-}
-
-/// The events of a log; a line that does not parse (cut by a crash) is skipped.
-fn read_log(path: &Path) -> Vec<FlowEvent> {
-    std::fs::read_to_string(path)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect()
 }
 
 /// Print the plain text of `render`, coloured line by line as `list` does.
