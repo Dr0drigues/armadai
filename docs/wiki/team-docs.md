@@ -120,7 +120,8 @@ Documents of this run: [2026-12-18-menu-plan.md](../2026-12-18-menu-plan.md)
 
 - The header has `type: run`, the `lot`, a `state` and `generated: armadai`, so `validate` accepts
   the sheet. `state` is `final` when the last run of each flow of the lot is finished, `draft`
-  otherwise. `events` is the number of events read from the recordings the sheet rests on (unreadable lines are skipped) (see the guard below).
+  otherwise. `events` is the number of events read from the recordings the sheet rests on
+  (unreadable lines are skipped; see the guard below).
 - There is one section per flow (`in progress`, `finished` or `interrupted`, as in
   `flow status`), then one block per run, with its session (short id, first and last event of the
   session, UTC), the steps with their mark, state and `REF`, the links taken more than once, and
