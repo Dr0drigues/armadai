@@ -599,6 +599,50 @@ fn two_lots_in_two_cases_get_two_sheets() {
     assert!(env.read("docs/team/runs/y2_2.md").contains("lot: y2\n"));
 }
 
+const ARCHIVED: &str =
+    "---\ntype: run\nlot: MENU\nstate: final\ngenerated: armadai\n---\n\n# Runs of lot MENU\n";
+
+#[test]
+fn an_archived_sheet_is_kept_and_listed() {
+    let env = Env::new();
+    menu(&env);
+    // archived under another case of the lot: the real case reported by a team
+    env.write("docs/team/runs/archive/MENU.md", ARCHIVED);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/archive/MENU.md: kept (archived)"
+    );
+    assert!(!env.exists(SHEET), "{}", o.out);
+    assert_eq!(env.read("docs/team/runs/archive/MENU.md"), ARCHIVED);
+    let index = env.read("docs/team/INDEX.md");
+    assert!(
+        index.contains("\n## Archived runs\n\n- [runs/archive/MENU.md](runs/archive/MENU.md)"),
+        "{index}"
+    );
+    assert!(!index.contains("## Runs\n"), "{index}");
+}
+
+#[test]
+fn force_leaves_an_archived_sheet_alone() {
+    let env = Env::new();
+    menu(&env);
+    env.write(
+        "docs/team/runs/archive/menu.md",
+        &ARCHIVED.replace("MENU", "menu"),
+    );
+    let o = env.docs(&["--force"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/archive/menu.md: kept (archived)"
+    );
+    assert!(!env.exists(SHEET), "{}", o.out);
+    assert_eq!(
+        env.read("docs/team/runs/archive/menu.md"),
+        ARCHIVED.replace("MENU", "menu")
+    );
+}
+
 #[test]
 fn a_second_file_claiming_a_lot_is_kept() {
     let env = Env::new();

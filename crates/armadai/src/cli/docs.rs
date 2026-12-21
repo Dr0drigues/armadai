@@ -199,11 +199,51 @@ pub(crate) fn plan(
             name.ends_with(".md").then_some((name, lot))
         })
         .collect();
+    // the sheets under runs/archive/, by the lot their header names (compared in lower case):
+    // such a lot has its sheet, so it takes no name in runs/ and is never rewritten
+    let archive_dir = runs_dir.join("archive");
+    let mut archived: Vec<(String, String)> = std::fs::read_dir(base.join(&archive_dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let header = read_header(&std::fs::read_to_string(e.path()).ok()?)?.0;
+            let lot = header
+                .lot
+                .filter(|_| header.doc_type.as_deref() == Some("run"))?;
+            name.ends_with(".md").then(|| (lot.to_lowercase(), name))
+        })
+        .collect();
+    archived.sort();
+    let archived_name = |lot: &str| {
+        let key = lot.to_lowercase();
+        archived.iter().find(|(l, _)| *l == key).map(|(_, n)| n)
+    };
     // over every lot of the records, not a selection: a name never depends on the others shown
-    let all: Vec<&str> = lots.iter().map(|l| l.lot.as_str()).collect();
+    let all: Vec<&str> = lots
+        .iter()
+        .map(|l| l.lot.as_str())
+        .filter(|l| archived_name(l).is_none())
+        .collect();
     let names = assign_names(&all, &on_disk);
     let mut sheetless = 0;
     for lot in &lots {
+        if let Some(name) = archived_name(&lot.lot) {
+            cands.push(Cand {
+                planned: Planned {
+                    element: Element::Sheet,
+                    rel: archive_dir.join(name),
+                    shown: format!("runs/archive/{name}"),
+                    content: String::new(),
+                    outcome: Outcome::Kept("archived".into()),
+                },
+                at: None,
+                foreign: false,
+            });
+            continue;
+        }
         let Ok(name) = names[&lot.lot].clone() else {
             sheetless += 1;
             lot_lines.push((lot.lot.clone(), format!(
