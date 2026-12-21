@@ -6,10 +6,12 @@ header, and ArmadAI keeps them in line with it:
 
 - `armadai link` writes the page that describes the team (`team.md`) and compiles the
   doc-writing instruction into the agents that write deliverables;
-- `armadai validate` checks the header, the name and the state of every document of the folder.
+- `armadai validate` checks the header, the name and the state of every document of the folder;
+- `armadai docs` writes a run sheet per lot, rebuilt from the session recordings, and the index
+  of the folder (see [Run sheets and index](#run-sheets-and-index)).
 
 The feature is opt-in. Without `docs`, `link` and `validate` do exactly what they did before and
-read no document.
+read no document, and `armadai docs` refuses to run.
 
 ## Turning it on
 
@@ -49,6 +51,207 @@ key, it replaces the pack's, `exclude` included; otherwise the pack's applies.
 `validate` reads the documents only when the project itself is valid: a `docs` that does not
 validate (`invalid-docs-dir`, `invalid-docs-exclude`) is reported and its folder is not read until
 you fix it.
+
+## Run sheets and index
+
+`armadai docs` writes two kinds of generated file in the docs folder:
+
+- `runs/<lot>.md`, one run sheet per lot: what each flow of the lot did, step by step, rebuilt
+  from the local session recordings of Claude Code (`.armadai/state/claude/`, the same source as
+  `armadai flow status`);
+- `INDEX.md`, the index of the folder, grouped by type.
+
+```bash
+armadai docs                  # write the sheets, then the index
+armadai docs --check          # write nothing; exit 1 if a file would change
+armadai docs --force          # replace a sheet even when the local records are shorter
+armadai docs --confirm-docs   # write over an INDEX.md it did not write, or through a symbolic link
+```
+
+It needs a `docs` block in `project.yaml` (`docs: {}` is enough). Without one:
+
+```
+Error: armadai docs needs a docs block in .armadai/project.yaml (docs: {} turns it on)
+```
+
+and the exit code is 1, with nothing written. It never touches `team.md`, the deliverables or the
+link manifest, and `armadai unlink` never removes a sheet or the index.
+
+A run needs a lot to get a sheet: start each delegation with `[flow/step#lot]` (see
+[flow status](flow-status.md)). Runs without a lot are left out, and one line counts them.
+
+### The sheet
+
+The name is the lot in lower case (`runs/menu.md` for lot `menu`; the case stays in the header).
+A sheet for a project with one flow and three steps, as written:
+
+```markdown
+---
+type: run
+lot: menu
+state: final
+generated: armadai
+events: 9
+---
+
+# Runs of lot menu
+
+<!-- armadai:free:start -->
+Notes of the team: kept as written when `armadai docs` regenerates this sheet.
+<!-- armadai:free:end -->
+
+## deliver: finished
+
+### Session 3f2a9c (2026-12-18 09:15:00 to 2026-12-18 09:17:10 UTC)
+
+| Step | Agent | Mark | State | REF |
+|---|---|---|---|---|
+| design | architect | done | done |  |
+| build | dev | done | done | feature/menu |
+| guard | qa | done | approved |  |
+
+| Time (UTC) | From | To | State |
+|---|---|---|---|
+| 2026-12-18 09:15:41 | design | build | done |
+| 09:16:41 | build | guard | done |
+
+Documents of this run: [2026-12-18-menu-plan.md](../2026-12-18-menu-plan.md)
+```
+
+- The header has `type: run`, the `lot`, a `state` and `generated: armadai`, so `validate` accepts
+  the sheet. `state` is `final` when the last run of each flow of the lot is finished, `draft`
+  otherwise. `events` is the number of recording lines the sheet rests on (see the guard below).
+- There is one section per flow (`in progress`, `finished` or `interrupted`, as in
+  `flow status`), then one block per run, with its session (short id, first and last event of the
+  session, UTC), the steps with their mark, state and `REF`, the links taken more than once, and
+  the timed transitions. A second run of the same flow in a session is titled `, run 2`.
+- `Documents of this run` lists the documents whose header says `run: <flow>#<lot>`.
+- A sheet is written only for a lot that has at least one marked run on this machine. Two lots
+  that differ only by case (`Y2` and `y2`) would share one file: the command writes neither and
+  says so, as it does for a lot that does not start with a letter or a digit.
+
+### The free block
+
+Everything between `<!-- armadai:free:start -->` and `<!-- armadai:free:end -->` is yours:
+`armadai docs` keeps it as written each time it regenerates the sheet. Edit the rest and the next
+run overwrites it. If a marker is missing or damaged, the sheet is not written, so that your text
+cannot be lost:
+
+```
+docs: run sheet runs/menu.md: not-written (the free block markers are missing; restore them or delete the sheet)
+```
+
+A sheet written by hand (no `generated: armadai`) is taken over on the first run: its whole body
+moves into the free block, its old header is kept there as a code block, and nothing is deleted.
+A second run does not move it again.
+
+```
+docs: run sheet runs/menu.md: written (hand-written text moved into the free block)
+```
+
+### The guard on `events`
+
+The sheet is versioned and its sources are not, so a machine with fewer recordings must not
+replace a fuller sheet. When the local recordings hold fewer events than the sheet's `events`,
+the sheet is kept as it is, with exit code 0:
+
+```
+docs: run sheet runs/menu.md: kept (local records hold 9 events, the sheet rests on 90; --force to replace it)
+```
+
+`--force` replaces the sheet (the free block is kept). Without any local recording of the lot the
+sheet is also kept:
+
+```
+docs: run sheet runs/menu.md: kept (no local record of this lot)
+```
+
+`--force` lifts this guard only. It is never an agreement to replace an `INDEX.md` or to write
+through a symbolic link: only `--confirm-docs` is.
+
+### The index
+
+`INDEX.md` lists the documents of the folder that `docs.exclude` does not exclude and whose
+header can be read: the deliverables by `kind` (`(no kind)` last), then the runs, then the team
+page. Links are plain relative Markdown links, the title is the first `# ` line of the document
+(its file name otherwise), and the output is the same from one run to the next. The index does
+not list itself.
+
+```markdown
+---
+type: index
+state: final
+generated: armadai
+---
+
+# Index
+
+## Deliverables
+
+### plan
+
+- [2026-12-18-menu-plan.md](2026-12-18-menu-plan.md): Plan of the menu (2026-12-18, lot menu, final)
+
+## Runs
+
+- [runs/menu.md](runs/menu.md): Runs of lot menu (lot menu, final)
+```
+
+A document without a readable header is not listed, and one line counts them
+(`armadai validate` gives the detail):
+
+```
+docs: 1 document has no readable header and is not indexed (armadai validate lists them)
+```
+
+An `INDEX.md` that `armadai docs` did not write is never replaced silently. In a terminal the
+command asks (`docs/team/INDEX.md exists and was not written by armadai docs. Replace it?`,
+default no). Without a terminal it writes nothing for the index and says how to accept:
+
+```
+docs: index INDEX.md: not-written (INDEX.md exists and was not written by armadai docs; --confirm-docs replaces it, or exclude it with docs.exclude)
+```
+
+The same goes for a docs folder reached through a symbolic link (the question is
+`docs/team goes through a symbolic link at docs. Write the run sheets and the index there?`), and
+a sheet or an index that is itself a symbolic link is never written through. Nothing is ever
+written into `.git/` or `.armadai/`.
+
+### `--check` in CI
+
+`armadai docs --check` writes nothing, creates no folder, and compares byte for byte. It exits 1
+with this line on stderr when a file would be written or differs, and 0 otherwise:
+
+```
+docs: 1 file is different or missing (run armadai docs to write it)
+```
+
+A CI job has no local recording (`.armadai/state/` is not versioned), so the sheets cannot be
+rebuilt there: with no recording, `--check` judges the index only and says so.
+
+```
+$ armadai docs --check
+docs: no recording found under .armadai/state/claude: run sheets are not written or checked
+docs: index INDEX.md: would write (2 documents)
+docs: 1 file is different or missing (run armadai docs to write it)
+```
+
+Run `armadai docs` before you commit documents, then `armadai docs --check` in CI keeps the index
+from going stale.
+
+### Limits of run sheets
+
+- **The records are local.** `.armadai/state/` is not versioned and only Claude Code is recorded
+  (OpenCode, Codex and Copilot leave nothing): the sheet can only be rebuilt on the machine that
+  holds the recordings.
+- **The versioned sheet is a snapshot.** It is never replaced by a machine that has fewer events
+  than the sheet rests on (the guard above), and never deleted. Two machines that each ran
+  different runs of one lot do not merge: each machine keeps the sheet it has until its own recordings hold at
+  least as many events, and `--force` is the only way to replace a fuller sheet. The guard compares counts, not content: a machine whose
+  recordings are longer but are other runs replaces a sheet that held more.
+- **The sheet is versioned content.** It carries agent names, step names, lots, `REF` values
+  (branches, merge requests) and session ids into a folder that may be pushed. Read it before you
+  push it to a public repository, as you would the journal.
 
 ## The folder
 
@@ -202,7 +405,8 @@ docs/team/bad.md:1: error[doc-bad-state]: the header has no state; expected one 
 
 ## Excluding files
 
-`docs.exclude` lists patterns, relative to `docs.dir`, for files and folders `validate` skips:
+`docs.exclude` lists patterns, relative to `docs.dir`, for files and folders `validate` skips and
+`armadai docs` does not list in the index:
 
 ```yaml
 docs:
@@ -213,6 +417,11 @@ Only three wildcards exist: `*` (within one path segment), `?` (one character) a
 number of folders, as a whole segment). A pattern also excludes everything under a folder it
 matches, so `old` excludes the folder `old` and all it holds. A leading `./` and a trailing slash are dropped:
 `./old/` means `old`. `team.md` at the root of the folder is never excluded.
+
+The files `armadai docs` generates are written whether `docs.exclude` names them or not: the
+exclusion only decides what the index lists. One exception, for a hand-written `INDEX.md` that
+`docs.exclude` names: it is left alone, with no line, and `--check` does not count it. A generated
+`INDEX.md` that is excluded is still written.
 
 To exclude a whole folder, write its name (`data`), not `data/**`. `data/**` skips what is under
 `data`, but not the folder `data` itself, which stays open: if it cannot be read, `validate`
@@ -228,6 +437,12 @@ A team that already keeps documents in the folder can adopt the norm in four ste
    docs:
      exclude: [INDEX.md, decisions, data, scripts, runs]
    ```
+
+   Once you use `armadai docs`, drop `INDEX.md` and `runs` from `exclude`: the generated index
+   and sheets carry a valid header, and an excluded file is not listed in the index. A
+   hand-written `INDEX.md` that stays excluded is left alone (see
+   [Excluding files](#excluding-files)); remove it, or remove it from `exclude`, to let
+   `armadai docs` write the index.
 
 2. Run `armadai validate`. Each document without a header or with a wrong one is an error with a
    line number.

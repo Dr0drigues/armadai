@@ -454,6 +454,8 @@ can end up in a report. Do not write a customer name, a token or a private path 
 
 ## Limits
 
+`armadai docs` turns the same recordings into a versioned run sheet per lot: see [Team documents](team-docs.md#run-sheets-and-index).
+
 - Claude Code only.
 - The marker is written by the model. Without `strict` nothing makes it write one; under `strict` the gate refuses a delegation without it, but not a wrong one that still names a step the target holds.
 - A `mark` and its `start` are matched by the order of the log, not by a call id: two parallel calls to one agent name with different markers are shown `?` (`ambiguous marker`), never guessed.
