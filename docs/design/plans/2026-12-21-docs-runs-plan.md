@@ -173,7 +173,7 @@ pub fn execute(args: DocsArgs) -> anyhow::Result<()>;
 
 Fichiers : `crates/armadai-model/src/types.rs`, `crates/armadai-model/tests/check.rs` (ou le test de chargement le plus proche), `crates/armadai-model/src/pack.rs` (test seulement), `schemas/v1/project.schema.json` (régénéré), `docs/wiki/project-format.md`.
 
-- [ ] Mesurer d'abord (D3) : un projet `docs: {runs: "no"}` sur la branche, `armadai validate` ; rapporter la sortie exacte. Si le message nomme `runs` (ou `docs.runs`), aucun code nouveau. S'il ne la nomme pas : s'arrêter et rendre la sortie à `lead` (question pour Dimitri : `invalid-docs-runs`), sans l'inventer.
+- [ ] Mesurer d'abord (D3) : un projet `docs: {runs: "no"}` sur la branche, `armadai validate` ; rapporter la sortie exacte. Si le message nomme `runs` (ou `docs.runs`), aucun code nouveau. S'il ne la nomme pas : s'arrêter et rendre la sortie à `lead` (question pour Dimitri : `invalid-docs-runs`), sans l'inventer. Mesuré : `error[invalid-yaml]: invalid boolean` avec ligne et colonne ; Dimitri garde ce message, aucun code nouveau (2026-12-21).
 - [ ] Ajouter `runs: Option<bool>` et `Docs::runs()` (§4).
 - [ ] Régénérer `schemas/v1/` (`cargo run -p armadai-model --example gen_schemas`), relancer `committed_schemas_are_up_to_date`.
 - [ ] `project-format.md` : clé `runs` dans l'exemple (l. 61-63) et le paragraphe (l. 111-118) : « `runs: false` writes the index only; absent or `true`, run sheets too. armadai 1.0.0-rc.19 and older refuse the key. »
@@ -281,7 +281,7 @@ Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
 
 - [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
-- [ ] Fiche existante `closed: true` (écrite par armadai ou à la main) : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] Fiche existante `closed: true` ou `state: final` (écrite par armadai ou à la main, décision de Dimitri du 2026-12-21) : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
 - [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
 - [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
 
@@ -290,7 +290,7 @@ Tests et mutations :
 | Test | Vérifie | Mutation |
 |---|---|---|
 | `close_writes_a_final_closed_sheet` (critère 4) | en-tête exact (`state: final`, `counted: lot`, `closed: true`), ligne `written (closed)` | ne pas forcer `final` |
-| `a_closed_sheet_is_kept` | exécution suivante avec un run en cours : `kept (closed)`, octets inchangés ; fiche fermée à la main idem | retirer `closed` de la décision |
+| `a_closed_sheet_is_kept` | exécution suivante avec un run en cours : `kept (closed)`, octets inchangés ; fiche fermée à la main idem ; fiche `state: final` sans `closed` idem | retirer `closed` de la décision |
 | `force_rebuilds_a_closed_sheet` | `--force` réécrit ; sans `--close`, plus de `closed` | `--force` sans effet sur `closed` |
 | `close_refuses_a_guarded_sheet` | fiche `counted: lot` à `events` plus grand : stderr exact, code 1, rien écrit ; `--force --close` écrit | laisser `--close` passer la garde |
 | `close_an_unknown_lot_writes_nothing` | stderr exact, code 1, arbre inchangé | ignorer les lots inconnus |
