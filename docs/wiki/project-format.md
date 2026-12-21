@@ -61,6 +61,7 @@ sessions:                    # optional, opt-in session keys
 docs:                        # optional, opt-in: the team documents (see Team documents); `docs: {}` turns it on
   dir: docs/team             # folder, relative to the folder that holds .armadai (default docs/team)
   exclude: [INDEX.md, old]   # patterns relative to dir that validate skips
+  runs: false                # optional: false writes the index only, no run sheets (default true)
 ```
 
 With `pack:`, the project is built on a pack by reference: its files are the pack's, plus yours at
@@ -112,7 +113,9 @@ reading) in its frontmatter; that key compiles the agent's own instructions even
 doc-writing instruction, `armadai validate` checks every `.md` of the folder that `exclude` does not
 skip. `dir` is one line, relative, without `..`, outside `.armadai/` and `.git/`
 (`invalid-docs-dir`); `exclude` takes `*`, `**` and `?` only (`invalid-docs-exclude`). Absent,
-nothing is written or read. With `pack:`, a `docs` key of the project replaces the pack's as a whole.
+nothing is written or read. `runs` (a boolean, optional): `false` writes the index only, absent or
+`true` writes the run sheets too; armadai 1.0.0-rc.19 and older refuse the key. With `pack:`, a
+`docs` key of the project replaces the pack's as a whole.
 An agent (or template) marked `docs: write` in its frontmatter receives the full instruction
 (`docs-without-writer` warns when `docs` is declared and none is). See
 [Team documents](team-docs.md).

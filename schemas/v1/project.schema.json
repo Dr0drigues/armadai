@@ -24,6 +24,13 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "runs": {
+          "description": "Run sheets on or off; absent means on, `false` writes the index only.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "type": "object"

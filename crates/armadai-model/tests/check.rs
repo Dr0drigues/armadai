@@ -1868,6 +1868,34 @@ fn docs_block_reads_with_defaults() {
 }
 
 #[test]
+fn docs_runs_reads_back() {
+    let read = |t: &str| -> Manifest { armadai_model::yaml::from_str(t).unwrap() };
+    let off = read("schema_version: 1\ndocs: {runs: false}\n")
+        .docs
+        .unwrap();
+    assert_eq!((off.runs, off.runs()), (Some(false), false));
+    let on = read("schema_version: 1\ndocs: {runs: true}\n")
+        .docs
+        .unwrap();
+    assert_eq!((on.runs, on.runs()), (Some(true), true));
+    let absent = read("schema_version: 1\ndocs: {}\n").docs.unwrap();
+    assert_eq!((absent.runs, absent.runs()), (None, true));
+    // An absent key stays absent in the canonical form.
+    let text = armadai_model::yaml::to_string(&absent).unwrap();
+    assert_eq!(text.trim(), "{}");
+}
+
+#[test]
+fn docs_runs_must_be_a_boolean() {
+    let ds = docs_diags("docs: {runs: \"no\"}\n", PLAIN);
+    let d = only(&ds, "invalid-yaml");
+    assert_eq!(
+        (d.line, d.column, d.message.as_str()),
+        (Some(2), Some(14), "invalid boolean")
+    );
+}
+
+#[test]
 fn an_unknown_docs_key_is_refused() {
     let r: Result<Manifest, _> =
         armadai_model::yaml::from_str("schema_version: 1\ndocs: {dirr: x}\n");
