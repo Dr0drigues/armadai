@@ -115,7 +115,7 @@ Notes of the team: kept as written when `armadai docs` regenerates this sheet.
 | 2026-12-18 09:15:41 | design | build | done |
 | 09:16:41 | build | guard | done |
 
-Documents of this run: [2026-12-18-menu-plan.md](../2026-12-18-menu-plan.md)
+Documents of this run: [plans/2026-12-18-menu-plan.md](../plans/2026-12-18-menu-plan.md)
 ```
 
 - The header has `type: run`, the `lot`, a `state` and `generated: armadai`, so `validate` accepts
@@ -191,7 +191,7 @@ generated: armadai
 
 ### plan
 
-- [2026-12-18-menu-plan.md](2026-12-18-menu-plan.md): Plan of the menu (2026-12-18, lot menu, final)
+- [plans/2026-12-18-menu-plan.md](plans/2026-12-18-menu-plan.md): Plan of the menu (2026-12-18, lot menu, final)
 
 ## Runs
 
