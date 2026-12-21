@@ -19,6 +19,7 @@ armadai link --json                  # the report alone, as JSON, on stdout
 armadai link --agents reviewer       # only these agents' files (CLAUDE.md and hooks unaffected)
 armadai link --output tools/claude   # one target, another output folder
 armadai link --force                 # overwrite files link did not write
+armadai link --confirm-docs          # write the team page over a team.md link did not write, or through a link
 ```
 
 | Option | Meaning |
@@ -28,7 +29,8 @@ armadai link --force                 # overwrite files link did not write
 | `--agents` | Write only these agents' files; each one left out gets a `skipped (--agents)` line. Never removes the other agents' files |
 | `--dry-run` | Print the files, the stale files a real run would remove, and the report; write nothing |
 | `--json` | Print the report as a JSON array of `{target, element, status, reason}` and nothing else |
-| `--force` | Overwrite a file that exists and was not written by link |
+| `--force` | Overwrite a file that exists and was not written by link. `--force` does not confirm the team page |
+| `--confirm-docs` | Write the team page even over a `team.md` that armadai link did not write, or through a symbolic link; see [Team documents](team-docs.md#the-folder) |
 
 ## Pipeline
 
@@ -102,6 +104,7 @@ A link that stays inside `.armadai` is read as before. Only `link` refuses: `val
 | `policy.delegation: strict` | a `PreToolUse` hook on `Agent|Task` running `armadai __claude-policy-gate` (see [Policy gate](policy-gate.md)) |
 | a flow | with the flows, async hooks running `armadai __record-flow-event` (`SubagentStart`, `SubagentStop`, `PreToolUse` on `SubagentHandback` and on `Agent|Task` (the delegation marker only), `UserPromptExpansion` (a typed command, its name only)), a `### Marking delegations` section in the root `CLAUDE.md` block (the form of the `[flow/step#lot]` marker and of the `REF:` line; under `strict`, a sentence saying the gate refuses a delegation without it) and, for an agent holding a step with `states:` or a failure path, a closing `STATE: <state>` instruction in its file (OpenCode agents get it too); report `flow recording: compiled (hooks SubagentStart, SubagentStop, PreToolUse (SubagentHandback, Agent|Task), UserPromptExpansion in .claude/settings.json)`. `.armadai/.gitignore` gets `state/`. See [Flow status](flow-status.md) |
 | `policy.grants` | per rule of each level, a `PermissionRequest` hook (matcher `Bash`, `if` the rule) running `armadai __claude-grant <level>`, and three `deny` rules owned by link, `Bash(armadai grant *)`, `Edit(/.armadai/state/grants.yaml)` and `Edit(//**/armadai/grants.yaml)`. Reports `policy grants: compiled (PermissionRequest hooks (armadai __claude-grant), one per rule; inactive until armadai grant)` and `grant state guard: compiled (deny rules Bash(armadai grant *), Edit(/.armadai/state/grants.yaml) and Edit(//**/armadai/grants.yaml) in .claude/settings.json)`; other targets `not-compiled (Claude Code only)`. See [Permission levels](#permission-levels-grant) |
+| `docs` (a project key), `docs: write` of an agent | the team page `docs/team/team.md` (a `docs` entry of the manifest) and the doc-writing instruction (Claude Code and OpenCode); reports `docs: team page`, `<target>: docs instruction`; Codex and Copilot `not-compiled`. See [Team documents](team-docs.md) |
 | `sessions.journal: true`, `journal:` of an agent | the lot-journal instructions, see [below](#the-lot-journal-and-the-session-link); reports `journal` and `agent <id> journal`; other targets `not-compiled (Claude Code only)` |
 | `session_link` of a flow | a `### Sessions` section in the root `CLAUDE.md` block; report `flow <id> session link: approximated`; other targets `not-compiled (Claude Code only)` |
 | `native.claude` of project.yaml | top-level keys of `settings.json` |
@@ -456,6 +459,10 @@ deliberately does not mirror: whether a recorded directory is still empty on dis
 checks that *after* deleting the files inside it, so the preview reports directories as "eligible
 for cleanup" rather than "will be removed".
 
+
+With `docs`, `unlink` also removes the team page, with the last target and never under `--agents`:
+`docs: removed <path>` (`docs: would remove <path>` in `--dry-run`), or `docs: kept <path> (edited
+since link wrote it)` for a page you edited. See [Team documents](team-docs.md#turning-it-off).
 
 ## A project linked to Gemini
 

@@ -6,6 +6,7 @@
 
 pub mod claude;
 pub mod claude_settings;
+pub mod docs;
 pub mod json_keys;
 pub mod legacy_targets;
 pub mod opencode;

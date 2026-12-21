@@ -1841,3 +1841,207 @@ fn invalid_journal_dir_names_the_key() {
         );
     }
 }
+
+fn docs_diags(extra: &str, agent: &str) -> Vec<Diagnostic> {
+    let m = format!("schema_version: 1\n{extra}");
+    diags(&[
+        (".armadai/project.yaml", &m),
+        (".armadai/agents/dev.md", agent),
+    ])
+}
+
+const PLAIN: &str = "---\ndescription: dev\n---\nBody\n";
+
+#[test]
+fn docs_block_reads_with_defaults() {
+    let read = |t: &str| -> Manifest { armadai_model::yaml::from_str(t).unwrap() };
+    let d = read("schema_version: 1\ndocs: {}\n").docs.unwrap();
+    assert_eq!((d.dir(), d.exclude.len()), ("docs/team", 0));
+    let d = read("schema_version: 1\ndocs: {dir: notes, exclude: [a/**]}\n")
+        .docs
+        .unwrap();
+    assert_eq!(
+        (d.dir(), d.exclude.as_slice()),
+        ("notes", ["a/**".to_string()].as_slice())
+    );
+    assert_eq!(read("schema_version: 1\n").docs, None);
+}
+
+#[test]
+fn an_unknown_docs_key_is_refused() {
+    let r: Result<Manifest, _> =
+        armadai_model::yaml::from_str("schema_version: 1\ndocs: {dirr: x}\n");
+    assert!(r.is_err());
+}
+
+#[test]
+fn invalid_docs_dir_cases() {
+    for bad in [
+        "\"\"",
+        "\" x\"",
+        "\"a\\nb\"",
+        "/abs",
+        "\"C:x\"",
+        "../x",
+        "a/../b",
+        ".armadai/d",
+        ".GIT/d",
+        "./.armadai/d",
+        "./.git/d",
+        "\".\\\\.armadai\\\\d\"",
+        ".",
+        "./",
+        "\".\\\\\"",
+        "././",
+    ] {
+        let ds = docs_diags(&format!("docs: {{dir: {bad}}}\n"), PLAIN);
+        let d = only(&ds, "invalid-docs-dir");
+        assert_eq!(d.severity, Severity::Error, "{bad}");
+        assert_eq!(d.message, DOCS_DIR_RULE, "{bad}");
+    }
+    for ok in [
+        "docs/team",
+        "notes",
+        "a.b/c",
+        ".armadai-docs",
+        ".github/docs",
+        "docs/./team",
+    ] {
+        let ds = docs_diags(&format!("docs: {{dir: {ok}}}\n"), PLAIN);
+        assert!(
+            ds.iter().all(|d| d.code != "invalid-docs-dir"),
+            "{ok}: {ds:?}"
+        );
+    }
+}
+
+#[test]
+fn invalid_docs_exclude_cases() {
+    for (bad, why) in [
+        ("\"\"", "it is empty"),
+        ("\"/a\"", "it is absolute"),
+        ("\"../a\"", "it contains .."),
+        ("\"a/../b\"", "it contains .."),
+        ("\"[ab].md\"", "only *, ** and ? are wildcards"),
+        ("\"{a,b}\"", "only *, ** and ? are wildcards"),
+        ("\"a**\"", "** must be a whole path segment"),
+        ("\"***\"", "** must be a whole path segment"),
+    ] {
+        let ds = docs_diags(&format!("docs:\n  exclude: [{bad}]\n"), PLAIN);
+        let d = only(&ds, "invalid-docs-exclude");
+        let p = bad.trim_matches('"');
+        assert_eq!(
+            d.message,
+            format!("docs.exclude pattern `{p}` is invalid: {why}"),
+            "{bad}"
+        );
+    }
+    for ok in [
+        "\"*\"",
+        "\"**\"",
+        "journal/**",
+        "old/*.md",
+        "old/",
+        "\"a?.md\"",
+    ] {
+        let ds = docs_diags(&format!("docs:\n  exclude: [{ok}]\n"), PLAIN);
+        assert!(
+            ds.iter().all(|d| d.code != "invalid-docs-exclude"),
+            "{ok}: {ds:?}"
+        );
+    }
+}
+
+#[test]
+fn docs_without_writer_warns_only_without_a_writer() {
+    let w = only(&docs_diags("docs: {}\n", PLAIN), "docs-without-writer");
+    assert_eq!(w.severity, Severity::Warning);
+    assert_eq!(
+        w.message,
+        "docs is declared but no agent is marked docs: write, so no agent receives the doc-writing instruction"
+    );
+    assert_eq!(
+        w.hint.as_deref(),
+        Some("add docs: write to the agents that write deliverables")
+    );
+    let writer = "---\ndescription: dev\ndocs: write\n---\nBody\n";
+    let ds = docs_diags("docs: {}\n", writer);
+    assert!(ds.iter().all(|d| d.code != "docs-without-writer"), "{ds:?}");
+    let ds = docs_diags("", PLAIN);
+    assert!(ds.iter().all(|d| d.code != "docs-without-writer"), "{ds:?}");
+    // a writer that comes from a template counts
+    let ds = diags(&[
+        (".armadai/project.yaml", "schema_version: 1\ndocs: {}\n"),
+        (
+            ".armadai/templates/t.md",
+            "---\ndescription: d\ndocs: write\n---\n",
+        ),
+        (".armadai/agents/g.md", "---\nfrom: t\n---\n"),
+    ]);
+    assert!(ds.iter().all(|d| d.code != "docs-without-writer"), "{ds:?}");
+}
+
+#[test]
+fn docs_write_reads_and_rewrites() {
+    let text = "---\ndescription: d\ndocs: write\n---\nBody\n";
+    let dir = project(&[M, (".armadai/agents/a.md", text)]);
+    let (p, _) = load_checked(dir.path()).unwrap();
+    assert_eq!(p.agents["a"].front.docs, Some(DocsAccess::Write));
+    assert_eq!(render_agent("a", &p.agents["a"]), text);
+    let ds = diags(&[
+        M,
+        (
+            ".armadai/agents/a.md",
+            "---\ndescription: d\ndocs: read\n---\n",
+        ),
+    ]);
+    assert!(has_errors(&ds), "{ds:?}");
+}
+
+#[test]
+fn a_template_passes_docs_to_its_instance() {
+    let dir = project(&[
+        M,
+        (
+            ".armadai/templates/t.md",
+            "---\ndescription: d\ndocs: write\n---\n",
+        ),
+        (".armadai/agents/g.md", "---\nfrom: t\n---\n"),
+    ]);
+    let (p, _) = load_checked(dir.path()).unwrap();
+    assert_eq!(p.agents["g"].front.docs, Some(DocsAccess::Write));
+}
+
+#[test]
+fn lot_names_moved_to_the_model() {
+    assert!(is_valid_lot("Y2.a-b") && is_valid_lot(&"a".repeat(MAX_LOT)));
+    assert!(!is_valid_lot("") && !is_valid_lot(&"a".repeat(MAX_LOT + 1)) && !is_valid_lot("a b"));
+}
+
+#[test]
+fn docs_empty_block_is_rewritten_as_is() {
+    let m: Manifest = armadai_model::yaml::from_str("schema_version: 1\ndocs: {}\n").unwrap();
+    assert_eq!(render_manifest(&m), "schema_version: 1\ndocs: {}\n");
+}
+
+#[test]
+fn docs_hints_and_multiline_reason() {
+    let d = only(
+        &docs_diags("docs: {dir: /abs}\n", PLAIN),
+        "invalid-docs-dir",
+    );
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("a folder relative to the folder that holds .armadai, such as docs/team")
+    );
+    let ds = docs_diags("docs:\n  exclude: [\"a\\nb\"]\n", PLAIN);
+    let d = only(&ds, "invalid-docs-exclude");
+    assert_eq!(
+        d.message,
+        "docs.exclude pattern `a\nb` is invalid: it spans several lines"
+    );
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("a pattern relative to docs.dir, such as journal/** or old/*.md")
+    );
+}

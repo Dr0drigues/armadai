@@ -239,7 +239,9 @@ fn finish(root: &Path, done: crate::pack::Done) -> anyhow::Result<()> {
                 }
             },
         };
-        if let Err(e) = crate::cli::link::execute(vec![], false, false, None, None, false, false) {
+        if let Err(e) =
+            crate::cli::link::execute(vec![], false, false, None, None, false, false, false)
+        {
             if let Some(undo) = &done.undo {
                 // the files first: the record of the pack is read from the link manifest
                 if let Some(o) = &outputs {

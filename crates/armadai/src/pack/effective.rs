@@ -668,6 +668,11 @@ impl Effective {
         l
     }
 
+    /// The real project folder (the one holding `.armadai`), never the scratch copy.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn validate(&self) -> Vec<Diagnostic> {
         self.with_extra(armadai_model::validate(&self.sources))
     }

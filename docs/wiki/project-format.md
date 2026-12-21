@@ -58,6 +58,9 @@ native: { claude: {} }       # optional, opaque
 sessions:                    # optional, opt-in session keys
   journal: true              # compile the lot-journal instructions for the coordinator (default false)
   journal_dir: ../lot-journal # folder of the journal files (default: the .armadai/state/ of the main checkout, or of this checkout without one)
+docs:                        # optional, opt-in: the team documents (see Team documents); `docs: {}` turns it on
+  dir: docs/team             # folder, relative to the folder that holds .armadai (default docs/team)
+  exclude: [INDEX.md, old]   # patterns relative to dir that validate skips
 ```
 
 With `pack:`, the project is built on a pack by reference: its files are the pack's, plus yours at
@@ -105,6 +108,15 @@ it. An agent (or template) may also declare `journal: read` or `journal: write` 
 reading) in its frontmatter; that key compiles the agent's own instructions even without
 `sessions.journal`.
 
+`docs` (a map, optional) turns on the team documents: `armadai link` writes `<dir>/team.md` and the
+doc-writing instruction, `armadai validate` checks every `.md` of the folder that `exclude` does not
+skip. `dir` is one line, relative, without `..`, outside `.armadai/` and `.git/`
+(`invalid-docs-dir`); `exclude` takes `*`, `**` and `?` only (`invalid-docs-exclude`). Absent,
+nothing is written or read. With `pack:`, a `docs` key of the project replaces the pack's as a whole.
+An agent (or template) marked `docs: write` in its frontmatter receives the full instruction
+(`docs-without-writer` warns when `docs` is declared and none is). See
+[Team documents](team-docs.md).
+
 `ui` and `herdr` are removed keys. A project (or a pack) that still carries one, with any value, loads and validates: each key gets one
 warning, `ignored-ui-key` or `ignored-herdr-key`, and is ignored. Remove it from `.armadai/project.yaml`. The writer never writes them back.
 
@@ -124,6 +136,7 @@ skills: [rust-conventions]              # skill ids of the project
 slots: [code-standards]                 # optional: slots other packs fill (see Slots)
 capabilities: { read: allow, write: ask, shell: ask, web: deny, delegate: allow }
 journal: read                           # optional: read | write, the lot-journal instructions (see Link)
+docs: write                             # optional: write, the doc-writing instruction (see Team documents)
 native: { claude: { model: claude-sonnet-4-5 } }
 ---
 You are the developer…
@@ -554,6 +567,15 @@ warning on stderr.
 | `unreachable-step` | warning | A step cannot be reached from any entry step (every link and `on_failure` counts here) | Link it, or remove it |
 | `invalid-session-link` | error | A flow's `session_link.to` is empty, has a line break (`\n` or `\r`), a backtick or a blank at either end, or its `when` is empty or blank | Name the session as you start it (`claude --name <name>`), and say when to write to it |
 | `invalid-journal-dir` | error | `sessions.journal_dir` is empty, has a line break (`\n` or `\r`) or a blank at either end | Give a path relative to the folder that holds `.armadai`, such as `../lot-journal` |
+| `invalid-docs-dir` | error | `docs.dir` is empty, has a line break or a blank at either end, is absolute, has a `..` segment, names no folder (`.`, `./`), or is inside `.armadai/` or `.git/` (first path segment, `.` ignored, any case) | Give a folder relative to the folder that holds `.armadai`, such as `docs/team` |
+| `invalid-docs-exclude` | error | A `docs.exclude` pattern is empty, spans several lines, is absolute, contains `..`, uses a wildcard other than `*`, `**` and `?`, or has `**` inside a path segment | Give a pattern relative to `docs.dir`, such as `journal/**` or `old/*.md` |
+| `doc-missing-header` | error | A document of the docs folder has no `---` YAML header, or its header is not a readable mapping; also `<path> cannot be read: <system error>` for a file or folder that cannot be read (the line names exactly that path, the other documents are still checked). A symbolic link to a `.md` file is read; a symbolic link to a folder is not entered | Start the file with a `---` header (`type`, `state`, ...), or exclude it with `docs.exclude` |
+| `doc-unknown-type` | error | The header has no `type`, or a `type` other than `run`, `team`, `index`, `deliverable` | Header keys are English: `type`, `lot`, `lots`, `run`, `state`, `date`, `kind`, `sources`, `generated` |
+| `doc-bad-state` | error | The header has no `state`, or a `state` other than `draft`, `final`, `obsolete` | Same as `doc-unknown-type`: the keys are English |
+| `doc-bad-run` | error | `run` of a deliverable is not `<flow>#<lot>`, or names a lot that is neither `lot` nor in `lots` | Write it such as `plan#<lot>` |
+| `doc-bad-lot` | error | A deliverable has no `lot`, a `lot` or `lots` entry that is not a valid lot (1 to 40 letters, digits, `.` or `-`), or a `lot` missing from `lots` | List every lot of the document in `lots`, `lot` first |
+| `doc-bad-date` | error | A deliverable has no `date`, or one that is not `YYYY-MM-DD` | Write the creation date, such as `2026-12-18` |
+| `doc-bad-name` | error | The file name of a deliverable is not `<date>-<lot>-<slug>.md` (slug in `a-z`, `0-9`, `-`) matching its header | Rename the file, or fix `date` and `lot` in the header |
 | `ignored-ui-key` | warning | The project (or its pack) has a `ui` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `ignored-herdr-key` | warning | The project (or its pack) has a `herdr` key, of any value | The key is no longer supported and is ignored: remove it from `.armadai/project.yaml` |
 | `empty-command` | error | An automation's `run` is empty | Give the command to run |
@@ -573,6 +595,7 @@ warning on stderr.
 | `command-shadows-skill` | error | A command has the id of a skill | Rename one of them (Claude Code would run the skill and ignore the command) |
 | `command-shadows-builtin` | warning | A command has the name of a built-in command of Claude Code or OpenCode | Pick another name: one of them hides the other |
 | `journal-without-shell` | warning | An agent declares `journal` and `capabilities.shell: deny`, so it cannot run `armadai journal` (`shell` absent, `ask` or `allow` is not reported) | Allow shell (`ask` or `allow`), or drop `journal` |
+| `docs-without-writer` | warning | `docs` is declared but no agent is marked `docs: write`, so no agent receives the doc-writing instruction | Add `docs: write` to the agents that write deliverables |
 | `pack-empty-source` | error | `pack.source` is empty | Give the URL of the pack's source, as in `registries.yaml` |
 | `pack-empty-version` | error | `pack.version` is empty | Write `latest`, a version such as `1.2.3`, or a range such as `^1.3` |
 | `standards-empty-source` | error | `standards[i].source` is empty | Give the URL of the pack's source, as in `registries.yaml` |

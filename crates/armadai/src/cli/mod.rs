@@ -6,6 +6,7 @@ pub mod init;
 mod inspect;
 mod journal;
 mod link;
+mod link_docs;
 mod list;
 mod migrate;
 mod models;
@@ -312,6 +313,9 @@ pub enum Command {
         /// Take over the hooks already in .claude/settings.json that are identical to the ones link adds (a clone or a worktree without .armadai/link-manifest.yaml), so unlink removes them
         #[arg(long)]
         adopt_hooks: bool,
+        /// Write the team page even over a team.md that armadai link did not write, or through a symbolic link
+        #[arg(long)]
+        confirm_docs: bool,
     },
     /// Remove what `link` wrote (reverse of link)
     #[command(
@@ -573,7 +577,17 @@ pub fn handle(cli: Cli) -> anyhow::Result<()> {
             agents,
             json,
             adopt_hooks,
-        } => link::execute(target, dry_run, force, output, agents, json, adopt_hooks),
+            confirm_docs,
+        } => link::execute(
+            target,
+            dry_run,
+            force,
+            output,
+            agents,
+            json,
+            adopt_hooks,
+            confirm_docs,
+        ),
         Command::Unlink {
             target,
             dry_run,

@@ -876,6 +876,14 @@ pub fn write_installed_pack(root: &Path, name: &str, pack: InstalledPack) -> std
     std::fs::write(path, yaml)
 }
 
+/// The names of the targets the manifest records (empty when there is none or it is ignored).
+pub fn target_names(root: &Path) -> Vec<String> {
+    if tracked_by_git(root) {
+        return Vec::new();
+    }
+    read(root).map_or_else(Vec::new, |m| m.targets.into_keys().collect())
+}
+
 /// Forget `target` (after `unlink`); the manifest file goes once no target is left.
 pub fn remove_target(root: &Path, target: &str) -> std::io::Result<()> {
     // a manifest tracked by git is never written: it stays as HEAD has it, so that

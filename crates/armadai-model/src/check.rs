@@ -694,6 +694,66 @@ pub fn is_valid_journal_dir(d: &str) -> bool {
     !(d.is_empty() || d.contains(['\n', '\r']) || d.trim() != d)
 }
 
+/// The text of `invalid-docs-dir`.
+pub const DOCS_DIR_RULE: &str =
+    "docs.dir must be a relative path on one line, without .., outside .armadai/ and .git/";
+
+/// Longest `lot` accepted, in characters.
+pub const MAX_LOT: usize = 40;
+
+/// A lot is a free name: 1 to `MAX_LOT` ASCII letters (either case), digits, `.` or `-`.
+/// `Y2` and `y2` are two lots (no normalization).
+pub fn is_valid_lot(l: &str) -> bool {
+    (1..=MAX_LOT).contains(&l.len())
+        && l.chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
+}
+
+/// A drive prefix such as `C:`.
+fn has_drive(p: &str) -> bool {
+    let b = p.as_bytes();
+    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+}
+
+fn is_absolute(p: &str) -> bool {
+    p.starts_with(['/', '\\']) || has_drive(p)
+}
+
+/// Whether `docs.dir` can name a folder: relative, one line, no blank at either end, no `..`
+/// segment, at least one real segment (`.` and empty segments do not count: `.`, `./` name
+/// nothing), and not inside `.armadai/` or `.git/` (first real segment, any case).
+pub fn is_valid_docs_dir(d: &str) -> bool {
+    let mut real = d.split(['/', '\\']).filter(|s| !s.is_empty() && *s != ".");
+    !(d.is_empty()
+        || d.contains(['\n', '\r'])
+        || d.trim() != d
+        || is_absolute(d)
+        || d.split(['/', '\\']).any(|s| s == "..")
+        || real
+            .next()
+            .is_none_or(|f| f.eq_ignore_ascii_case(".armadai") || f.eq_ignore_ascii_case(".git")))
+}
+
+/// Why a `docs.exclude` pattern is refused (`None`: valid). Wildcards: `*`, `**` (a whole
+/// path segment) and `?`.
+pub fn docs_exclude_problem(p: &str) -> Option<&'static str> {
+    if p.is_empty() {
+        Some("it is empty")
+    } else if p.contains(['\n', '\r']) {
+        Some("it spans several lines")
+    } else if is_absolute(p) {
+        Some("it is absolute")
+    } else if p.split(['/', '\\']).any(|s| s == "..") {
+        Some("it contains ..")
+    } else if p.contains(['[', ']', '{', '}']) {
+        Some("only *, ** and ? are wildcards")
+    } else if p.split('/').any(|s| s.contains("**") && s != "**") {
+        Some("** must be a whole path segment")
+    } else {
+        None
+    }
+}
+
 pub fn check(project: &Project, origins: &Origins) -> Vec<Diagnostic> {
     let mut o = Out {
         origins,
@@ -755,6 +815,42 @@ pub fn check(project: &Project, origins: &Origins) -> Vec<Diagnostic> {
                 "a path relative to the folder that holds .armadai, such as ../lot-journal".into(),
             ),
         );
+    }
+    if let Some(docs) = &m.docs {
+        if let Some(d) = &docs.dir
+            && !is_valid_docs_dir(d)
+        {
+            o.err(
+                man,
+                "invalid-docs-dir",
+                Some(("dir", true)),
+                DOCS_DIR_RULE.into(),
+                Some(
+                    "a folder relative to the folder that holds .armadai, such as docs/team".into(),
+                ),
+            );
+        }
+        for p in &docs.exclude {
+            if let Some(why) = docs_exclude_problem(p) {
+                o.err(
+                    man,
+                    "invalid-docs-exclude",
+                    Some((p, false)),
+                    format!("docs.exclude pattern `{p}` is invalid: {why}"),
+                    Some("a pattern relative to docs.dir, such as journal/** or old/*.md".into()),
+                );
+            }
+        }
+        if !project.agents.values().any(|a| a.front.docs.is_some()) {
+            o.emit(
+                man,
+                Severity::Warning,
+                "docs-without-writer",
+                Some(("docs", true)),
+                "docs is declared but no agent is marked docs: write, so no agent receives the doc-writing instruction".into(),
+                Some("add docs: write to the agents that write deliverables".into()),
+            );
+        }
     }
     if let Some(p) = &m.pack {
         // positioned inside the `pack:` block, so a top-level `name:` is not matched

@@ -48,7 +48,7 @@ pub fn render_template(t: &Template) -> String {
 }
 
 /// Top-level keys of an agent frontmatter, in the order the writer puts them.
-const AGENT_KEYS: [&str; 10] = [
+const AGENT_KEYS: [&str; 11] = [
     "description",
     "title",
     "tier",
@@ -58,6 +58,7 @@ const AGENT_KEYS: [&str; 10] = [
     "slots",
     "capabilities",
     "journal",
+    "docs",
     "native",
 ];
 
