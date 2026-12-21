@@ -120,7 +120,7 @@ elsewhere: `validate` reads through the link, and `link` asks before writing thr
 `docs.dir` itself must stay inside the folder that holds `.armadai`, with no `..` segment; you can
 also add the folder to your ignore rules.)
 
-Choose a folder outside the application if the documents must not be versioned in it: ArmadAI never touches git.
+Choose a folder outside the application if the documents must not be versioned in it: ArmadAI never ignores or commits the docs folder.
 
 ## The header
 
@@ -209,8 +209,8 @@ docs:
 
 Only three wildcards exist: `*` (within one path segment), `?` (one character) and `**` (any
 number of folders, as a whole segment). A pattern also excludes everything under a folder it
-matches, so `old` excludes the folder `old` and all it holds. A trailing slash is dropped: `old/`
-means `old`. `team.md` at the root of the folder is never excluded.
+matches, so `old` excludes the folder `old` and all it holds. A leading `./` and a trailing slash are dropped:
+`./old/` means `old`. `team.md` at the root of the folder is never excluded.
 
 To exclude a whole folder, write its name (`data`), not `data/**`. `data/**` skips what is under
 `data`, but not the folder `data` itself, which stays open: if it cannot be read, `validate`
@@ -262,4 +262,4 @@ armadai journal add --lot <lot> --kind lesson "<one line>"
 armadai journal show --kind lesson
 ```
 
-A pack that already keeps its own decision journal says where lessons go, so agents write them in one place.
+A pack that already keeps its own decision journal says where lessons go, so agents write them in one place. The journal is local and not versioned: a lesson stays in the journal and does not appear in the docs folder.
