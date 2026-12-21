@@ -12,9 +12,9 @@ pub struct IndexEntry {
     pub title: String,
 }
 
-/// A `kind` written on several lines keeps its first line.
-fn first_line(k: &str) -> &str {
-    k.lines().next().unwrap_or("").trim()
+/// A `kind` written on several lines keeps its first non-empty line; none means no kind.
+fn first_line(k: &str) -> Option<&str> {
+    k.lines().map(str::trim).find(|l| !l.is_empty())
 }
 
 fn line(e: &IndexEntry) -> String {
@@ -61,7 +61,7 @@ pub fn render_index(entries: &[IndexEntry]) -> String {
         let mut by_kind: BTreeMap<&str, Vec<&IndexEntry>> = BTreeMap::new();
         let mut no_kind = Vec::new();
         for e in deliverables {
-            match e.header.kind.as_deref().map(first_line) {
+            match e.header.kind.as_deref().and_then(first_line) {
                 Some(k) => by_kind.entry(k).or_default().push(e),
                 None => no_kind.push(e),
             }
@@ -287,6 +287,54 @@ mod tests {
         assert!(!out.contains("second line"), "{out}");
         assert!(
             out.contains("- [c\\]x\\<y.md](<c]x\\<y.md>): Title \\] \\<b> (final)\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn every_special_character_is_escaped_in_headings_and_links() {
+        let es = vec![
+            entry(
+                "p\\q[r.md",
+                "deliverable",
+                Some("<x> \\ k]"),
+                None,
+                "final",
+                None,
+                "T\\ [t]",
+            ),
+            entry(
+                "blank.md",
+                "deliverable",
+                Some("\n\n  lead \nsecond"),
+                None,
+                "final",
+                None,
+                "B",
+            ),
+            entry(
+                "empty.md",
+                "deliverable",
+                Some("\n  \n"),
+                None,
+                "final",
+                None,
+                "E",
+            ),
+        ];
+        let out = render_index(&es);
+        assert!(
+            out.contains(
+                "\n### \\<x> \\\\ k\\]\n\n- [p\\\\q\\[r.md](p\\q[r.md): T\\\\ \\[t\\] (final)\n"
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains("\n### lead\n\n- [blank.md](blank.md): B (final)\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("\n### (no kind)\n\n- [empty.md](empty.md): E (final)\n"),
             "{out}"
         );
     }
