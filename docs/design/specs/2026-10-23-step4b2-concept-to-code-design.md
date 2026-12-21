@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4b2-concept-to-code
+state: final
+date: 2026-10-23
+kind: spec
+---
+
 # Étape 4, lot B2 : le pack « concept-to-code »
 
 ## 1. Intention

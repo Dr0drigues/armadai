@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: dogfood-team
+state: final
+date: 2026-10-23
+kind: spec
+---
+
 # L'équipe d'ArmadAI décrite avec ArmadAI (dogfooding du pack concept-to-code)
 
 ## 1. Intention

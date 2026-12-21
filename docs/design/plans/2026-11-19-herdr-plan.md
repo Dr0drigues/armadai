@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: herdr
+state: obsolete
+date: 2026-11-19
+kind: plan
+---
+
 # Plan du lot herdr : ArmadAI sous Herdr.app
 
 Spec : `docs/superpowers/specs/2026-11-19-lot-herdr-design.md` (commit `66c9305`). Branche `feat/lot-herdr`, worktree dédié. Cadre : réponse de `framer` (2026-11-19) et règles `armadai-rules` du 2026-11-19. Journal : `armadai journal show --lot herdr`.

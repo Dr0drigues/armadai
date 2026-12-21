@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: models-table-455
+state: final
+date: 2026-11-09
+kind: spec
+---
+
 # Table de modèles embarquée (#455)
 
 Date : 2026-11-09 · Statut : brouillon repris le 2026-11-10, décisions Q1 à Q5 de Dimitri intégrées le 2026-11-10, aucune question ouverte côté produit · Étape : spec du lot #455, v1 (périmètre fixé le 2026-10-27)

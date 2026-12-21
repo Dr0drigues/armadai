@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4b1-commands
+state: final
+date: 2026-10-21
+kind: plan
+---
+
 # Étape 4, lot B1 — commandes et prises : plan d'implémentation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

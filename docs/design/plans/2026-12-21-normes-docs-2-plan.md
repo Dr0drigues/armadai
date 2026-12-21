@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: normes-docs-2
+state: final
+date: 2026-12-21
+kind: plan
+---
+
 # Plan : normes de documentation, lot 2 (`normes-docs-2`, issue #636) : `armadai docs`
 
 - Spec : `docs/superpowers/specs/2026-12-21-lot-normes-docs-2-design.md` (approuvée, neuf décisions de Dimitri intégrées ; les textes du §4.6 sont validés tels quels).

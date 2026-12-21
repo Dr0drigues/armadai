@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: normes-docs
+state: final
+date: 2026-12-18
+kind: spec
+---
+
 # Normes de documentation d'une équipe ArmadAI (lot `normes-docs`, lot 1 sur 2)
 
 ## 1. Intention

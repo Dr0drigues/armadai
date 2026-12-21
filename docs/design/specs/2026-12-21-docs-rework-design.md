@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: docs-rework
+state: draft
+date: 2026-12-21
+kind: spec
+---
+
 # Le dépôt applique ses propres normes de documents (lot `docs-rework`, issue #639, lot 3 des normes de documentation)
 
 ## 1. Intention

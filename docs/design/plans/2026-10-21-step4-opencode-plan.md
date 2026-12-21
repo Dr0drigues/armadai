@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4-opencode
+state: final
+date: 2026-10-21
+kind: plan
+---
+
 # Étape 4, lot A : adaptateur OpenCode 2.x fidèle — plan d'implémentation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

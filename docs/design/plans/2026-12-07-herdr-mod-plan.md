@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: herdr-mod
+state: obsolete
+date: 2026-12-07
+kind: plan
+---
+
 # Plan du lot herdr-mod (2026-12-07)
 
 Spec : `docs/superpowers/specs/2026-12-07-lot-herdr-mod-design.md` (commit c1395f2). Cadre : établi par `framer` le 2026-12-07 (hors dépôt). Ses réponses de Dimitri (section 6) et sa correction de la spec (section 7) sont reprises ici. Journal : `armadai journal show --lot herdr-mod`.

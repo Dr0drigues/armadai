@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: orchestrator-ui
+state: final
+date: 2026-11-04
+kind: frame
+---
+
 # Cadre du lot « interface dans les orchestrateurs »
 
 Étape `frame`. Spec : `2026-11-04-orchestrator-ui-design.md` (commit `bf70471`) ; recherche : `2026-11-04-orchestrator-ui-research.md`. Aucune règle n'a été ajoutée à `armadai-rules` : rien n'est enregistré avant l'accord de Dimitri.

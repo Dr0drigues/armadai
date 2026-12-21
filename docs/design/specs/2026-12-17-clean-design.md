@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: clean
+state: final
+date: 2026-12-17
+kind: spec
+---
+
 # Lot clean : retrait de l'interface Claude (`ui.*`) et de l'intégration Herdr
 
 ## 1. Intention

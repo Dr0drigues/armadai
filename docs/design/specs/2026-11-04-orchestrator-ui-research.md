@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: orchestrator-ui
+state: final
+date: 2026-11-04
+kind: research
+---
+
 # Lot interface dans les orchestrateurs : recherche et décisions (2026-11-04)
 
 Recherche d'adapter-specialist (doc officielle lue, aucun essai réel), condensée par lead. V = lu dans la doc, C = à confirmer.

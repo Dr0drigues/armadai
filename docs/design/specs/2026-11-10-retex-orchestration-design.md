@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: retex-orchestration
+state: final
+date: 2026-11-10
+kind: spec
+---
+
 # Retour d'expérience orchestration : marquage des runs, délégations, statistiques, barre d'état, étapes facultatives, tests de pack
 
 Légende. **V** = vérifié au code du dépôt ou dans un fichier lu. **D** = lu dans la documentation officielle de Claude Code (avec la date). **C** = à confirmer par une mesure ou une lecture avant d'écrire du code : tout C devient une tâche de vérification du plan ou un critère d'essai.

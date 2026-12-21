@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: v1-open-defects
+state: final
+date: 2026-10-27
+kind: plan
+---
+
 # Défauts ouverts avant la v1.0.0 — plan d'implémentation
 
 > **Pour les agents :** sous-skill requise : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans, tâche par tâche. Les étapes se cochent (`- [ ]`).

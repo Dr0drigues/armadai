@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: pack-management
+state: final
+date: 2026-11-03
+kind: frame
+---
+
 # Cadre du lot « gestion des packs »
 
 Date : 2026-11-03 · Étape `frame` du flow `lot` · Spec : `docs/superpowers/specs/2026-11-03-pack-management-design.md` (décisions A-L de Dimitri, non rediscutées). Branche `feat/pack-management`, sur master `2ee093e`.

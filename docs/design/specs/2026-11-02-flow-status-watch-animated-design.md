@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: flow-status-watch-animated
+state: final
+date: 2026-11-02
+kind: spec
+---
+
 # flow status --watch animé (ASCII)
 
 ## 1. Intention

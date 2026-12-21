@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: pack-management
+state: final
+date: 2026-11-03
+kind: plan
+---
+
 # Plan : gestion des packs (mise à jour, sync forcé, scaffolding, variables, signal de version)
 
 Date : 2026-11-03 · Étape `plan` du flow `lot` · Branche `feat/pack-management` (tête `dd32842`, sur master `2ee093e`).

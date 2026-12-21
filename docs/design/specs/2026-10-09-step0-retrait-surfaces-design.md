@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step0-retrait-surfaces
+state: final
+date: 2026-10-09
+kind: spec
+---
+
 # Étape 0 — Retrait des surfaces d'exécution et redéfinition de l'équipe
 
 Date : 2026-10-09 · Statut : appliquée (PR #442-#454 ; correctifs postérieurs #459 marqueurs, #460 init, #461 modèles embarqués ; 2026-10-12) · Étape précédente : étape -1 (CI d'audit réparée, Dependabot, terminée le 2026-10-08)

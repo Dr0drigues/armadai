@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: graph-improvements
+state: final
+date: 2026-11-02
+kind: spec
+---
+
 # Améliorations de `armadai graph`
 
 ## 1. Intention

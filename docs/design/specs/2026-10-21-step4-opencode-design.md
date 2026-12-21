@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4-opencode
+state: final
+date: 2026-10-21
+kind: spec
+---
+
 # Étape 4, lot A : adaptateur OpenCode fidèle (OpenCode 2.x)
 
 Date : 2026-10-21 · Statut : à valider · Suite de : étapes 1 (#464), 2 (#468), 3 (#472) · Sources : conversation avec Dimitri du 2026-10-21, reconnaissance documentaire et code d'OpenCode (rapport `recon-oc-docs.md`, branche `dev` d'`anomalyco/opencode` 2.1.2, commit 681156c8, doc `opencode.ai/docs`).

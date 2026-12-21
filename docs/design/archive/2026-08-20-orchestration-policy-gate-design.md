@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: orchestration-policy-gate
+state: obsolete
+date: 2026-08-20
+kind: spec
+---
+
 # Policy gate d'orchestration — rendre la topologie déclarée contraignante — Design
 
 **Date** : 2026-08-20

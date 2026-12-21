@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4b0-agent-templates
+state: final
+date: 2026-10-22
+kind: spec
+---
+
 # Étape 4, lot B0 : modèles d'agents (templating)
 
 ## 1. Intention

@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: v1-open-defects
+state: final
+date: 2026-10-27
+kind: spec
+---
+
 # Défauts ouverts avant la v1.0.0
 
 Issues publiques (`Dr0drigues/armadai`) : #534, #521, #522, #523, #524, #525, #526, #517, #505, #506.

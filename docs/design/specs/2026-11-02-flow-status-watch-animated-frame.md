@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: flow-status-watch-animated
+state: final
+date: 2026-11-02
+kind: frame
+---
+
 # Cadre du lot « watch animé » (mis à jour le 2026-11-09)
 
 Étape `frame`, reprise après la pause du 2026-11-02. Rédigé sur la spec `2026-11-02-flow-status-watch-animated-design.md` (commit `d481f48`), branche `feat/flow-watch-animated`, master `e263db5`. Rien n'est enregistré dans `armadai-rules` : aucune règle nouvelle n'est décidée ; deux propositions sont en §5, à valider. Les décisions de Dimitri sont recopiées dans la spec (« Décisions de Dimitri ») et ne sont pas rediscutées ici.

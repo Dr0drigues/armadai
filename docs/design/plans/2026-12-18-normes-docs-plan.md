@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: normes-docs
+state: final
+date: 2026-12-18
+kind: plan
+---
+
 # Plan : normes de documentation, lot 1 (`normes-docs`)
 
 - Spec : `docs/superpowers/specs/2026-12-18-lot-normes-docs-design.md` (lot 1 seulement ; le §4.8 est hors périmètre).

@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: pack-management
+state: final
+date: 2026-11-03
+kind: spec
+---
+
 # Gestion des packs : mise à jour, scaffolding, sources distantes
 
 Date : 2026-11-03 · Statut : lot livré (18 tâches du plan `docs/superpowers/plans/2026-11-03-pack-management.md`, closes) ; cette spec a été mise à jour après coup pour que la revue et la validation jugent contre le comportement réellement décidé, pas contre le texte d'avant l'exécution · Suite de : étape 3 (packs natifs, `docs/superpowers/specs/2026-10-13-step3-guided-creation-starters-design.md`) · Cadre tenu par `framer` (`armadai-rules`), non dupliqué ici · Placé avant le lot « watch animé ».

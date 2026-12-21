@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step2-link-claude
+state: obsolete
+date: 2026-10-12
+kind: plan
+---
+
 # Étape 2 — `link` sur le nouveau modèle, adaptateur Claude Code, rapport : plan d'implémentation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

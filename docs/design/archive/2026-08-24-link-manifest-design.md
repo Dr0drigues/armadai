@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: link-manifest
+state: obsolete
+date: 2026-08-24
+kind: spec
+---
+
 # Le manifeste de link — design
 
 **Statut** : spec, validée en discussion le 2026-08-24. Implémente la moitié restante de #338.

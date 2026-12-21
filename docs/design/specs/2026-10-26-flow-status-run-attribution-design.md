@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: flow-status-run-attribution
+state: final
+date: 2026-10-26
+kind: spec
+---
+
 # flow status : attribuer une exécution au flow lancé
 
 Issue publique : #527. Spec précédente du sujet : `docs/superpowers/specs/2026-10-22-step4-flow-status-design.md`.

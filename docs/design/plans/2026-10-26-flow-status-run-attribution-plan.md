@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: flow-status-run-attribution
+state: final
+date: 2026-10-26
+kind: plan
+---
+
 # flow status : attribuer une exécution au flow lancé — plan d'implémentation
 
 > **Pour les agents :** sous-skill requise : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans, tâche par tâche. Les étapes se cochent (`- [ ]`).

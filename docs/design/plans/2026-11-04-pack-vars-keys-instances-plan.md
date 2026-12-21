@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: pack-vars-keys-instances
+state: final
+date: 2026-11-04
+kind: plan
+---
+
 # Plan : variables de pack dans les clés de `native` et les `vars:` des instances
 
 Date : 2026-11-04 · Étape `plan` du flow `lot` · Spec : `docs/superpowers/specs/2026-11-04-pack-vars-keys-instances-design.md` (#545, #546) · Cadre : `docs/superpowers/specs/2026-11-04-pack-vars-keys-instances-frame.md` (section 3 bis) · Branche `fix/pack-vars-keys-instances` sur `54db202`.

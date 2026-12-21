@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: sessions
+state: final
+date: 2026-11-12
+kind: plan
+---
+
 # Plan : sessions, pack figé par lot, journal par lot, lien entre sessions (lot #13)
 
 Spec : `docs/superpowers/specs/2026-11-12-lot-sessions-design.md` (commit `0c52fad`). Cadre : réponse de `framer` du 2026-11-12, décisions de Dimitri citées en §6. Branche `feat/lot-sessions`, rebasée sur master `b05b585` (contient `is_valid_lot`, #564). Deux PR, décidées par Dimitri : la **PR 1** porte le pack figé (phase K), la **PR 2** porte le journal (phase J) puis le lien entre sessions (phase L).

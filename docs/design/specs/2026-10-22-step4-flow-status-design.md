@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4-flow-status
+state: final
+date: 2026-10-22
+kind: spec
+---
+
 # Étape 4 : « flow status », voir où en est un flow (Claude Code d'abord)
 
 ## 1. Intention

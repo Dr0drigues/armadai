@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: pack-vars-keys-instances
+state: final
+date: 2026-11-04
+kind: frame
+---
+
 # Cadre du lot « variables de pack : clés de `native` et `vars` des instances »
 
 Date : 2026-11-04 · Étape `frame` du flow `lot` · Spec : `docs/superpowers/specs/2026-11-04-pack-vars-keys-instances-design.md` (#545, #546 ; 4 décisions de Dimitri du 2026-11-04 citées dans la spec, non rediscutées). Branche `fix/pack-vars-keys-instances`, sur master `54db202`. Cadre du lot précédent réutilisé, pas recopié : `docs/superpowers/specs/2026-11-03-pack-management-frame.md` (sections 1 et 3 bis ; les décisions Q1, Q3, Q4, Q7 y sont celles qui comptent ici).

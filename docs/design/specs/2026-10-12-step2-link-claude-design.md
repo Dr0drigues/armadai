@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step2-link-claude
+state: final
+date: 2026-10-12
+kind: spec
+---
+
 # Étape 2 — `link` sur le nouveau modèle, adaptateur Claude Code, rapport de conformité
 
 Date : 2026-10-12 · Statut : mergée (#468) · Suite de : `2026-10-12-step1-model-validator-migrate-design.md` (étape 1, mergée #464) · Décisions de fond : brainstorm 2026-10-08/09 (mémoire `project_cap_v1_declaratif_2026-10-08`)

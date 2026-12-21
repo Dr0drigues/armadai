@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: pack-vars-keys-instances
+state: final
+date: 2026-11-04
+kind: spec
+---
+
 # Variables de pack : clés du bloc `native` et `vars` des instances de template
 
 Date : 2026-11-04 · Statut : prête pour le cadre (4 décisions de Dimitri enregistrées, aucune question ouverte) · Petit lot qui complète « gestion des packs » (`docs/superpowers/specs/2026-11-03-pack-management-design.md`, #539) · Issues #545 et #546 · Cadre : `armadai-rules`, non dupliqué ici.

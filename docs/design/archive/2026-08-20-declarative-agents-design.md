@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: declarative-agents
+state: obsolete
+date: 2026-08-20
+kind: spec
+---
+
 # Agents déclaratifs — le YAML comme source d'`Agent` — Design
 
 **Date** : 2026-08-20

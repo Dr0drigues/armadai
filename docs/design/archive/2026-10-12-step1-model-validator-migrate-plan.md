@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step1-model-validator-migrate
+state: obsolete
+date: 2026-10-12
+kind: plan
+---
+
 # Étape 1 — Modèle canonique, validateur et `migrate` : plan d'implémentation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

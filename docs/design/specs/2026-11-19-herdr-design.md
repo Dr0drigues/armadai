@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: herdr
+state: obsolete
+date: 2026-11-19
+kind: spec
+---
+
 # Lot herdr : ArmadAI sous Herdr.app
 
 ## 1. Intention

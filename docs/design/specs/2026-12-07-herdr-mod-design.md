@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: herdr-mod
+state: obsolete
+date: 2026-12-07
+kind: spec
+---
+
 # Lot herdr-mod : un mod Herdr.app général, avec une couche ArmadAI qui se détecte
 
 ## 1. Intention

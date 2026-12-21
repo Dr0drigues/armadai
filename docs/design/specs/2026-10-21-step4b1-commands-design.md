@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4b1-commands
+state: final
+date: 2026-10-21
+kind: spec
+---
+
 # Étape 4, lot B1 : commandes et prises (slots) dans le modèle canonique
 
 ## 1. Intention

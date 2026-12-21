@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: flow-status-watch-animated
+state: final
+date: 2026-11-09
+kind: plan
+---
+
 # Plan : `flow status --watch` animé (ASCII)
 
 Spec : `docs/superpowers/specs/2026-11-02-flow-status-watch-animated-design.md` (commit `d481f48`). Cadre : `docs/superpowers/specs/2026-11-02-flow-status-watch-animated-frame.md` (commit `ec1439c`). Worktree `armadai-watch`, branche `feat/flow-watch-animated`, partie de `master` `e263db5`. La PR ira vers `master`.

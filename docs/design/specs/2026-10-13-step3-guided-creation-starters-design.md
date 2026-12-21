@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step3-guided-creation-starters
+state: final
+date: 2026-10-13
+kind: spec
+---
+
 # Étape 3 — Création guidée, starters natifs, modèles de flows, export Mermaid
 
 Date : 2026-10-13 · Statut : mergée (#472) · Suite de : étapes 1 (#464) et 2 (#468) · Décisions de fond : brainstorm 2026-10-08/09 (mémoire `project_cap_v1_declaratif_2026-10-08`)

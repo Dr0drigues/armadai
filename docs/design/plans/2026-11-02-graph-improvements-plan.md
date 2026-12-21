@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: graph-improvements
+state: final
+date: 2026-11-02
+kind: plan
+---
+
 # Plan — améliorations de `armadai graph`
 
 - Spec : `docs/superpowers/specs/2026-11-02-graph-improvements-design.md` (commit `f2f3b3a`).

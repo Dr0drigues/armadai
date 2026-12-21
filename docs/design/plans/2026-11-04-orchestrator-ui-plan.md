@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: orchestrator-ui
+state: final
+date: 2026-11-04
+kind: plan
+---
+
 # Plan : interface dans les orchestrateurs (L1 à L5)
 
 Spec : `docs/superpowers/specs/2026-11-04-orchestrator-ui-design.md`. Cadre : `docs/superpowers/specs/2026-11-04-orchestrator-ui-frame.md` (7 réponses de Dimitri et 2 règles adoptées, 2026-11-05). Recherche : `docs/superpowers/specs/2026-11-04-orchestrator-ui-research.md`. La piste 3 (OpenCode) est hors plan jusqu'à l'essai réel.

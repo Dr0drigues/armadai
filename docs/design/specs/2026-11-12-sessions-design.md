@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: sessions
+state: final
+date: 2026-11-12
+kind: spec
+---
+
 # Lot « sessions » : pack figé par lot, lien entre sessions, journal partagé
 
 Légende. **V** = vérifié au code ou au wiki du dépôt (branche `feat/lot-sessions`, depuis master `727dd74`, v1.0.0-rc.11), par lecture, rien exécuté. **D** = lu dans la documentation officielle de Claude Code le 2026-11-12. **C** = à mesurer au plan avant d'écrire du code.

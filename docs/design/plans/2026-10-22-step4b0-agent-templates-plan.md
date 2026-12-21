@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: step4b0-agent-templates
+state: final
+date: 2026-10-22
+kind: plan
+---
+
 # Étape 4, lot B0 — modèles d'agents : plan d'implémentation
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

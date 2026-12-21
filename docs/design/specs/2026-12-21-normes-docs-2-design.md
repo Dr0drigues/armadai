@@ -1,3 +1,11 @@
+---
+type: deliverable
+lot: normes-docs-2
+state: final
+date: 2026-12-21
+kind: spec
+---
+
 # Normes de documentation d'une équipe ArmadAI : `armadai docs` (lot `normes-docs-2`, lot 2 sur 2, issue #636)
 
 ## 1. Intention
