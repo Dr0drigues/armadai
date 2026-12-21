@@ -1,0 +1,697 @@
+//! The run sheet of a lot (`runs/<lot>.md`): pure rendering of the runs recorded for
+//! that lot, the free block the team keeps across regenerations, and the takeover of a
+//! sheet written by hand. Text in, text out: the disk is the caller's business.
+
+use std::collections::BTreeMap;
+
+use crate::docs::{link_target, read_header};
+use crate::flow_status::render::{cell, status_word, utc};
+use crate::flow_status::runs::Run;
+
+pub const FREE_START: &str = "<!-- armadai:free:start -->";
+pub const FREE_END: &str = "<!-- armadai:free:end -->";
+/// What a new sheet holds between the markers.
+pub const INITIAL_FREE: &str =
+    "\nNotes of the team: kept as written when `armadai docs` regenerates this sheet.\n";
+
+const WHEN: &str = "%Y-%m-%d %H:%M:%S";
+
+/// What one session log holds: its runs, from one `runs()` call on that session alone.
+pub struct SessionRuns {
+    pub id: String,
+    /// `ts` of the first and of the last event.
+    pub first: u64,
+    pub last: u64,
+    /// Events read from the log.
+    pub events: usize,
+    pub runs: Vec<Run>,
+}
+
+/// The runs of one lot: per flow, each run with the index of its session.
+pub struct LotRuns {
+    pub lot: String,
+    pub flows: Vec<(String, Vec<(usize, Run)>)>,
+    pub events: usize,
+}
+
+/// The runs of every session grouped by lot (as written, case kept), lots sorted; plus the
+/// number of runs without a lot. `sessions` come sorted by the caller (first event, id):
+/// the runs of a flow keep that order.
+pub fn group_by_lot(sessions: &[SessionRuns]) -> (Vec<LotRuns>, usize) {
+    type ByFlow<'a> = BTreeMap<&'a str, Vec<(usize, &'a Run)>>;
+    let mut lots: BTreeMap<&str, ByFlow> = BTreeMap::new();
+    let mut without = 0;
+    for (i, s) in sessions.iter().enumerate() {
+        for run in &s.runs {
+            match &run.lot {
+                Some(lot) => lots
+                    .entry(lot)
+                    .or_default()
+                    .entry(&run.flow)
+                    .or_default()
+                    .push((i, run)),
+                None => without += 1,
+            }
+        }
+    }
+    let grouped = lots
+        .into_iter()
+        .map(|(lot, flows)| {
+            let mut flows: Vec<(String, Vec<(usize, Run)>)> = flows
+                .into_iter()
+                .map(|(f, runs)| {
+                    (
+                        f.to_string(),
+                        runs.into_iter().map(|(i, r)| (i, r.clone())).collect(),
+                    )
+                })
+                .collect();
+            flows.sort_by(|a, b| {
+                (sessions[a.1[0].0].first, &a.0).cmp(&(sessions[b.1[0].0].first, &b.0))
+            });
+            let mut contributing: Vec<usize> = flows
+                .iter()
+                .flat_map(|(_, r)| r.iter().map(|(i, _)| *i))
+                .collect();
+            contributing.sort_unstable();
+            contributing.dedup();
+            let events = contributing.iter().map(|i| sessions[*i].events).sum();
+            LotRuns {
+                lot: lot.to_string(),
+                flows,
+                events,
+            }
+        })
+        .collect();
+    (grouped, without)
+}
+
+/// `<lot lowercased>.md`, or `None` when the lot does not start with a letter or a digit
+/// (the journal's rule).
+pub fn sheet_name(lot: &str) -> Option<String> {
+    lot.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+        .then(|| format!("{}.md", lot.to_ascii_lowercase()))
+}
+
+/// `final` when the last run of every flow of the lot is finished, else `draft`.
+pub fn sheet_state(lot: &LotRuns) -> &'static str {
+    let done = lot
+        .flows
+        .iter()
+        .all(|(_, runs)| runs.last().is_some_and(|(_, r)| r.finished));
+    if done { "final" } else { "draft" }
+}
+
+/// What to put between the markers of the sheet about to be written.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Free {
+    /// No sheet yet: the initial text.
+    New,
+    /// A sheet of armadai docs: the text between its markers, byte for byte.
+    Kept(String),
+    /// A sheet written by hand: its old header in a code block, then its whole body.
+    Moved(String),
+    /// Markers missing, doubled or reversed, or text that would break them: not written.
+    Damaged,
+}
+
+pub fn free_text(existing: Option<&str>) -> Free {
+    let Some(text) = existing else {
+        return Free::New;
+    };
+    let generated =
+        read_header(text).is_some_and(|(h, _)| h.generated.as_deref() == Some("armadai"));
+    if generated {
+        let (starts, ends) = (
+            text.matches(FREE_START).count(),
+            text.matches(FREE_END).count(),
+        );
+        return match (text.find(FREE_START), text.find(FREE_END)) {
+            (Some(s), Some(e)) if starts == 1 && ends == 1 && s + FREE_START.len() <= e => {
+                Free::Kept(text[s + FREE_START.len()..e].to_string())
+            }
+            _ => Free::Damaged,
+        };
+    }
+    if text.contains("<!-- armadai:free:") {
+        return Free::Damaged;
+    }
+    // shortcut: a header that itself holds a ``` line would end the block early; upgrade
+    // when a real header does.
+    Free::Moved(match armadai_model::split_frontmatter(text) {
+        Some((yaml, body, _)) => format!("\n```yaml\n{yaml}```\n\n{}\n", body.trim()),
+        None => format!("\n{}\n", text.trim()),
+    })
+}
+
+/// The whole sheet. `free` is the text between the markers (`INITIAL_FREE`, or what
+/// `free_text` returned). `docs`: (path relative to `docs.dir`, `run` value) of the readable,
+/// non-excluded documents; a flow section links those whose `run` is `<flow>#<lot>`.
+pub fn render_sheet(
+    lot: &LotRuns,
+    sessions: &[SessionRuns],
+    free: &str,
+    docs: &[(String, String)],
+) -> String {
+    let mut out = format!(
+        "---\ntype: run\nlot: {}\nstate: {}\ngenerated: armadai\nevents: {}\n---\n\n# Runs of lot {}\n\n{FREE_START}{free}{FREE_END}\n",
+        lot.lot,
+        sheet_state(lot),
+        lot.events,
+        lot.lot
+    );
+    for (flow, runs) in &lot.flows {
+        let last = runs.last().map_or("", |(_, r)| status_word(r));
+        out += &format!("\n## {flow}: {last}\n");
+        let mut seen: Vec<usize> = Vec::new();
+        for (i, run) in runs {
+            seen.push(*i);
+            let n = seen.iter().filter(|s| *s == i).count();
+            let s = &sessions[*i];
+            let again = if n > 1 {
+                format!(", run {n}")
+            } else {
+                String::new()
+            };
+            out += &format!(
+                "\n### Session {} ({} to {} UTC){again}\n",
+                s.id.chars().take(6).collect::<String>(),
+                utc(s.first, WHEN),
+                utc(s.last, WHEN)
+            );
+            out += "\n| Step | Agent | Mark | State | REF |\n|---|---|---|---|---|\n";
+            for v in &run.steps {
+                let state: Vec<String> =
+                    [v.state.clone(), v.note.as_ref().map(|n| format!("({n})"))]
+                        .into_iter()
+                        .flatten()
+                        .collect();
+                out += &format!(
+                    "| {} | {} | {} | {} | {} |\n",
+                    cell(&v.step),
+                    cell(&v.agent),
+                    v.mark.name(),
+                    cell(&state.join(" ")),
+                    cell(v.reference.as_deref().unwrap_or(""))
+                );
+            }
+            if !run.loops.is_empty() {
+                let links: Vec<String> = (run.loops.iter())
+                    .map(|(from, to, n)| format!("{from} → {to} ({n})"))
+                    .collect();
+                out += &format!("\nLinks taken more than once: {}.\n", links.join(", "));
+            }
+            if !run.transitions.is_empty() {
+                out += "\n| Time (UTC) | From | To | State |\n|---|---|---|---|\n";
+                let mut day = None;
+                for (ts, from, to, state) in &run.transitions {
+                    // the date shows on the first row and whenever the UTC day changes
+                    let today = ts / 86_400;
+                    let fmt = if day == Some(today) { "%H:%M:%S" } else { WHEN };
+                    day = Some(today);
+                    out += &format!(
+                        "| {} | {} | {} | {} |\n",
+                        utc(*ts, fmt),
+                        cell(from),
+                        cell(to),
+                        cell(state.as_deref().unwrap_or(""))
+                    );
+                }
+            }
+        }
+        let wanted = format!("{flow}#{}", lot.lot);
+        let mut linked: Vec<&String> = docs
+            .iter()
+            .filter(|(_, r)| *r == wanted)
+            .map(|(p, _)| p)
+            .collect();
+        linked.sort();
+        if !linked.is_empty() {
+            let links: Vec<String> = linked
+                .iter()
+                .map(|p| format!("[{p}]({})", link_target(&format!("../{p}"))))
+                .collect();
+            out += &format!("\nDocuments of this run: {}\n", links.join(", "));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flow_status::record::{EventKind, FlowEvent};
+    use crate::flow_status::runs::{Mark, StepView, runs};
+    use std::path::Path;
+
+    const T0: u64 = 1_797_585_300; // 2026-12-18 09:15:00 UTC
+
+    fn step(
+        step: &str,
+        agent: &str,
+        mark: Mark,
+        state: Option<&str>,
+        reference: Option<&str>,
+    ) -> StepView {
+        StepView {
+            step: step.into(),
+            agent: agent.into(),
+            mark,
+            state: state.map(Into::into),
+            note: None,
+            reference: reference.map(Into::into),
+        }
+    }
+
+    fn run(
+        flow: &str,
+        lot: Option<&str>,
+        steps: Vec<StepView>,
+        finished: bool,
+        interrupted: bool,
+    ) -> Run {
+        Run {
+            flow: flow.into(),
+            lot: lot.map(Into::into),
+            steps,
+            loops: vec![],
+            transitions: vec![],
+            finished,
+            interrupted,
+        }
+    }
+
+    fn session(id: &str, first: u64, last: u64, events: usize, runs: Vec<Run>) -> SessionRuns {
+        SessionRuns {
+            id: id.into(),
+            first,
+            last,
+            events,
+            runs,
+        }
+    }
+
+    /// Menu lot: `deliver` runs on two sessions (the second with a loop), `review` on the first.
+    fn menu_sessions() -> Vec<SessionRuns> {
+        let mut d1 = run(
+            "deliver",
+            Some("menu"),
+            vec![
+                step("design", "architect", Mark::Done, Some("done"), None),
+                step(
+                    "build",
+                    "dev",
+                    Mark::Done,
+                    Some("done"),
+                    Some("feature/menu"),
+                ),
+                {
+                    let mut v = step("guard", "qa", Mark::Done, Some("approved"), None);
+                    v.note = Some("two nits".into());
+                    v
+                },
+                step("ship", "lead", Mark::Relay, None, None),
+            ],
+            true,
+            false,
+        );
+        d1.loops = vec![("build".into(), "guard".into(), 2)];
+        d1.transitions = vec![
+            (
+                T0 + 20,
+                "design".into(),
+                "build".into(),
+                Some("done".into()),
+            ),
+            (T0 + 90_000, "build".into(), "guard".into(), None),
+        ];
+        let r1 = run(
+            "review",
+            Some("menu"),
+            vec![step(
+                "read",
+                "analyst",
+                Mark::Done,
+                Some("approved"),
+                Some("pr#7"),
+            )],
+            true,
+            false,
+        );
+        let d2 = run(
+            "deliver",
+            Some("menu"),
+            vec![step("design", "architect", Mark::Running, None, None)],
+            false,
+            false,
+        );
+        vec![
+            session("3f2a9c11", T0, T0 + 9_430, 7, vec![d1, r1]),
+            session("b81d40ee", T0 + 100_000, T0 + 100_500, 11, vec![d2]),
+        ]
+    }
+
+    fn docs() -> Vec<(String, String)> {
+        vec![
+            ("2026-12-18-menu-plan.md".into(), "deliver#menu".into()),
+            ("other.md".into(), "deliver#other".into()),
+        ]
+    }
+
+    fn menu_sheet() -> String {
+        let s = menu_sessions();
+        let (lots, _) = group_by_lot(&s);
+        render_sheet(&lots[0], &s, INITIAL_FREE, &docs())
+    }
+
+    fn golden(name: &str, got: &str) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/docs")
+            .join(name);
+        if std::env::var("UPDATE_GOLDEN").is_ok_and(|v| !v.is_empty() && v != "0") {
+            std::fs::write(&path, got).unwrap();
+        }
+        assert_eq!(
+            got,
+            std::fs::read_to_string(&path).unwrap(),
+            "regenerate with UPDATE_GOLDEN=1 if deliberate"
+        );
+    }
+
+    #[test]
+    fn a_sheet_golden() {
+        golden("run-sheet.md", &menu_sheet());
+    }
+
+    #[test]
+    fn two_sessions_are_never_merged() {
+        let sheet = menu_sheet();
+        assert!(
+            sheet.contains("### Session 3f2a9c (2026-12-18 09:15:00 to 2026-12-18 11:52:10 UTC)\n"),
+            "{sheet}"
+        );
+        assert!(
+            sheet.contains("### Session b81d40 (2026-12-19 13:01:40 to 2026-12-19 13:10:00 UTC)\n"),
+            "{sheet}"
+        );
+        assert_eq!(sheet.matches("### Session").count(), 3);
+        assert_eq!(sheet.matches("| design | architect |").count(), 2);
+    }
+
+    #[test]
+    fn sessions_are_grouped_not_concatenated() {
+        // the grouping keeps each run with the index of its own session
+        let s = menu_sessions();
+        let (lots, _) = group_by_lot(&s);
+        let deliver = &lots[0]
+            .flows
+            .iter()
+            .find(|(f, _)| f == "deliver")
+            .unwrap()
+            .1;
+        assert_eq!(
+            deliver.iter().map(|(i, _)| *i).collect::<Vec<_>>(),
+            vec![0, 1]
+        );
+    }
+
+    #[test]
+    fn the_last_finished_run_makes_it_final() {
+        let interrupted = run("deliver", Some("a1"), vec![], false, true);
+        let finished = run("deliver", Some("a1"), vec![], true, false);
+        let sheet = |runs: Vec<Run>| {
+            let s = vec![session("s1", T0, T0 + 1, 3, runs)];
+            sheet_state(&group_by_lot(&s).0[0])
+        };
+        assert_eq!(sheet(vec![interrupted.clone(), finished.clone()]), "final");
+        assert_eq!(sheet(vec![finished, interrupted]), "draft");
+    }
+
+    #[test]
+    fn an_interrupted_run_makes_the_sheet_draft() {
+        let s = vec![session(
+            "s1",
+            T0,
+            T0 + 1,
+            3,
+            vec![run("deliver", Some("a1"), vec![], false, true)],
+        )];
+        let (lots, _) = group_by_lot(&s);
+        assert_eq!(sheet_state(&lots[0]), "draft");
+        assert!(
+            render_sheet(&lots[0], &s, INITIAL_FREE, &[]).contains("\n## deliver: interrupted\n")
+        );
+    }
+
+    #[test]
+    fn every_flow_must_be_finished_for_final() {
+        let s = vec![session(
+            "s1",
+            T0,
+            T0 + 1,
+            3,
+            vec![
+                run("deliver", Some("a1"), vec![], true, false),
+                run("review", Some("a1"), vec![], false, false),
+            ],
+        )];
+        assert_eq!(sheet_state(&group_by_lot(&s).0[0]), "draft");
+    }
+
+    #[test]
+    fn a_resumed_run_stays_one_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join(".armadai");
+        std::fs::create_dir_all(a.join("agents")).unwrap();
+        std::fs::create_dir_all(a.join("flows")).unwrap();
+        std::fs::write(a.join("project.yaml"), "schema_version: 1\n").unwrap();
+        for agent in ["architect", "dev"] {
+            std::fs::write(
+                a.join(format!("agents/{agent}.md")),
+                "---\ndescription: d\n---\nB\n",
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            a.join("flows/deliver.yaml"),
+            "steps:\n  design: { agent: architect }\n  build: { agent: dev }\nlinks:\n  - { from: design, to: build }\n",
+        )
+        .unwrap();
+        let project = armadai_model::load_checked(dir.path()).unwrap().0;
+        let ev = |ts, event, id: &str, agent: &str| FlowEvent {
+            ts,
+            event,
+            agent_id: id.into(),
+            agent_type: agent.into(),
+            state: None,
+            command: None,
+            flow: None,
+            step: None,
+            lot: None,
+            reference: None,
+        };
+        let events = vec![
+            ev(T0, EventKind::Start, "a1", "architect"),
+            ev(T0 + 5, EventKind::Stop, "a1", "architect"),
+            ev(T0 + 20, EventKind::Start, "b1", "dev"),
+            ev(T0 + 30, EventKind::Start, "b1", "dev"), // resumed: same agent id
+            ev(T0 + 40, EventKind::Stop, "b1", "dev"),
+        ];
+        let r = runs(&project, &events);
+        let mut marked = r;
+        for x in &mut marked {
+            x.lot = Some("v1".into());
+        }
+        assert_eq!(marked.len(), 1, "{marked:?}");
+        let s = vec![session("s1", T0, T0 + 40, 5, marked)];
+        let (lots, _) = group_by_lot(&s);
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[]);
+        assert_eq!(sheet.matches("### Session").count(), 1, "{sheet}");
+        assert_eq!(
+            sheet.matches("| design | architect |").count(),
+            1,
+            "{sheet}"
+        );
+    }
+
+    #[test]
+    fn two_runs_of_one_flow_in_one_session() {
+        let r = |agent: &str| {
+            run(
+                "deliver",
+                Some("a1"),
+                vec![step("s", agent, Mark::Done, None, None)],
+                true,
+                false,
+            )
+        };
+        let s = vec![session(
+            "abcdef0123",
+            T0,
+            T0 + 60,
+            5,
+            vec![r("one"), r("two")],
+        )];
+        let (lots, _) = group_by_lot(&s);
+        let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[]);
+        let titles: Vec<&str> = sheet.lines().filter(|l| l.starts_with("### ")).collect();
+        assert_eq!(
+            titles,
+            vec![
+                "### Session abcdef (2026-12-18 09:15:00 to 2026-12-18 09:16:00 UTC)",
+                "### Session abcdef (2026-12-18 09:15:00 to 2026-12-18 09:16:00 UTC), run 2",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_coordinator_step_shows_coordinator() {
+        let s = vec![session(
+            "s1",
+            T0,
+            T0 + 1,
+            2,
+            vec![run(
+                "deliver",
+                Some("a1"),
+                vec![step("plan", "lead", Mark::Relay, None, None)],
+                false,
+                false,
+            )],
+        )];
+        let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);
+        assert!(
+            sheet
+                .lines()
+                .any(|l| l == "| plan | lead | coordinator |  |  |"),
+            "{sheet}"
+        );
+    }
+
+    #[test]
+    fn runs_without_a_lot_are_counted() {
+        let s = vec![session(
+            "s1",
+            T0,
+            T0 + 1,
+            2,
+            vec![
+                run("deliver", None, vec![], true, false),
+                run("review", None, vec![], true, false),
+                run("deliver", Some("a1"), vec![], true, false),
+            ],
+        )];
+        let (lots, without) = group_by_lot(&s);
+        assert_eq!(without, 2);
+        assert_eq!(
+            lots.iter().map(|l| l.lot.as_str()).collect::<Vec<_>>(),
+            vec!["a1"]
+        );
+    }
+
+    #[test]
+    fn events_sum_the_contributing_sessions() {
+        let r = |lot: &str| run("deliver", Some(lot), vec![], true, false);
+        let s = vec![
+            session("s1", T0, T0 + 1, 7, vec![r("a1")]),
+            session("s2", T0 + 2, T0 + 3, 11, vec![r("a1")]),
+            session("s3", T0 + 4, T0 + 5, 13, vec![r("b2")]),
+        ];
+        let (lots, _) = group_by_lot(&s);
+        assert_eq!(
+            lots.iter()
+                .map(|l| (l.lot.as_str(), l.events))
+                .collect::<Vec<_>>(),
+            vec![("a1", 18), ("b2", 13)]
+        );
+    }
+
+    #[test]
+    fn sheet_name_cases() {
+        assert_eq!(sheet_name("Menu").as_deref(), Some("menu.md"));
+        assert_eq!(sheet_name("v1.2-a").as_deref(), Some("v1.2-a.md"));
+        assert_eq!(sheet_name("-x"), None);
+        assert_eq!(sheet_name(".x"), None);
+    }
+
+    const GENERATED: &str = "---\ntype: run\nlot: a1\nstate: draft\ngenerated: armadai\nevents: 3\n---\n\n# Runs of lot a1\n\n<!-- armadai:free:start -->\nmine\n<!-- armadai:free:end -->\n\n## deliver: finished\n";
+
+    #[test]
+    fn free_text_cases() {
+        assert_eq!(free_text(None), Free::New);
+        assert_eq!(free_text(Some(GENERATED)), Free::Kept("\nmine\n".into()));
+        // markers reversed, doubled, missing: damaged
+        let swapped = GENERATED
+            .replace(FREE_START, "@@")
+            .replace(FREE_END, FREE_START)
+            .replace("@@", FREE_END);
+        assert_eq!(free_text(Some(&swapped)), Free::Damaged);
+        let doubled = format!("{GENERATED}{FREE_START}\nx\n{FREE_END}\n");
+        assert_eq!(free_text(Some(&doubled)), Free::Damaged);
+        let missing = GENERATED.replace(FREE_END, "");
+        assert_eq!(free_text(Some(&missing)), Free::Damaged);
+        // hand-written: old header kept in a code block, whole body after it
+        let hand = "---\ntype: run\nlot: a1\nstate: draft\n---\n\n# My notes\n\nline 2\n";
+        assert_eq!(
+            free_text(Some(hand)),
+            Free::Moved(
+                "\n```yaml\ntype: run\nlot: a1\nstate: draft\n```\n\n# My notes\n\nline 2\n".into()
+            )
+        );
+        // hand-written without a header: the whole text
+        assert_eq!(
+            free_text(Some("just notes\n")),
+            Free::Moved("\njust notes\n".into())
+        );
+        // hand-written text that already holds a marker would be lost on the next run
+        let tricky = "---\ntype: run\n---\n<!-- armadai:free:start -->\n";
+        assert_eq!(free_text(Some(tricky)), Free::Damaged);
+    }
+
+    #[test]
+    fn a_moved_sheet_is_not_moved_twice() {
+        let Free::Moved(t) = free_text(Some(
+            "---\ntype: run\nlot: menu\nstate: draft\n---\n# Old\n",
+        )) else {
+            panic!("expected Moved");
+        };
+        let s = menu_sessions();
+        let (lots, _) = group_by_lot(&s);
+        let sheet = render_sheet(&lots[0], &s, &t, &[]);
+        assert_eq!(free_text(Some(&sheet)), Free::Kept(t));
+    }
+
+    #[test]
+    fn the_sheet_header_passes_check_doc() {
+        let sheet = menu_sheet();
+        let d = armadai_model::check_doc(Path::new("docs/team/runs/menu.md"), "menu.md", &sheet);
+        assert!(d.is_empty(), "{d:?}");
+        // lots a YAML reader could take for a number or a boolean read back as written
+        let s = vec![session(
+            "s1",
+            T0,
+            T0 + 1,
+            2,
+            vec![run("deliver", Some("12"), vec![], true, false)],
+        )];
+        let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);
+        let d = armadai_model::check_doc(Path::new("docs/team/runs/12.md"), "12.md", &sheet);
+        assert!(d.is_empty(), "{d:?}");
+        assert_eq!(
+            crate::docs::read_header(&sheet).unwrap().0.lot.as_deref(),
+            Some("12")
+        );
+    }
+
+    #[test]
+    fn render_sheet_is_stable() {
+        let a = menu_sheet();
+        assert_eq!(a, menu_sheet());
+        // only the fixtures' own timestamps carry a year
+        let years = a.matches("2026-").count() + a.matches("2025-").count();
+        assert_eq!(years, a.matches("2026-12-").count());
+        assert!(!a.contains("generated: 20"));
+    }
+}
