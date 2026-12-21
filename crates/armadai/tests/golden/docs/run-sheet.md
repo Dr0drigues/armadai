@@ -3,7 +3,8 @@ type: run
 lot: menu
 state: draft
 generated: armadai
-events: 18
+events: 6
+counted: lot
 ---
 
 # Runs of lot menu

@@ -34,6 +34,8 @@ pub struct DocHeader {
     pub run: Option<String>,
     pub generated: Option<String>,
     pub events: Option<u64>,
+    /// `lot` on sheets whose `events` counts the lot's own `mark` lines (rc.19 sheets lack it).
+    pub counted: Option<String>,
 }
 
 /// The header of a document and the body that follows it, or `None` when the header is
@@ -294,7 +296,7 @@ mod header_tests {
     #[test]
     fn read_header_cases() {
         let (h, body) = read_header(
-            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\nsurprise: yes\n---\n# T\n",
+            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\ncounted: lot\nsurprise: yes\n---\n# T\n",
         )
         .unwrap();
         assert_eq!(
@@ -308,6 +310,7 @@ mod header_tests {
                 run: Some("deliver#menu".into()),
                 generated: Some("armadai".into()),
                 events: Some(142),
+                counted: Some("lot".into()),
             }
         );
         assert_eq!(body, "# T\n");

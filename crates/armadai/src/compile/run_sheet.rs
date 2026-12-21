@@ -22,8 +22,8 @@ pub struct SessionRuns {
     /// `ts` of the first and of the last event.
     pub first: u64,
     pub last: u64,
-    /// Events read from the log.
-    pub events: usize,
+    /// `mark` lines per lot (exact id): the only lines the log ties to a lot.
+    pub lot_marks: BTreeMap<String, usize>,
     pub runs: Vec<Run>,
 }
 
@@ -31,6 +31,7 @@ pub struct SessionRuns {
 pub struct LotRuns {
     pub lot: String,
     pub flows: Vec<(String, Vec<(usize, Run)>)>,
+    /// `mark` lines of the lot over every session.
     pub events: usize,
 }
 
@@ -69,13 +70,11 @@ pub fn group_by_lot(sessions: &[SessionRuns]) -> (Vec<LotRuns>, usize) {
             flows.sort_by(|a, b| {
                 (sessions[a.1[0].0].first, &a.0).cmp(&(sessions[b.1[0].0].first, &b.0))
             });
-            let mut contributing: Vec<usize> = flows
+            // every session counts, whether or not one of its runs landed on this lot
+            let events = sessions
                 .iter()
-                .flat_map(|(_, r)| r.iter().map(|(i, _)| *i))
-                .collect();
-            contributing.sort_unstable();
-            contributing.dedup();
-            let events = contributing.iter().map(|i| sessions[*i].events).sum();
+                .map(|s| s.lot_marks.get(lot).copied().unwrap_or(0))
+                .sum();
             LotRuns {
                 lot: lot.to_string(),
                 flows,
@@ -151,6 +150,19 @@ pub fn free_text(existing: Option<&str>) -> Free {
     Free::Moved(moved)
 }
 
+/// The 6-character session ids a sheet cites (`### Session xxxxxx`), outside its free block.
+pub fn cited_sessions(text: &str) -> Vec<String> {
+    let after = text
+        .find(FREE_END)
+        .map_or(text, |e| &text[e + FREE_END.len()..]);
+    after
+        .lines()
+        .filter_map(|l| l.strip_prefix("### Session "))
+        .filter_map(|l| l.split_whitespace().next())
+        .map(str::to_string)
+        .collect()
+}
+
 /// A lot as a YAML scalar that reads back as the same string (`null` would not).
 fn yaml_lot(lot: &str) -> String {
     let back: Option<DocHeader> = armadai_model::yaml::from_str(&format!("lot: {lot}")).ok();
@@ -171,7 +183,7 @@ pub fn render_sheet(
     docs: &[(String, String)],
 ) -> String {
     let mut out = format!(
-        "---\ntype: run\nlot: {}\nstate: {}\ngenerated: armadai\nevents: {}\n---\n\n# Runs of lot {}\n\n{FREE_START}{free}{FREE_END}\n",
+        "---\ntype: run\nlot: {}\nstate: {}\ngenerated: armadai\nevents: {}\ncounted: lot\n---\n\n# Runs of lot {}\n\n{FREE_START}{free}{FREE_END}\n",
         yaml_lot(&lot.lot),
         sheet_state(lot),
         lot.events,
@@ -298,12 +310,19 @@ mod tests {
         }
     }
 
-    fn session(id: &str, first: u64, last: u64, events: usize, runs: Vec<Run>) -> SessionRuns {
+    /// `marks`: (lot, number of `mark` lines of that lot in the session).
+    fn session(
+        id: &str,
+        first: u64,
+        last: u64,
+        marks: &[(&str, usize)],
+        runs: Vec<Run>,
+    ) -> SessionRuns {
         SessionRuns {
             id: id.into(),
             first,
             last,
-            events,
+            lot_marks: marks.iter().map(|(l, n)| (l.to_string(), *n)).collect(),
             runs,
         }
     }
@@ -363,8 +382,14 @@ mod tests {
             false,
         );
         vec![
-            session("3f2a9c11", T0, T0 + 60_000, 7, vec![d1, r1]),
-            session("b81d40ee", T0 + 100_000, T0 + 100_500, 11, vec![d2]),
+            session("3f2a9c11", T0, T0 + 60_000, &[("menu", 5)], vec![d1, r1]),
+            session(
+                "b81d40ee",
+                T0 + 100_000,
+                T0 + 100_500,
+                &[("menu", 1)],
+                vec![d2],
+            ),
         ]
     }
 
@@ -437,7 +462,7 @@ mod tests {
         let interrupted = run("deliver", Some("a1"), vec![], false, true);
         let finished = run("deliver", Some("a1"), vec![], true, false);
         let sheet = |runs: Vec<Run>| {
-            let s = vec![session("s1", T0, T0 + 1, 3, runs)];
+            let s = vec![session("s1", T0, T0 + 1, &[], runs)];
             sheet_state(&group_by_lot(&s).0[0])
         };
         assert_eq!(sheet(vec![interrupted.clone(), finished.clone()]), "final");
@@ -450,7 +475,7 @@ mod tests {
             "s1",
             T0,
             T0 + 1,
-            3,
+            &[],
             vec![run("deliver", Some("a1"), vec![], false, true)],
         )];
         let (lots, _) = group_by_lot(&s);
@@ -466,7 +491,7 @@ mod tests {
             "s1",
             T0,
             T0 + 1,
-            3,
+            &[],
             vec![
                 run("deliver", Some("a1"), vec![], true, false),
                 run("review", Some("a1"), vec![], false, false),
@@ -520,7 +545,7 @@ mod tests {
             x.lot = Some("v1".into());
         }
         assert_eq!(marked.len(), 1, "{marked:?}");
-        let s = vec![session("s1", T0, T0 + 40, 5, marked)];
+        let s = vec![session("s1", T0, T0 + 40, &[], marked)];
         let (lots, _) = group_by_lot(&s);
         let sheet = render_sheet(&lots[0], &s, INITIAL_FREE, &[]);
         assert_eq!(sheet.matches("### Session").count(), 1, "{sheet}");
@@ -546,7 +571,7 @@ mod tests {
             "abcdef0123",
             T0,
             T0 + 60,
-            5,
+            &[],
             vec![r("one"), r("two")],
         )];
         let (lots, _) = group_by_lot(&s);
@@ -567,7 +592,7 @@ mod tests {
             "s1",
             T0,
             T0 + 1,
-            2,
+            &[],
             vec![run(
                 "deliver",
                 Some("a1"),
@@ -591,7 +616,7 @@ mod tests {
             "s1",
             T0,
             T0 + 1,
-            2,
+            &[],
             vec![
                 run("deliver", None, vec![], true, false),
                 run("review", None, vec![], true, false),
@@ -607,20 +632,48 @@ mod tests {
     }
 
     #[test]
-    fn events_sum_the_contributing_sessions() {
+    fn events_count_the_marks_of_the_lot() {
+        // one session of 100 lines holds 3 marks of `a1` and 2 of `b2`: the lot counts its own
+        let r = |lot: &str| run("deliver", Some(lot), vec![], true, false);
+        let s = vec![session(
+            "s1",
+            T0,
+            T0 + 1,
+            &[("a1", 3), ("b2", 2)],
+            vec![r("a1"), r("b2")],
+        )];
+        let (lots, _) = group_by_lot(&s);
+        assert_eq!(
+            lots.iter()
+                .map(|l| (l.lot.as_str(), l.events))
+                .collect::<Vec<_>>(),
+            vec![("a1", 3), ("b2", 2)]
+        );
+    }
+
+    #[test]
+    fn marks_of_a_lot_count_in_every_session() {
+        // s2 holds a mark of `a1` but none of its runs landed there: it still counts
         let r = |lot: &str| run("deliver", Some(lot), vec![], true, false);
         let s = vec![
-            session("s1", T0, T0 + 1, 7, vec![r("a1")]),
-            session("s2", T0 + 2, T0 + 3, 11, vec![r("a1")]),
-            session("s3", T0 + 4, T0 + 5, 13, vec![r("b2")]),
+            session("s1", T0, T0 + 1, &[("a1", 2)], vec![r("a1")]),
+            session("s2", T0 + 2, T0 + 3, &[("a1", 4), ("b2", 1)], vec![r("b2")]),
         ];
         let (lots, _) = group_by_lot(&s);
         assert_eq!(
             lots.iter()
                 .map(|l| (l.lot.as_str(), l.events))
                 .collect::<Vec<_>>(),
-            vec![("a1", 18), ("b2", 13)]
+            vec![("a1", 6), ("b2", 1)]
         );
+    }
+
+    #[test]
+    fn cited_sessions_skip_the_free_block() {
+        let text = format!(
+            "---\ntype: run\n---\n\n{FREE_START}\n### Session zzzzzz (x)\n{FREE_END}\n\n## f: finished\n\n### Session aaaaaa (2026-12-18 09:15:00 to 2026-12-18 09:16:00 UTC)\n\n### Session bbbbbb (y), run 2\n"
+        );
+        assert_eq!(cited_sessions(&text), vec!["aaaaaa", "bbbbbb"]);
     }
 
     #[test]
@@ -701,7 +754,7 @@ mod tests {
                 "s1",
                 T0,
                 T0 + 1,
-                2,
+                &[],
                 vec![run("deliver", Some(lot), vec![], true, false)],
             )];
             let sheet = render_sheet(&group_by_lot(&s).0[0], &s, INITIAL_FREE, &[]);

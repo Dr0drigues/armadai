@@ -16,10 +16,11 @@ use armadai_model::{DOC_TYPES, Docs, Project};
 use super::link_docs::{self, Consent};
 use crate::compile::docs_index::{IndexEntry, render_index};
 use crate::compile::run_sheet::{
-    Free, INITIAL_FREE, SessionRuns, free_text, group_by_lot, render_sheet, sheet_name,
+    Free, INITIAL_FREE, SessionRuns, cited_sessions, free_text, group_by_lot, render_sheet,
+    sheet_name,
 };
 use crate::docs::{Excludes, documents, read_header, title};
-use crate::flow_status::record::{log_path, read_log};
+use crate::flow_status::record::{EventKind, log_path, read_log};
 use crate::flow_status::render::sessions;
 use crate::flow_status::runs::runs;
 
@@ -128,11 +129,19 @@ pub(crate) fn plan(
         ) else {
             continue;
         };
+        let mut lot_marks: BTreeMap<String, usize> = BTreeMap::new();
+        for lot in events
+            .iter()
+            .filter(|e| e.event == EventKind::Mark)
+            .filter_map(|e| e.lot.as_ref())
+        {
+            *lot_marks.entry(lot.clone()).or_default() += 1;
+        }
         sessions_runs.push(SessionRuns {
             id,
             first,
             last,
-            events: events.len(),
+            lot_marks,
             runs: runs(project, &events),
         });
     }
@@ -229,11 +238,32 @@ pub(crate) fn plan(
             }
         };
         planned.content = render_sheet(lot, &sessions_runs, &free, &run_docs);
-        let held = existing
+        let header = existing
             .as_deref()
             .filter(|t| generated(t))
-            .and_then(|t| read_header(t)?.0.events);
+            .and_then(|t| Some(read_header(t)?.0));
+        let held = header.as_ref().and_then(|h| h.events);
+        // a sheet of rc.19 counted the events of whole sessions: it is replaced once, unless it
+        // cites a session this machine does not have (another machine held more runs)
+        let rc19 = header
+            .as_ref()
+            .is_some_and(|h| h.counted.as_deref() != Some("lot"));
+        let local: BTreeSet<String> = sessions_runs
+            .iter()
+            .map(|s| s.id.chars().take(6).collect())
+            .collect();
+        let foreign_sessions = rc19
+            && existing
+                .as_deref()
+                .is_some_and(|t| cited_sessions(t).iter().any(|c| !local.contains(c)));
         planned.outcome = match (&existing, held) {
+            (Some(_), _) if foreign_sessions && !force => Outcome::Kept(
+                "sheet written by rc.19 from sessions this machine does not have; --force to replace it"
+                    .into(),
+            ),
+            (Some(_), _) if rc19 => {
+                Outcome::Write("events now count the lot's own events".into())
+            }
             (Some(_), Some(n)) if !force && (lot.events as u64) < n => Outcome::Kept(format!(
                 "local records hold {} events, the sheet rests on {n}; --force to replace it",
                 lot.events

@@ -139,7 +139,7 @@ fn unmarked(t: u64, agent: &str, id: &str) -> String {
     format!("{start}\n{stop}\n")
 }
 
-/// Lot `menu`: two flows, three runs, two sessions, 15 events.
+/// Lot `menu`: two flows, three runs, two sessions, 5 `mark` lines (4 + 1).
 fn menu(env: &Env) {
     let mut s1 = step(T0, "deliver", "design", Some("menu"), "architect", "a1");
     s1 += &step_with(
@@ -181,7 +181,8 @@ type: run
 lot: menu
 state: draft
 generated: armadai
-events: 15
+events: 5
+counted: lot
 ---
 
 # Runs of lot menu
@@ -267,7 +268,7 @@ fn it_writes_the_sheet_of_a_marked_lot() {
         (o.code, o.out.as_str(), o.err.as_str()),
         (
             Some(0),
-            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)\n\
              docs: index INDEX.md: written (1 document)\n",
             ""
         )
@@ -298,7 +299,7 @@ fn a_second_run_is_up_to_date_and_keeps_the_free_block() {
     let o = env.docs(&[]);
     assert_eq!(
         o.out,
-        "docs: run sheet runs/menu.md: written (2 flows, 4 runs, 18 events)\n\
+        "docs: run sheet runs/menu.md: written (2 flows, 4 runs, 6 events)\n\
          docs: index INDEX.md: up-to-date\n"
     );
     let text = env.read(SHEET);
@@ -308,7 +309,7 @@ fn a_second_run_is_up_to_date_and_keeps_the_free_block() {
         ),
         "{text}"
     );
-    assert!(text.contains("events: 18\n"), "{text}");
+    assert!(text.contains("events: 6\n"), "{text}");
 }
 
 #[test]
@@ -353,7 +354,7 @@ fn a_hand_written_sheet_is_moved_once() {
     let want = "<!-- armadai:free:start -->\n```yaml\ntype: run\nlot: menu\nstate: draft\n```\n\n\n# Old sheet\n\nwritten by hand\n<!-- armadai:free:end -->";
     assert!(text.contains(want), "{text}");
     assert!(text.starts_with(
-        "---\ntype: run\nlot: menu\nstate: draft\ngenerated: armadai\nevents: 15\n---\n"
+        "---\ntype: run\nlot: menu\nstate: draft\ngenerated: armadai\nevents: 5\ncounted: lot\n---\n"
     ));
     // the second run keeps it as it is, and does not move it again
     let o = env.docs(&[]);
@@ -372,7 +373,7 @@ fn the_events_guard() {
     // a sheet that rests on more events than the records of this machine hold
     let rich = env
         .read(SHEET)
-        .replace("events: 15\n", "events: 142\n")
+        .replace("events: 5\n", "events: 142\n")
         .replace(FREE_NOTE, "kept notes");
     env.write(SHEET, &rich);
     let o = env.docs(&[]);
@@ -380,7 +381,7 @@ fn the_events_guard() {
         (o.code, o.out.lines().next().unwrap()),
         (
             Some(0),
-            "docs: run sheet runs/menu.md: kept (local records hold 15 events, the sheet rests on 142; --force to replace it)"
+            "docs: run sheet runs/menu.md: kept (local records hold 5 events, the sheet rests on 142; --force to replace it)"
         )
     );
     assert_eq!(env.read(SHEET), rich);
@@ -391,7 +392,7 @@ fn the_events_guard() {
     let o = env.docs(&["--force"]);
     assert_eq!(
         o.out.lines().next().unwrap(),
-        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)"
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)"
     );
     let text = env.read(SHEET);
     assert_eq!(text, MENU_SHEET.replace(FREE_NOTE, "kept notes"));
@@ -401,6 +402,72 @@ fn the_events_guard() {
         o.out.lines().next().unwrap(),
         "docs: run sheet runs/menu.md: up-to-date"
     );
+}
+
+#[test]
+fn an_equal_events_count_still_rewrites_the_sheet() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    // a start without a `mark` line: `events` stays 5 but the sheet changes (a 4th run), so the
+    // guard must not keep it on equality
+    let start = serde_json::json!({"ts": T0 + 300, "event": "start", "agent_id": "d1",
+        "agent_type": "rel"});
+    let log = ".armadai/state/claude/3f2a9c11.jsonl";
+    env.write(log, &format!("{}{start}\n", env.read(log)));
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 4 runs, 5 events)"
+    );
+    assert!(env.read(SHEET).contains("events: 5\n"));
+}
+
+/// A sheet as rc.19 wrote it: no `counted`, `events` is the session total (12568), citing
+/// sessions `3f2a9c` and `b81d40`.
+fn rc19_sheet() -> String {
+    MENU_SHEET
+        .replace("events: 5\ncounted: lot\n", "events: 12568\n")
+        .replace(FREE_NOTE, "rc19 notes")
+}
+
+#[test]
+fn an_rc19_sheet_is_replaced_once() {
+    let env = Env::new();
+    menu(&env);
+    env.write(SHEET, &rc19_sheet());
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (events now count the lot's own events)"
+    );
+    assert_eq!(env.read(SHEET), MENU_SHEET.replace(FREE_NOTE, "rc19 notes"));
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: up-to-date"
+    );
+}
+
+#[test]
+fn an_rc19_sheet_from_another_machine_is_kept() {
+    let env = Env::new();
+    menu(&env);
+    // cites a session this machine has no log for
+    let theirs = rc19_sheet().replace("### Session b81d40", "### Session 9e9e9e");
+    env.write(SHEET, &theirs);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: kept (sheet written by rc.19 from sessions this machine does not have; --force to replace it)"
+    );
+    assert_eq!(env.read(SHEET), theirs);
+    let o = env.docs(&["--force"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (events now count the lot's own events)"
+    );
+    assert_eq!(env.read(SHEET), MENU_SHEET.replace(FREE_NOTE, "rc19 notes"));
 }
 
 #[test]
@@ -416,7 +483,7 @@ fn a_sheet_without_a_local_record_of_its_lot_is_kept() {
         o.out.lines().collect::<Vec<_>>()[..2],
         [
             "docs: run sheet runs/gone.md: kept (no local record of this lot)",
-            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)",
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)",
         ]
     );
     assert_eq!(env.read("docs/team/runs/gone.md"), other);
@@ -574,7 +641,7 @@ fn the_index_is_written_and_stable() {
     let o = env.docs(&[]);
     assert_eq!(
         o.out,
-        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)\n\
          docs: index INDEX.md: written (5 documents)\n\
          docs: 1 document has no readable header and is not indexed (armadai validate lists them)\n"
     );
@@ -611,7 +678,7 @@ fn excluded_generated_files_are_still_written() {
     let o = env.docs(&[]);
     assert_eq!(
         o.out,
-        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)\n\
          docs: index INDEX.md: written (1 document)\n"
     );
     let index = env.read(INDEX);
@@ -656,7 +723,7 @@ fn an_excluded_foreign_index_is_left_alone() {
     let env = Env::with("schema_version: 1\ndocs: { exclude: [INDEX.md] }\n");
     menu(&env);
     env.write(INDEX, "# my own index\n");
-    let sheet_line = "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n";
+    let sheet_line = "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)\n";
     let o = env.docs(&[]);
     assert_eq!((o.code, o.out.as_str()), (Some(0), sheet_line));
     assert_eq!(env.read(INDEX), "# my own index\n");
@@ -696,7 +763,7 @@ fn check_writes_nothing() {
         (o.code, o.out.as_str(), o.err.as_str()),
         (
             Some(1),
-            "docs: run sheet runs/menu.md: would write (2 flows, 3 runs, 15 events)\n\
+            "docs: run sheet runs/menu.md: would write (2 flows, 3 runs, 5 events)\n\
              docs: index INDEX.md: would write (1 document)\n",
             "docs: 2 files are different or missing (run armadai docs to write them)\n"
         )
@@ -790,7 +857,7 @@ mod links {
         let o = env.docs(&["--confirm-docs"]);
         assert_eq!(
             o.out,
-            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)\n\
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)\n\
              docs: index INDEX.md: written (1 document)\n"
         );
         assert_eq!(env.read("real/team/runs/menu.md"), MENU_SHEET);
@@ -873,7 +940,7 @@ mod links {
         let o = env.docs(&["--confirm-docs"]);
         assert_eq!(
             o.out.lines().next().unwrap(),
-            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)"
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)"
         );
         assert_eq!(env.read("elsewhere/menu.md"), MENU_SHEET);
     }
@@ -897,7 +964,7 @@ mod links {
             (o.code, o.out.lines().next().unwrap()),
             (
                 Some(0),
-                "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 15 events)"
+                "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)"
             ),
             "{}",
             o.err
