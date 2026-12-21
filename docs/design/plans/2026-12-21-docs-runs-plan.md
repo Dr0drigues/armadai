@@ -207,7 +207,7 @@ Tests et mutations :
 |---|---|---|
 | `events_count_the_marks_of_the_lot` (remplace `events_sum_the_contributing_sessions`) | une session de 100 lignes dont 3 `mark` de `a` et 2 de `b` : `events` 3 et 2 (critère 12) | sommer les lignes de session ; compter tous les `mark` sans filtrer le lot |
 | `marks_of_a_lot_count_in_every_session` | un `mark` de `a` dans une session sans run de `a` compte | ne sommer que les sessions qui contribuent |
-| `a_resumed_run_does_not_need_a_new_mark` | une reprise fait avancer la fiche, `events` égal, la fiche est réécrite (pas `kept`) | garde en `<=` |
+| `an_equal_events_count_still_rewrites_the_sheet` | un run à lot avance sans nouveau `mark` (un `start` sur un id connu crée un 4e run qui hérite du lot, pas une reprise : mesuré à la tâche 2), `events` égal, la fiche est réécrite (pas `kept`) | garde en `<=` |
 | `cited_sessions_skip_the_free_block` | un `### Session zzzzzz` écrit dans le bloc libre n'est pas cité | lire tout le texte |
 | `an_rc19_sheet_is_replaced_once` (`docs_cmd`) | fiche sans `counted`, `events: 12568`, sessions toutes locales : ligne `written (events now count the lot's own events)`, bloc libre gardé, en-tête avec `counted: lot` ; seconde exécution `up-to-date` (critère 13) | appliquer la garde aux fiches sans `counted` |
 | `an_rc19_sheet_from_another_machine_is_kept` (`docs_cmd`) | une session citée absente : ligne `kept (sheet written by rc.19 …)`, octets inchangés ; `--force` la remplace | ignorer la condition des sessions citées |
@@ -231,7 +231,7 @@ Tests et mutations :
 | `a_name_taken_by_another_lot_in_another_case` (pur, R3) | fichier `y2.md` à `lot: y2`, lots `Y2` seul : `Y2` reçoit `Y2_2.md` | ne prendre que les noms exacts comme pris |
 | `two_lots_in_two_cases_get_two_sheets` (`docs_cmd`, critère 5) | deux fichiers écrits, aucune ligne `not-written` | — (bout à bout ; la mutation de casse du test pur doit aussi le rougir sur macOS) |
 | `lots_that_cannot_name_a_sheet_get_none` (changé, critère 8) | ligne par lot inchangée, ligne de synthèse, `--check` code 1 avec stderr exact | ne pas compter `sheetless` dans le code de sortie |
-| `names_do_not_depend_on_the_selection` | `--lot y2` écrit `y2_2.md`, comme l'exécution complète | calculer les noms sur la seule sélection |
+| `names_do_not_depend_on_the_selection` | déplacé à la tâche 5 (`--lot` n'existe pas avant elle) | — |
 
 Note : le comportement « disque insensible à la casse » est garanti par la fonction pure (aucune décision ne lit le système de fichiers pour comparer des noms) ; un test bout à bout ne peut pas simuler l'autre système de fichiers sur la CI Linux.
 
@@ -273,6 +273,7 @@ Tests et mutations :
 | `lot_patterns_are_whole` (critère 3, §4.6) | `--lot v1f` ne prend pas `v1f-t6`, `--lot 'v1f*'` les prend | matcher un préfixe |
 | `a_pattern_without_a_lot_writes_nothing` | stderr exact, code 1, rien écrit, même avec un autre motif qui correspond | ne refuser que si aucun motif ne correspond |
 | `help_texts` (étendu) | textes d'aide §6 | — (golden de l'aide) |
+| `names_do_not_depend_on_the_selection` (venu de la tâche 3) | `--lot y2` écrit `y2_2.md`, comme l'exécution complète | calculer les noms sur la seule sélection |
 
 Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 
