@@ -17,7 +17,7 @@ use super::link_docs::{self, Consent};
 use crate::compile::docs_index::{IndexEntry, render_index};
 use crate::compile::run_sheet::{
     Free, INITIAL_FREE, SessionRuns, assign_names, cited_sessions, free_text, group_by_lot,
-    render_sheet,
+    render_sheet, sheet_state,
 };
 use crate::docs::{Excludes, OPTIONS, documents, read_header, title};
 use crate::flow_status::record::{EventKind, log_path, read_log};
@@ -331,17 +331,17 @@ pub(crate) fn plan(
         }
         let existing = read_existing(&abs)?;
         let closing = select.close.contains(&lot.lot);
-        // a sheet marked closed, or one whose `final` was set by hand, is kept; --force rebuilds
-        // it. A `final` on a sheet armadai wrote is its own inference from finished runs: that
-        // sheet stays updated (a hand edit of the state of such a sheet is not told apart; use
-        // --close).
+        // a run sheet marked closed, or one whose `final` was set by hand, is kept; --force
+        // rebuilds it. A `final` armadai inferred itself stays updated: a generated sheet counts
+        // as hand-set only when it differs from the rebuilt one by that state alone (see below).
         let shut = existing
             .as_deref()
             .and_then(read_header)
             .is_some_and(|(h, _)| {
-                h.closed == Some(true)
-                    || (h.state.as_deref() == Some("final")
-                        && h.generated.as_deref() != Some("armadai"))
+                h.doc_type.as_deref() == Some("run")
+                    && (h.closed == Some(true)
+                        || (h.state.as_deref() == Some("final")
+                            && h.generated.as_deref() != Some("armadai")))
             });
         if shut && !select.force {
             planned.outcome = Outcome::Kept("closed".into());
@@ -388,6 +388,17 @@ pub(crate) fn plan(
                 .as_deref()
                 .is_some_and(|t| cited_sessions(t).iter().any(|c| !local.contains(c)));
         planned.outcome = match (&existing, held) {
+            // `final` set by hand on a sheet armadai wrote: the rebuilt sheet is the same text
+            // with the state armadai infers (`draft`); same events and runs, so no resumed lot
+            (Some(t), _)
+                if !closing
+                    && !select.force
+                    && header.as_ref().is_some_and(|h| h.state.as_deref() == Some("final"))
+                    && *t == planned.content.replacen("state: draft\n", "state: final\n", 1)
+                    && sheet_state(lot) == "draft" =>
+            {
+                Outcome::Kept("closed".into())
+            }
             (Some(_), _) if closing && foreign_sessions && !select.force => bail!(
                 "--close {}: sheet written by rc.19 from sessions this machine does not have; --force to close it anyway",
                 lot.lot

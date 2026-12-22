@@ -1556,6 +1556,101 @@ fn an_armadai_made_final_sheet_is_updated() {
 }
 
 #[test]
+fn a_final_set_by_hand_on_a_generated_sheet_is_kept() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    let mine = env.read(SHEET).replace("state: draft\n", "state: final\n");
+    env.write(SHEET, &mine);
+    // the records did not change: only the hand-set state tells it apart
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: kept (closed)"
+    );
+    assert_eq!(env.read(SHEET), mine);
+    assert_eq!(env.docs(&["--check"]).code, Some(0));
+    // --force reopens it
+    let o = env.docs(&["--force"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)"
+    );
+    assert_eq!(env.read(SHEET), MENU_SHEET);
+    // --close closes it, kept as it is afterwards
+    env.write(SHEET, &mine);
+    let o = env.docs(&["--close", "menu"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (closed)"
+    );
+    assert_eq!(env.read(SHEET), closed_menu());
+}
+
+#[test]
+fn a_hand_set_final_is_updated_when_the_lot_resumes() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    env.write(
+        SHEET,
+        &env.read(SHEET).replace("state: draft\n", "state: final\n"),
+    );
+    // a new marked run: more events than the sheet rests on
+    env.log(
+        "c0ffee77",
+        &step(T0 + 9000, "ship", "release", Some("menu"), "rel", "z9"),
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 4 runs, 6 events)"
+    );
+    assert!(env.read(SHEET).contains("state: draft\n"));
+}
+
+#[test]
+fn an_inferred_final_is_updated_when_only_a_stop_goes_missing() {
+    let env = Env::new();
+    // the first session of `menu` alone: every flow finished, armadai infers `final`
+    menu(&env);
+    std::fs::remove_file(env.root().join(".armadai/state/claude/b81d40aa.jsonl")).unwrap();
+    env.docs(&[]);
+    assert!(env.read(SHEET).contains("state: final\n"));
+    // the release run loses its `stop` line: `events` (the `mark` lines) stays 4, the run is
+    // open again, so armadai infers `draft` from records that count the same events
+    let log = ".armadai/state/claude/3f2a9c11.jsonl";
+    let kept: String = env
+        .read(log)
+        .lines()
+        .filter(|l| !(l.contains("\"stop\"") && l.contains("\"d1\"")))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    env.write(log, &kept);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 2 runs, 4 events)"
+    );
+    assert!(env.read(SHEET).contains("state: draft\n"));
+}
+
+#[test]
+fn a_file_that_is_not_a_run_sheet_is_not_kept_as_closed() {
+    let env = Env::new();
+    menu(&env);
+    env.write(
+        SHEET,
+        "---\ntype: deliverable\nlot: menu\nstate: final\n---\n\n# Notes\n",
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (hand-written text moved into the free block)"
+    );
+}
+
+#[test]
 fn force_rebuilds_a_closed_sheet() {
     let env = Env::new();
     menu(&env);
