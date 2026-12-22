@@ -155,9 +155,17 @@ is also kept as closed, with the same `kept (closed)` line, in two more cases:
   moved on since (more events, another run, or a deliverable that names a run of the lot was
   added): such a sheet is updated normally.
 
+A sheet written by armadai 1.0.0-rc.19 (it has no `counted: lot` line) whose `state` you set to
+`final` is recognised the same way, its `events` line aside; it is replaced as described in the
+rc.19 transition below once the lot moves on.
+
 `--force` rebuilds a closed sheet, open without `--close`, closed with it. A sheet armadai wrote
 whose `state` you set to `final` and whose text you also changed is not recognised as hand-set:
 use `--close`.
+
+When a lot named by `--close` gets no sheet (`not-written`: the lot cannot name a sheet, a symbolic
+link without `--confirm-docs`, damaged free-block markers), the other files are written and the
+command exits 1.
 
 `--close` obeys the `events` guard (see below): a sheet that the local records are too short to
 rebuild is not closed without `--force`.
@@ -402,8 +410,9 @@ from going stale.
   than the sheet rests on (the guard above), and never deleted. Two machines that each ran
   different runs of one lot do not merge: each machine keeps the sheet it has until its own
   recordings hold at least as many events, and `--force` is the only way to replace a fuller
-  sheet. The guard compares counts, not content: a machine whose recordings hold more marks of the
-  lot, but for other runs, replaces a sheet that held fewer.
+  sheet. The guard compares counts, not content: a machine whose recordings hold at least as many marks
+  of the lot, but for other runs, replaces the sheet, and the runs that only the replaced sheet
+  described are no longer in it.
 - **The sheet is versioned content.** It carries agent names, step names, lots, `REF` values
   (branches, merge requests) and session ids into a folder that may be pushed. Read it before you
   push it to a public repository, as you would the journal.
