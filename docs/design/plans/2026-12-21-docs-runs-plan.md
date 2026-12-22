@@ -280,7 +280,7 @@ Tests et mutations :
 | `a_pattern_without_a_lot_writes_nothing` | stderr exact, code 1, rien écrit, même avec un autre motif qui correspond | ne refuser que si aucun motif ne correspond |
 | `help_texts` (étendu) | textes d'aide §6 | — (golden de l'aide) |
 | `names_do_not_depend_on_the_selection` (venu de la tâche 3) | `--lot y2` écrit `y2_2.md`, comme l'exécution complète | calculer les noms sur la seule sélection |
-| `index_only_leaves_the_written_sheets_alone` (ajouté à la revue) | fiches commitées, aucun enregistrement : `--index-only` n'affiche que `docs: index INDEX.md: up-to-date` | balayage orphelin lancé sous index seul |
+| `index_only_leaves_the_written_sheets_alone` (ajouté à la revue) | fiches commitées, enregistrements présents mais non lus : `--index-only` n'affiche que `docs: index INDEX.md: up-to-date` | balayage orphelin lancé sous index seul |
 | `a_selection_leaves_out_the_orphans_of_other_lots` (ajouté à la revue) | `--lot a` : ni l'orphelin `z`, ni une fiche sans `lot:` dans la sortie | retirer le filtre de sélection du balayage ; `is_none_or` → `is_some_and` |
 | `a_malformed_lot_pattern_is_refused` (ajouté à la revue, §6 ligne 11b) | stderr entier, code 1, rien écrit | changer le texte |
 
