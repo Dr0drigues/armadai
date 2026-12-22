@@ -1,4 +1,6 @@
-## Unreleased
+## v1.0.0-rc.20 (2026-12-22)
+
+Twentieth release candidate: run sheets by lot in `armadai docs` (#640) and the repository's own documents under the team norms (#639). Moving from rc.19: the first `armadai docs` replaces each run sheet once, because `events` now counts the lot's own marks (a sheet whose `state: final` was set by hand is kept); `docs.runs` in `project.yaml` is refused by rc.19 and older.
 
 ### Changed
 
