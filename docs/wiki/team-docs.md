@@ -147,12 +147,13 @@ docs: run sheet runs/menu.md: kept (closed)
 (`would write (closed)` under `--check`; a kept sheet is no difference for `--check`.) A run sheet
 is also kept as closed, with the same `kept (closed)` line, in two more cases:
 
-- it carries `closed: true`;
+- it carries `closed: true`, set by hand;
 - its `state: final` was set by hand. That is the case of a sheet without a `generated: armadai`
   line, and of a sheet armadai wrote when its text is exactly what armadai rebuilds from the
   local records, except that the rebuilt sheet says `draft`. A `final` that armadai infers itself
   (every flow of the lot finished) is not a closure, and neither is a `final` sheet whose lot has
-  moved on since (more events, another run): such a sheet is updated normally.
+  moved on since (more events, another run, or a deliverable that names a run of the lot was
+  added): such a sheet is updated normally.
 
 `--force` rebuilds a closed sheet, open without `--close`, closed with it. A sheet armadai wrote
 whose `state` you set to `final` and whose text you also changed is not recognised as hand-set:

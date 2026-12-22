@@ -1535,6 +1535,12 @@ fn an_armadai_made_final_sheet_is_updated() {
     env.docs(&[]);
     assert!(env.read(SHEET).contains("state: final\n"));
     assert!(!env.read(SHEET).contains("closed:"));
+    // nothing moved: the inferred `final` is no hand-set one, the sheet is simply current
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: up-to-date"
+    );
     // the lot resumes: a new run, the sheet follows
     env.log(
         "s2",
@@ -1585,6 +1591,25 @@ fn a_final_set_by_hand_on_a_generated_sheet_is_kept() {
         "docs: run sheet runs/menu.md: written (closed)"
     );
     assert_eq!(env.read(SHEET), closed_menu());
+}
+
+#[test]
+fn a_hand_set_final_is_updated_when_a_deliverable_of_the_lot_is_added() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    let mine = env.read(SHEET).replace("state: draft\n", "state: final\n");
+    env.write(SHEET, &mine);
+    // same records, but a deliverable now names a run of the lot: the sheet lists it
+    env.write("docs/team/2026-12-18-menu-plan.md", PLAN_DOC);
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)"
+    );
+    let text = env.read(SHEET);
+    assert!(text.contains("state: draft\n"), "{text}");
+    assert!(text.contains("2026-12-18-menu-plan.md"), "{text}");
 }
 
 #[test]

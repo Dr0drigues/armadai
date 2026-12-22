@@ -389,11 +389,11 @@ pub(crate) fn plan(
                 .is_some_and(|t| cited_sessions(t).iter().any(|c| !local.contains(c)));
         planned.outcome = match (&existing, held) {
             // `final` set by hand on a sheet armadai wrote: the rebuilt sheet is the same text
-            // with the state armadai infers (`draft`); same events and runs, so no resumed lot
+            // but for the state armadai infers (`draft`), so nothing moved since (events, runs,
+            // cited deliverables); the whole text is the proof, not the state line alone. Under
+            // `--close` the rebuilt text carries `closed: true`, so it never equals the sheet.
             (Some(t), _)
-                if !closing
-                    && !select.force
-                    && header.as_ref().is_some_and(|h| h.state.as_deref() == Some("final"))
+                if !select.force
                     && *t == planned.content.replacen("state: draft\n", "state: final\n", 1)
                     && sheet_state(lot) == "draft" =>
             {
