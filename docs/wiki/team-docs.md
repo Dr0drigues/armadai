@@ -64,8 +64,11 @@ you fix it.
 ```bash
 armadai docs                  # write the sheets, then the index
 armadai docs --check          # write nothing; exit 1 if a file would change
-armadai docs --force          # replace a sheet even when the local records are shorter
+armadai docs --force          # replace a sheet even when the local records are shorter, or it is closed
 armadai docs --confirm-docs   # write over an INDEX.md it did not write, or through a symbolic link
+armadai docs --index-only     # write the index only, no run sheet
+armadai docs --lot 'v1*'      # only the lots matching a pattern (repeatable)
+armadai docs --close menu     # write the sheet of a lot as closed (repeatable)
 ```
 
 It needs a `docs` block in `project.yaml` (`docs: {}` is enough). Without one:
@@ -80,10 +83,93 @@ link manifest, and `armadai unlink` never removes a sheet or the index.
 A run needs a lot to get a sheet: start each delegation with `[flow/step#lot]` (see
 [flow status](flow-status.md)). Runs without a lot are left out, and one line counts them.
 
+### Index only
+
+`armadai docs --index-only` writes `INDEX.md` and no run sheet, and reads no recording. To make
+that the default, set `runs: false` under `docs` in `project.yaml`:
+
+```yaml
+docs:
+  runs: false    # optional, default true: false writes the index only
+```
+
+A project that keeps its run sheets elsewhere, or none, uses this to get the index alone. The
+sheets already in the folder are left as they are. Under either of the two causes, `--lot`,
+`--close` and `--force` have nothing to act on, so the command refuses them, writes nothing and
+exits 1:
+
+```
+Error: --lot and --force cannot be used with --index-only
+Error: --close cannot be used while docs.runs is false in .armadai/project.yaml
+```
+
+The options named are the ones you passed, in the order `--lot`, `--close`, `--force`. Armadai
+1.0.0-rc.19 and older refuse a `project.yaml` that has `docs.runs`: do not set it in a project
+that an older binary still reads.
+
+### Choosing lots
+
+`--lot <pattern>` writes the sheets of the lots that match, and only those. The pattern is
+matched against the whole lot name and is case-sensitive: `v1*` matches `v1-a` and not `V1-a`,
+`a?` matches `a1` and not `a12`. `*` stands for any characters and `?` for one. Repeat the option
+to select several lots; the index is rebuilt in full either way.
+
+A pattern that matches no lot of the local records refuses the run, with exit code 1 and nothing
+written (the message lists every pattern that matched nothing). A malformed pattern is refused the
+same way, with the reason of the pattern library:
+
+```
+Error: no lot matches v1x*, zz
+Error: --lot pattern [ is refused: invalid range pattern
+```
+
+With no recording at all, `--lot` finds no lot and refuses too.
+
+### Closing a lot
+
+`armadai docs --close <lot>` writes the sheet of a lot as closed: `state: final` and
+`closed: true` in the header. The lot is named exactly (no pattern), and `--close` may be repeated.
+`--lot` and `--close` together select both. A lot of the records that is not known is refused with
+exit code 1, nothing written; all the unknown lots are listed on one line:
+
+```
+Error: --close menu: no lot of that name in the local records
+Error: --close a, b: no lot of that name in the local records
+```
+
+Once closed, the sheet is kept by later runs, even when the lot gets new runs:
+
+```
+docs: run sheet runs/menu.md: written (closed)
+docs: run sheet runs/menu.md: kept (closed)
+```
+
+(`would write (closed)` under `--check`; a kept sheet is no difference for `--check`.) A sheet is
+also kept as closed when it carries `closed: true`, or when its `state: final` was set by hand,
+that is, in a sheet armadai did not write or whose `generated: armadai` line you removed. The
+`final` that armadai infers itself, when every flow of the lot is finished, is not a closure: that
+sheet is still updated when the lot resumes. `--force` rebuilds a closed sheet.
+
+`--close` obeys the `events` guard (see below): a sheet that the local records are too short to
+rebuild is not closed without `--force`.
+
+```
+Error: --close menu: local records hold 3 events, the sheet rests on 5; --force to close it anyway
+Error: --close menu: sheet written by rc.19 from sessions this machine does not have; --force to close it anyway
+```
+
+A lot whose sheet is in `runs/archive/` (see [Archived runs](#archived-runs)) is not affected:
+`--close` on it only prints the `kept (archived)` line.
+
 ### The sheet
 
-The name is the lot in lower case (`runs/menu.md` for lot `menu`; the case stays in the header).
-A sheet for a project with one flow and three steps, as written:
+The name is the lot, case kept: `runs/menu.md` for lot `menu`, `runs/Y2.md` for lot `Y2`. Two
+lots that differ only by case (`Y2` and `y2`) would name one file on a case-insensitive disk, so
+names are compared in lower case and the later one takes a suffix: `runs/Y2.md` and
+`runs/y2_2.md` (then `_3`, and so on). A lot that already has a sheet keeps the name of that file,
+found by the `lot:` of its header, so a name never changes after the first write; the sheets that
+rc.19 wrote in lower case (`runs/y2.md` for lot `Y2`) are not renamed. A sheet
+ for a project with one flow and three steps, as written:
 
 ```markdown
 ---
@@ -92,6 +178,7 @@ lot: menu
 state: final
 generated: armadai
 events: 9
+counted: lot
 ---
 
 # Runs of lot menu
@@ -119,17 +206,67 @@ Documents of this run: [plans/2026-12-18-menu-plan.md](../plans/2026-12-18-menu-
 ```
 
 - The header has `type: run`, the `lot`, a `state` and `generated: armadai`, so `validate` accepts
-  the sheet. `state` is `final` when the last run of each flow of the lot is finished, `draft`
-  otherwise. `events` is the number of events read from the recordings the sheet rests on
-  (unreadable lines are skipped; see the guard below).
+  the sheet. `state` is `final` when the last run of each flow of the lot is finished (or when
+  you closed the lot), `draft` otherwise; a closed sheet also has `closed: true`. `events` is the
+  number of `mark` lines of this lot (the `[flow/step#lot]` delegations) in the recordings the
+  sheet rests on, over every session, so a lot is not charged for the other lots of its sessions;
+  unreadable lines are skipped (see the guard below). `counted: lot` says that `events` is counted
+  that way.
 - There is one section per flow (`in progress`, `finished` or `interrupted`, as in
   `flow status`), then one block per run, with its session (short id, first and last event of the
   session, UTC), the steps with their mark, state and `REF`, the links taken more than once, and
   the timed transitions. A second run of the same flow in a session is titled `, run 2`.
 - `Documents of this run` lists the documents whose header says `run: <flow>#<lot>`.
 - A sheet is written only for a lot that has at least one marked run on this machine. Two lots
-  that differ only by case (`Y2` and `y2`) would share one file: the command writes neither and
-  says so, as it does for a lot that does not start with a letter or a digit.
+  that differ only by case get two files (see above). A lot that does not start with a letter or
+  a digit cannot name a sheet: its line says so, and one summary line counts them after the index
+  (the number is the one in the line):
+
+```
+docs: run sheet for lot -x: not-written (a lot must start with a letter or a digit to name a sheet)
+docs: 1 lot has no sheet (a lot must start with a letter or a digit to name a sheet)
+docs: 2 lots have no sheet (a lot must start with a letter or a digit to name a sheet)
+```
+
+### Sheets written by rc.19
+
+Before this change `events` counted every event of the sessions a lot appeared in, and the header
+had no `counted` key. The first `armadai docs` that meets such a sheet replaces it once, with the
+count of the lot's own marks and `counted: lot` (the free block is kept):
+
+```
+docs: run sheet runs/menu.md: written (events now count the lot's own events)
+```
+
+If that sheet cites a session this machine does not have (it was written on a machine that held
+more runs), it is kept, since a rebuild here would lose them. `--force` replaces it:
+
+```
+docs: run sheet runs/menu.md: kept (sheet written by rc.19 from sessions this machine does not have; --force to replace it)
+```
+
+### Archived runs
+
+A sheet you move to `runs/archive/` is archived: `armadai docs` never rewrites it, even with
+`--force`, and the lot it names takes no sheet in `runs/`. The lot is read from the `lot:` of the
+header (the exact id, not the file name, so `MENU.md` can hold lot `menu`), and the file must be
+a run sheet (`type: run`). Each archived sheet whose lot is in the records gets a line, and the
+index lists them under `## Archived runs`, after `## Runs`:
+
+```
+docs: run sheet runs/archive/MENU.md: kept (archived)
+```
+
+A file of `runs/` that names an archived lot is kept as it is:
+
+```
+docs: run sheet runs/menu.md: kept (lot menu already has its sheet runs/archive/MENU.md)
+```
+
+The same line, with the owner's name, is printed for a second file of `runs/` that names a lot
+whose sheet is elsewhere. `docs.exclude` on `runs/archive` (or on a pattern that covers it) only
+keeps the archive out of the index and of `validate`: the lot stays archived, and its sheet is
+neither listed nor rewritten.
 
 ### The free block
 
@@ -154,13 +291,13 @@ docs: run sheet runs/menu.md: written (hand-written text moved into the free blo
 
 The sheet is versioned and its sources are not, so a machine with fewer recordings must not
 replace a fuller sheet. When the local recordings hold fewer events than the sheet's `events`,
-the sheet is kept as it is, with exit code 0:
+the sheet is kept as it is, with exit code 0 (`events` counts the marks of the lot, as above):
 
 ```
 docs: run sheet runs/menu.md: kept (local records hold 9 events, the sheet rests on 90; --force to replace it)
 ```
 
-`--force` replaces the sheet (the free block is kept). Without any local recording of the lot the
+`--force` replaces the sheet (the free block is kept), and also a closed one. Without any local recording of the lot the
 sheet is also kept:
 
 ```
@@ -173,8 +310,8 @@ through a symbolic link: only `--confirm-docs` is.
 ### The index
 
 `INDEX.md` lists the documents of the folder that `docs.exclude` does not exclude and whose
-header can be read: the deliverables by `kind` (`(no kind)` last), then the runs, then the team
-page. Links are plain relative Markdown links, the title is the first `# ` line of the document
+header can be read: the deliverables by `kind` (`(no kind)` last), then the runs, then the
+archived runs (`runs/archive/`), then the team page. Links are plain relative Markdown links, the title is the first `# ` line of the document
 (its file name otherwise), and the output is the same from one run to the next. The index does
 not list itself.
 
@@ -227,8 +364,13 @@ with this line on stderr when a file would be written or differs, and 0 otherwis
 docs: 1 file is different or missing (run armadai docs to write it)
 ```
 
+A lot that cannot name a sheet adds a second line on stderr, and makes `--check` exit 1 on its
+own: `docs: 1 lot has no sheet` (`docs: 3 lots have no sheet`). The count of files does not
+include it.
+
 A CI job has no local recording (`.armadai/state/` is not versioned), so the sheets cannot be
-rebuilt there: with no recording, `--check` judges the index only and says so.
+rebuilt there: with no recording, `--check` judges the index only and says so. `--index-only`
+(or `docs.runs: false`) does the same on purpose, without that line.
 
 ```
 $ armadai docs --check
@@ -249,8 +391,8 @@ from going stale.
   than the sheet rests on (the guard above), and never deleted. Two machines that each ran
   different runs of one lot do not merge: each machine keeps the sheet it has until its own
   recordings hold at least as many events, and `--force` is the only way to replace a fuller
-  sheet. The guard compares counts, not content: a machine whose recordings are longer but are
-  other runs replaces a sheet that held more.
+  sheet. The guard compares counts, not content: a machine whose recordings hold more marks of the
+  lot, but for other runs, replaces a sheet that held fewer.
 - **The sheet is versioned content.** It carries agent names, step names, lots, `REF` values
   (branches, merge requests) and session ids into a folder that may be pushed. Read it before you
   push it to a public repository, as you would the journal.
