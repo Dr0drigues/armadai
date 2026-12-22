@@ -163,8 +163,8 @@ rc.19 transition below once the lot moves on.
 whose `state` you set to `final` and whose text you also changed is not recognised as hand-set:
 use `--close`.
 
-When a lot named by `--close` gets no sheet (`not-written`: the lot cannot name a sheet, a symbolic
-link without `--confirm-docs`, damaged free-block markers), the other files are written and the
+When a lot named by `--close` gets no sheet (`not-written`: the lot cannot name a sheet, the sheet is a
+symbolic link, a folder on the way is one without `--confirm-docs`, damaged free-block markers), the other files are written and the
 command exits 1.
 
 `--close` obeys the `events` guard (see below): a sheet that the local records are too short to
