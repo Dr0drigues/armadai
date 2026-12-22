@@ -80,7 +80,7 @@ flowchart TD
     A -- oui --> KA[kept archived]
     A -- non --> N{assign_names donne un nom ?}
     N -- non: lot invalide --> NW[not-written + ligne de synthèse]
-    N -- oui --> C{fiche existante closed: true ?}
+    N -- oui --> C{fiche existante fermée ?<br/>closed: true, ou final posé à la main}
     C -- oui, sans --force --> KC[kept closed]
     C -- non, ou --force --> G{garde}
     G -- counted: lot et local < fiche, sans --force --> KG[kept local records hold …]
@@ -291,7 +291,7 @@ Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
 
 - [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
-- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décision de Dimitri du 2026-12-21 : un `final` qu'armadai a lui-même déduit des runs finis reste mis à jour normalement) : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a mais ses `events` égalent le compte local alors qu'armadai, sur ces mêmes enregistrements, n'écrirait pas `final` (« Garder si la main est prouvée »). Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
 - [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
 - [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
 
