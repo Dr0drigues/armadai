@@ -184,8 +184,8 @@ afterwards. An archived sheet counts as closed when it has `closed: true`, `stat
 docs: run sheet runs/archive/menu.md: kept (archived, already closed)
 ```
 
-with exit code 0. Otherwise (`state: draft`) nothing is written and the command exits 1, under
-`--check` too:
+with exit code 0. Otherwise (`state: draft`, or no closing field) the archive is not written, the
+other files are, and the command exits 1, under `--check` too:
 
 ```
 docs: run sheet runs/archive/menu.md: not-written (archived sheet is not closed: set its state by hand)
