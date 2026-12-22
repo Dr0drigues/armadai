@@ -80,7 +80,7 @@ flowchart TD
     A -- oui --> KA[kept archived]
     A -- non --> N{assign_names donne un nom ?}
     N -- non: lot invalide --> NW[not-written + ligne de synthèse]
-    N -- oui --> C{fiche existante fermée ?<br/>closed: true, ou final posé à la main}
+    N -- oui --> C{fiche de run existante fermée ?<br/>type: run, et closed: true ou final posé à la main}
     C -- oui, sans --force --> KC[kept closed]
     C -- non, ou --force --> G{garde}
     G -- counted: lot et local < fiche, sans --force --> KG[kept local records hold …]
@@ -89,7 +89,7 @@ flowchart TD
     G -- sinon --> W[written / up-to-date]
 ```
 
-L'ordre compte : archive, puis nom, puis fermeture, puis garde. `--force` lève la fermeture et la garde, jamais l'archive. Sous `--close <lot>`, une issue `kept` de la garde (KG ou KR) devient un refus de toute la commande (code 1, rien écrit) ; sinon la fiche s'écrit `closed`.
+L'ordre compte : archive, puis nom, puis fermeture, puis garde. Une fiche générée n'est « final posé à la main » que si son texte égale la fiche reconstruite à l'état près ; ce test se fait après le rendu, avant la garde. `--force` lève la fermeture et la garde, jamais l'archive. Sous `--close <lot>`, une issue `kept` de la garde (KG ou KR) devient un refus de toute la commande (code 1, rien écrit) ; sinon la fiche s'écrit `closed`.
 
 ### 3.2 Les noms de fiche (fonction pure `assign_names`)
 
@@ -291,7 +291,7 @@ Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
 
 - [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
-- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a mais ses `events` égalent le compte local alors qu'armadai, sur ces mêmes enregistrements, n'écrirait pas `final` (« Garder si la main est prouvée »). Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a et son texte est exactement la fiche qu'armadai reconstruit des enregistrements locaux, à l'état près (armadai écrirait `draft`, elle dit `final`) ; seul un fichier `type: run` est gardé comme fermé ; sous `--close` ou `--force` la fiche est réécrite (« Garder si la main est prouvée », preuve par texte identique adoptée sous mandat ; un livrable ajouté qui cite un run du lot compte comme une activité, décision de Dimitri du 2026-12-22). Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
 - [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
 - [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
 
@@ -305,6 +305,10 @@ Tests et mutations :
 | `close_refuses_a_guarded_sheet` | fiche `counted: lot` à `events` plus grand : stderr exact, code 1, rien écrit ; `--force --close` écrit | laisser `--close` passer la garde |
 | `close_an_unknown_lot_writes_nothing` | stderr exact, code 1, arbre inchangé | ignorer les lots inconnus |
 | `generated_files_validate` (étendu) | fiches fermée et `counted` : `armadai validate` rend 0 | — |
+| `a_final_set_by_hand_on_a_generated_sheet_is_kept` (ajouté à la revue) | fiche générée passée `final` à la main, enregistrements inchangés : `kept (closed)`, octets intacts ; `--check` 0 ; `--force` rouvre ; `--close` écrit | règle désactivée ; sans `!select.force` |
+| `a_hand_set_final_is_updated_when_the_lot_resumes` (ajouté à la revue) | le lot reprend : réécrite en `draft` | comparaison remplacée par « toujours vrai » |
+| `an_inferred_final_is_updated_when_only_a_stop_goes_missing` (ajouté à la revue) | un `stop` disparu, mêmes `events` : réécrite | règle « events égaux » |
+| `a_file_that_is_not_a_run_sheet_is_not_kept_as_closed` (ajouté à la revue) | un fichier non `type: run` n'est pas gardé comme fermé | retirer la condition `type: run` |
 
 Commit : `feat(docs): close a lot with --close (#640)`.
 
