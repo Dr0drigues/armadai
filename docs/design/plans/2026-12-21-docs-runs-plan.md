@@ -291,7 +291,7 @@ Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
 
 - [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
-- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a et son texte est exactement la fiche qu'armadai reconstruit des enregistrements locaux, à l'état près (armadai écrirait `draft`, elle dit `final`) ; seul un fichier `type: run` est gardé comme fermé ; sous `--close` ou `--force` la fiche est réécrite (« Garder si la main est prouvée », preuve par texte identique adoptée sous mandat ; un livrable ajouté qui cite un run du lot compte comme une activité, décision de Dimitri du 2026-12-22). Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement : `Kept("closed")` ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a et son texte est exactement la fiche qu'armadai reconstruit des enregistrements locaux, à l'état près (armadai écrirait `draft`, elle dit `final`) ; seul un fichier `type: run` est gardé comme fermé ; sous `--close` ou `--force` la fiche est réécrite (« Garder si la main est prouvée », preuve par texte identique adoptée sous mandat ; un livrable ajouté qui cite un run du lot compte comme une activité, décision de Dimitri du 2026-12-22). Une telle fiche est gardée : `Kept("closed")`. Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
 - [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
 - [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
 
@@ -309,6 +309,8 @@ Tests et mutations :
 | `a_hand_set_final_is_updated_when_the_lot_resumes` (ajouté à la revue) | le lot reprend : réécrite en `draft` | comparaison remplacée par « toujours vrai » |
 | `an_inferred_final_is_updated_when_only_a_stop_goes_missing` (ajouté à la revue) | un `stop` disparu, mêmes `events` : réécrite | règle « events égaux » |
 | `a_file_that_is_not_a_run_sheet_is_not_kept_as_closed` (ajouté à la revue) | un fichier non `type: run` n'est pas gardé comme fermé | retirer la condition `type: run` |
+| `a_hand_set_final_is_updated_when_a_deliverable_of_the_lot_is_added` (ajouté à la revue, Q18) | plan citant `run: deliver#menu` ajouté, `events` inchangés : réécrite en `draft`, le plan listé | règle « events égaux » |
+| `an_armadai_made_final_sheet_is_updated` (étendu à la revue) | rien n'a bougé : `up-to-date` | retirer `sheet_state(lot) == "draft"` |
 
 Commit : `feat(docs): close a lot with --close (#640)`.
 
