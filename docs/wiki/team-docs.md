@@ -64,7 +64,7 @@ you fix it.
 ```bash
 armadai docs                  # write the sheets, then the index
 armadai docs --check          # write nothing; exit 1 if a file would change
-armadai docs --force          # replace a sheet even when the local records are shorter, or it is closed
+armadai docs --force          # replace a sheet even if the records are shorter, or it is closed
 armadai docs --confirm-docs   # write over an INDEX.md it did not write, or through a symbolic link
 armadai docs --index-only     # write the index only, no run sheet
 armadai docs --lot 'v1*'      # only the lots matching a pattern (repeatable)
@@ -103,7 +103,7 @@ Error: --lot and --force cannot be used with --index-only
 Error: --close cannot be used while docs.runs is false in .armadai/project.yaml
 ```
 
-The options named are the ones you passed, in the order `--lot`, `--close`, `--force`. Armadai
+The options named are the ones you passed, in the order `--lot`, `--close`, `--force`. armadai
 1.0.0-rc.19 and older refuse a `project.yaml` that has `docs.runs`: do not set it in a project
 that an older binary still reads.
 
@@ -129,7 +129,7 @@ With no recording at all, `--lot` finds no lot and refuses too.
 
 `armadai docs --close <lot>` writes the sheet of a lot as closed: `state: final` and
 `closed: true` in the header. The lot is named exactly (no pattern), and `--close` may be repeated.
-`--lot` and `--close` together select both. A lot of the records that is not known is refused with
+`--lot` and `--close` together select both. A lot that is not in the local records is refused with
 exit code 1, nothing written; all the unknown lots are listed on one line:
 
 ```
@@ -168,8 +168,9 @@ lots that differ only by case (`Y2` and `y2`) would name one file on a case-inse
 names are compared in lower case and the later one takes a suffix: `runs/Y2.md` and
 `runs/y2_2.md` (then `_3`, and so on). A lot that already has a sheet keeps the name of that file,
 found by the `lot:` of its header, so a name never changes after the first write; the sheets that
-rc.19 wrote in lower case (`runs/y2.md` for lot `Y2`) are not renamed. A sheet
- for a project with one flow and three steps, as written:
+rc.19 wrote in lower case (`runs/y2.md` for lot `Y2`) are not renamed.
+
+A sheet for a project with one flow and three steps, as written:
 
 ```markdown
 ---
@@ -257,7 +258,8 @@ index lists them under `## Archived runs`, after `## Runs`:
 docs: run sheet runs/archive/MENU.md: kept (archived)
 ```
 
-A file of `runs/` that names an archived lot is kept as it is:
+A sheet armadai wrote (`generated: armadai`) in `runs/` that names an archived lot is kept as it
+is, with this line (a hand-written file is kept too, without a line):
 
 ```
 docs: run sheet runs/menu.md: kept (lot menu already has its sheet runs/archive/MENU.md)
@@ -311,8 +313,8 @@ through a symbolic link: only `--confirm-docs` is.
 
 `INDEX.md` lists the documents of the folder that `docs.exclude` does not exclude and whose
 header can be read: the deliverables by `kind` (`(no kind)` last), then the runs, then the
-archived runs (`runs/archive/`), then the team page. Links are plain relative Markdown links, the title is the first `# ` line of the document
-(its file name otherwise), and the output is the same from one run to the next. The index does
+archived runs (`runs/archive/`), then the team page. Links are plain relative Markdown links, the
+title is the first `# ` line of the document (its file name otherwise), and the output is the same from one run to the next. The index does
 not list itself.
 
 ```markdown
@@ -364,7 +366,7 @@ with this line on stderr when a file would be written or differs, and 0 otherwis
 docs: 1 file is different or missing (run armadai docs to write it)
 ```
 
-A lot that cannot name a sheet adds a second line on stderr, and makes `--check` exit 1 on its
+A lot that cannot name a sheet adds a line on stderr, and makes `--check` exit 1 on its
 own: `docs: 1 lot has no sheet` (`docs: 3 lots have no sheet`). The count of files does not
 include it.
 
