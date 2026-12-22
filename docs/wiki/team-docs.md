@@ -175,8 +175,23 @@ Error: --close menu: local records hold 3 events, the sheet rests on 5; --force 
 Error: --close menu: sheet written by rc.19 from sessions this machine does not have; --force to close it anyway
 ```
 
-A lot whose sheet is in `runs/archive/` (see [Archived runs](#archived-runs)) is not affected:
-`--close` on it only prints the `kept (archived)` line.
+A lot whose sheet is in `runs/archive/` (see [Archived runs](#archived-runs)) keeps its sheet
+untouched: `--close` never rewrites an archive. The exit code says whether the lot is closed
+afterwards. An archived sheet counts as closed when it has `closed: true`, `state: final` or
+`state: obsolete`:
+
+```
+docs: run sheet runs/archive/menu.md: kept (archived, already closed)
+```
+
+with exit code 0. Otherwise (`state: draft`) nothing is written and the command exits 1, under
+`--check` too:
+
+```
+docs: run sheet runs/archive/menu.md: not-written (archived sheet is not closed: set its state by hand)
+```
+
+Without `--close` for that lot, the line stays `kept (archived)`.
 
 ### The sheet
 
