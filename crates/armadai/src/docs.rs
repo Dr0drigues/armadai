@@ -16,7 +16,7 @@ pub fn project_base(root: &Path) -> anyhow::Result<PathBuf> {
         .ok_or_else(|| anyhow::anyhow!("{} has no parent folder", real.display()))
 }
 
-const OPTIONS: MatchOptions = MatchOptions {
+pub(crate) const OPTIONS: MatchOptions = MatchOptions {
     case_sensitive: true,
     require_literal_separator: true,
     require_literal_leading_dot: false,
@@ -34,6 +34,10 @@ pub struct DocHeader {
     pub run: Option<String>,
     pub generated: Option<String>,
     pub events: Option<u64>,
+    /// `lot` on sheets whose `events` counts the lot's own `mark` lines (rc.19 sheets lack it).
+    pub counted: Option<String>,
+    /// `true` on a sheet `armadai docs --close` wrote, or set by hand: the sheet is kept as it is.
+    pub closed: Option<bool>,
 }
 
 /// The header of a document and the body that follows it, or `None` when the header is
@@ -294,7 +298,7 @@ mod header_tests {
     #[test]
     fn read_header_cases() {
         let (h, body) = read_header(
-            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\nsurprise: yes\n---\n# T\n",
+            "---\ntype: run\nkind: plan\nlot: menu\nstate: final\ndate: 2026-12-18\nrun: deliver#menu\ngenerated: armadai\nevents: 142\ncounted: lot\nclosed: true\nsurprise: yes\n---\n# T\n",
         )
         .unwrap();
         assert_eq!(
@@ -308,6 +312,8 @@ mod header_tests {
                 run: Some("deliver#menu".into()),
                 generated: Some("armadai".into()),
                 events: Some(142),
+                counted: Some("lot".into()),
+                closed: Some(true),
             }
         );
         assert_eq!(body, "# T\n");

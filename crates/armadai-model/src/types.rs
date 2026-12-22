@@ -164,9 +164,17 @@ pub struct Docs {
     /// Globs relative to `dir`, skipped by validate.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
+    /// Run sheets on or off; absent means on, `false` writes the index only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<bool>,
 }
 
 impl Docs {
+    /// Whether run sheets are written: `runs`, or on when absent.
+    pub fn runs(&self) -> bool {
+        self.runs.unwrap_or(true)
+    }
+
     /// `dir`, or `DEFAULT_DOCS_DIR`.
     pub fn dir(&self) -> &str {
         self.dir.as_deref().unwrap_or(DEFAULT_DOCS_DIR)

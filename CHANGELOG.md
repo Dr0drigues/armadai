@@ -3,6 +3,7 @@
 ### Changed
 
 - The design documents of the repository (specs, plans, archive) move to docs/design, each with a header and a name that follow the team documentation norms; docs/design/INDEX.md lists them. (#639)
+- `armadai docs`: `--index-only` (or `docs.runs: false` in `project.yaml`, a key that rc.19 and older refuse) writes the index alone; `--lot <pattern>` writes only the lots that match (whole name, case-sensitive; a pattern that matches nothing is refused); `--close <lot>` writes a lot's sheet as closed, and a sheet with `closed: true` or a `state: final` set by hand is kept until `--force`. A sheet's `events` now counts the `mark` lines of its own lot (`counted: lot` in the header), so a sheet written by rc.19 is replaced once, unless it cites sessions the machine does not have. Sheet names keep the case of the lot (`runs/Y2.md`, `runs/y2_2.md` when two lots differ only by case); an existing sheet keeps its name. A sheet moved to `runs/archive/` is never rewritten and the index lists it under `Archived runs`. `docs: N lots have no sheet` summarizes the lots that cannot name one, and `--check` exits 1 for them, and so does `--close` when the lot's sheet cannot be written, or sits in `runs/archive/` without being closed (`closed: true`, `final` or `obsolete`). (#640)
 
 ## v1.0.0-rc.19 (2026-12-21)
 

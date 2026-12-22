@@ -75,8 +75,12 @@ pub fn render_index(entries: &[IndexEntry]) -> String {
             no_kind.iter().for_each(|e| out.push_str(&line(e)));
         }
     }
-    for (title, t) in [("Runs", "run"), ("Team", "team")] {
-        let es = of(t);
+    for (title, t) in [("Runs", "run"), ("Archived runs", "run"), ("Team", "team")] {
+        let archived = title == "Archived runs";
+        let es: Vec<_> = of(t)
+            .into_iter()
+            .filter(|e| e.rel.starts_with("runs/archive/") == archived)
+            .collect();
         if !es.is_empty() {
             out.push_str(&format!("\n## {title}\n\n"));
             es.iter().for_each(|e| out.push_str(&line(e)));
@@ -190,6 +194,33 @@ mod tests {
     #[test]
     fn an_index_golden() {
         golden("index.md", &render_index(&sample()));
+    }
+
+    #[test]
+    fn an_index_with_archived_runs() {
+        let mut es = sample();
+        es.push(entry(
+            "runs/archive/old.md",
+            "run",
+            None,
+            Some("old"),
+            "final",
+            None,
+            "Runs of lot old",
+        ));
+        let out = render_index(&es);
+        let heads: Vec<&str> = out.lines().filter(|l| l.starts_with("## ")).collect();
+        assert_eq!(
+            heads,
+            ["## Deliverables", "## Runs", "## Archived runs", "## Team"]
+        );
+        assert!(
+            out.contains(
+                "\n## Archived runs\n\n- [runs/archive/old.md](runs/archive/old.md): Runs of lot old (lot old, final)\n\n## Team"
+            ),
+            "{out}"
+        );
+        assert!(!out.contains("## Runs\n\n- [runs/archive/"), "{out}");
     }
 
     #[test]

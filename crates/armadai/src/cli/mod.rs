@@ -323,9 +323,18 @@ pub enum Command {
         /// Write nothing; exit 1 if a file would change
         #[arg(long)]
         check: bool,
-        /// Replace a run sheet even when the local records hold fewer events than it rests on
+        /// Replace a run sheet even when the local records hold fewer events than it rests on, or when it is closed
         #[arg(long)]
         force: bool,
+        /// Write the index only, no run sheet
+        #[arg(long)]
+        index_only: bool,
+        /// Only the lots matching this pattern (* and ?); repeatable
+        #[arg(long, value_name = "PATTERN")]
+        lot: Vec<String>,
+        /// Write the sheet of this lot as closed (state: final, closed: true); repeatable
+        #[arg(long, value_name = "LOT")]
+        close: Vec<String>,
         /// Write even over an INDEX.md armadai docs did not write, or through a symbolic link
         #[arg(long)]
         confirm_docs: bool,
@@ -604,8 +613,11 @@ pub fn handle(cli: Cli) -> anyhow::Result<()> {
         Command::Docs {
             check,
             force,
+            index_only,
+            lot,
+            close,
             confirm_docs,
-        } => docs::execute(check, force, confirm_docs),
+        } => docs::execute(check, force, confirm_docs, index_only, lot, close),
         Command::Unlink {
             target,
             dry_run,

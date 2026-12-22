@@ -50,6 +50,7 @@ generated: armadai
 - [plans/2026-12-17-clean-plan.md](plans/2026-12-17-clean-plan.md): Plan du lot clean : retrait de `ui.*` et de l'intégration Herdr (2026-12-17, lot clean, final)
 - [plans/2026-12-18-normes-docs-plan.md](plans/2026-12-18-normes-docs-plan.md): Plan : normes de documentation, lot 1 (`normes-docs`) (2026-12-18, lot normes-docs, final)
 - [plans/2026-12-21-docs-rework-plan.md](plans/2026-12-21-docs-rework-plan.md): Plan du lot docs-rework (#639) : le dépôt applique ses propres normes de documents (2026-12-21, lot docs-rework, final)
+- [plans/2026-12-21-docs-runs-plan.md](plans/2026-12-21-docs-runs-plan.md): Plan du lot `docs-runs` (#640) : index seul, filtre de lots, fermeture, casse des noms, archives, `events` par lot (2026-12-21, lot docs-runs, final)
 - [plans/2026-12-21-normes-docs-2-plan.md](plans/2026-12-21-normes-docs-2-plan.md): Plan : normes de documentation, lot 2 (`normes-docs-2`, issue #636) : `armadai docs` (2026-12-21, lot normes-docs-2, final)
 
 ### research
@@ -93,6 +94,7 @@ generated: armadai
 - [specs/2026-12-17-clean-design.md](specs/2026-12-17-clean-design.md): Lot clean : retrait de l'interface Claude (`ui.*`) et de l'intégration Herdr (2026-12-17, lot clean, final)
 - [specs/2026-12-18-normes-docs-design.md](specs/2026-12-18-normes-docs-design.md): Normes de documentation d'une équipe ArmadAI (lot `normes-docs`, lot 1 sur 2) (2026-12-18, lot normes-docs, final)
 - [specs/2026-12-21-docs-rework-design.md](specs/2026-12-21-docs-rework-design.md): Le dépôt applique ses propres normes de documents (lot `docs-rework`, issue #639, lot 3 des normes de documentation) (2026-12-21, lot docs-rework, final)
+- [specs/2026-12-21-docs-runs-design.md](specs/2026-12-21-docs-runs-design.md): `armadai docs` : index seul, filtre de lots, casse des noms, archives (lot `docs-runs`, issue #640) (2026-12-21, lot docs-runs, final)
 - [specs/2026-12-21-normes-docs-2-design.md](specs/2026-12-21-normes-docs-2-design.md): Normes de documentation d'une équipe ArmadAI : `armadai docs` (lot `normes-docs-2`, lot 2 sur 2, issue #636) (2026-12-21, lot normes-docs-2, final)
 
 ## Team

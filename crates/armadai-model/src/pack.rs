@@ -572,5 +572,13 @@ mod tests {
             json!({"docs": {"dir": "p"}, "name": "x"})
         );
         assert_eq!(merge("docs: { dir: p }", "docs: {}"), json!({"docs": {}}));
+        assert_eq!(
+            merge("docs: { runs: false, dir: p }", "docs: { exclude: [b] }"),
+            json!({"docs": {"exclude": ["b"]}})
+        );
+        assert_eq!(
+            merge("docs: { exclude: [a] }", "docs: { runs: false }"),
+            json!({"docs": {"runs": false}})
+        );
     }
 }
