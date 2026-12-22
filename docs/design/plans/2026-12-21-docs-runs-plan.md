@@ -312,7 +312,7 @@ Tests et mutations :
 | `an_inferred_final_is_updated_when_only_a_stop_goes_missing` (ajouté à la revue) | un `stop` disparu, mêmes `events` : réécrite | règle « events égaux » |
 | `a_file_that_is_not_a_run_sheet_is_not_kept_as_closed` (ajouté à la revue) | un fichier non `type: run` n'est pas gardé comme fermé | retirer la condition `type: run` |
 | `a_hand_set_final_is_updated_when_a_deliverable_of_the_lot_is_added` (ajouté à la revue, Q18) | plan citant `run: deliver#menu` ajouté, `events` inchangés : réécrite en `draft`, le plan listé | règle « events égaux » |
-| `an_armadai_made_final_sheet_is_updated` (étendu à la revue) | rien n'a bougé : `up-to-date` | retirer `sheet_state(lot) == "draft"` |
+| `an_armadai_made_final_sheet_is_updated` (étendu à la revue) | rien n'a bougé : `up-to-date` | retirer `sheet_state(lot) == "draft"` et le test `state: draft` de `final_set_by_hand` (depuis T8, l’un seul est un mutant équivalent, mesuré) |
 
 Commit : `feat(docs): close a lot with --close (#640)`.
 
