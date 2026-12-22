@@ -4,7 +4,7 @@
 //! Everything is decided before the first write (`plan`): the files, then the questions,
 //! then the checks of the destinations. `--confirm-docs` alone is consent to replace what the
 //! command did not write or to write through a symbolic link; `--force` only lifts the
-//! `events` guard of a run sheet and appears in no conflict decision. Under `--check` nothing
+//! `events` guard of a run sheet and the keep of a closed one, and appears in no conflict decision. Under `--check` nothing
 //! is asked and nothing is written.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,8 +16,8 @@ use armadai_model::{DOC_TYPES, Docs, Project};
 use super::link_docs::{self, Consent};
 use crate::compile::docs_index::{IndexEntry, render_index};
 use crate::compile::run_sheet::{
-    Free, INITIAL_FREE, SessionRuns, assign_names, cited_sessions, free_text, group_by_lot,
-    render_sheet, sheet_state,
+    Free, INITIAL_FREE, SessionRuns, assign_names, cited_sessions, final_set_by_hand, free_text,
+    group_by_lot, render_sheet, sheet_state,
 };
 use crate::docs::{Excludes, OPTIONS, documents, read_header, title};
 use crate::flow_status::record::{EventKind, log_path, read_log};
@@ -61,6 +61,8 @@ pub(crate) struct DocsPlan {
     pub lot_lines: Vec<(String, String)>,
     /// Lots whose name cannot name a sheet.
     pub sheetless: usize,
+    /// `--close` lots whose sheet ends `not-written` (no name, link, damaged markers, ...).
+    pub unclosed: usize,
     pub no_lot: usize,
     pub unreadable: usize,
     pub no_recording: bool,
@@ -120,7 +122,7 @@ pub(crate) struct Select {
     pub lots: Vec<String>,
     /// `--close` lot ids (exact): their sheet is written closed.
     pub close: Vec<String>,
-    /// `--force`: lifts the `events` guard of a run sheet.
+    /// `--force`: lifts the `events` guard and the keep of a closed run sheet.
     pub force: bool,
 }
 
@@ -285,6 +287,7 @@ pub(crate) fn plan(
         .collect();
     let names = assign_names(&all, &on_disk);
     let mut sheetless = 0;
+    let mut unclosed = 0;
     for lot in lots.iter().filter(|l| selected(&l.lot)) {
         if let Some(name) = archived_name(&lot.lot) {
             cands.push(Cand {
@@ -302,6 +305,7 @@ pub(crate) fn plan(
         }
         let Ok(name) = names[&lot.lot].clone() else {
             sheetless += 1;
+            unclosed += usize::from(select.close.contains(&lot.lot));
             lot_lines.push((lot.lot.clone(), format!(
                 "docs: run sheet for lot {}: not-written (a lot must start with a letter or a digit to name a sheet)",
                 lot.lot
@@ -390,11 +394,13 @@ pub(crate) fn plan(
         planned.outcome = match (&existing, held) {
             // `final` set by hand on a sheet armadai wrote: the rebuilt sheet is the same text
             // but for the state armadai infers (`draft`), so nothing moved since (events, runs,
-            // cited deliverables); the whole text is the proof, not the state line alone. Under
-            // `--close` the rebuilt text carries `closed: true`, so it never equals the sheet.
+            // cited deliverables); the whole text is the proof, not the state line alone. An rc.19
+            // sheet has no `counted: lot` and counted whole sessions, so its `events` line is
+            // left out of the proof. Under `--close` the rebuilt text carries `closed: true`, so
+            // it never equals the sheet. This arm comes before the rc.19 transition.
             (Some(t), _)
                 if !select.force
-                    && *t == planned.content.replacen("state: draft\n", "state: final\n", 1)
+                    && final_set_by_hand(t, &planned.content, rc19)
                     && sheet_state(lot) == "draft" =>
             {
                 Outcome::Kept("closed".into())
@@ -510,6 +516,18 @@ pub(crate) fn plan(
         finalize(base, &mut gate, c);
     }
 
+    unclosed += select
+        .close
+        .iter()
+        .filter_map(|l| names.get(l)?.as_ref().ok())
+        .filter(|n| {
+            let shown = format!("runs/{n}");
+            cands.iter().any(|c| {
+                c.planned.shown == shown && matches!(c.planned.outcome, Outcome::NotWritten(_))
+            })
+        })
+        .count();
+
     // the index lists what will be on disk once the sheets are written
     let mut texts: BTreeMap<String, String> = disk;
     texts.remove("INDEX.md");
@@ -575,6 +593,7 @@ pub(crate) fn plan(
         files: cands.into_iter().map(|c| c.planned).collect(),
         lot_lines,
         sheetless,
+        unclosed,
         no_lot,
         unreadable,
         no_recording,
@@ -851,6 +870,11 @@ pub fn execute(
         }
         std::io::stdout().flush()?;
         // like `pack test`: the lines are the answer, `Error:` would prefix a validated text
+        std::process::exit(1);
+    }
+    if plan.unclosed > 0 {
+        // a --close that wrote nothing: the lines above say why, `Error:` would repeat them
+        std::io::stdout().flush()?;
         std::process::exit(1);
     }
     Ok(())

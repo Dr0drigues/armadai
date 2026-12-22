@@ -141,6 +141,39 @@ pub fn assign_names(
     names
 }
 
+/// Whether `sheet` is `rebuilt` but for `state: final` where `rebuilt` says `state: draft`.
+/// `rc19`: the sheet has no `counted: lot`; the `events:` line of both headers and the
+/// `counted: lot` line of `rebuilt` are then left out of the comparison. Header lines only:
+/// a line of the body or of the free block is always compared.
+pub fn final_set_by_hand(sheet: &str, rebuilt: &str, rc19: bool) -> bool {
+    fn split(t: &str) -> Option<(&str, &str)> {
+        let rest = t.strip_prefix("---\n")?;
+        let end = rest.find("\n---\n")?;
+        Some(rest.split_at(end))
+    }
+    let (Some((sh, sb)), Some((rh, rb))) = (split(sheet), split(rebuilt)) else {
+        return false;
+    };
+    if !rh.lines().any(|l| l == "state: draft") {
+        return false;
+    }
+    let keep = |l: &&str| !rc19 || !l.starts_with("events: ");
+    let sheet_head: Vec<&str> = sh.lines().filter(keep).collect();
+    let rebuilt_head: Vec<&str> = rh
+        .lines()
+        .filter(keep)
+        .filter(|l| !(rc19 && *l == "counted: lot"))
+        .map(|l| {
+            if l == "state: draft" {
+                "state: final"
+            } else {
+                l
+            }
+        })
+        .collect();
+    sheet_head == rebuilt_head && sb == rb
+}
+
 /// `final` when the last run of every flow of the lot is finished, else `draft`.
 pub fn sheet_state(lot: &LotRuns) -> &'static str {
     let done = lot
@@ -922,5 +955,51 @@ mod tests {
             sheet.contains("Documents of this run: [a\\]b\\<c.md](<../a]b\\<c.md>)\n"),
             "{sheet}"
         );
+    }
+
+    #[test]
+    fn final_set_by_hand_cases() {
+        let sheet = |state: &str, events: u32, counted: bool, free: &str| {
+            format!(
+                "---\ntype: run\nlot: menu\nstate: {state}\ngenerated: armadai\nevents: {events}\n{}---\n\n# Runs\n\n{free}\n",
+                if counted { "counted: lot\n" } else { "" }
+            )
+        };
+        // counted sheet: the state alone differs
+        assert!(final_set_by_hand(
+            &sheet("final", 5, true, "x"),
+            &sheet("draft", 5, true, "x"),
+            false
+        ));
+        // counted sheet: one more event moved since
+        assert!(!final_set_by_hand(
+            &sheet("final", 4, true, "x"),
+            &sheet("draft", 5, true, "x"),
+            false
+        ));
+        // rc.19 sheet: events and the counted line are left out
+        assert!(final_set_by_hand(
+            &sheet("final", 12568, false, "x"),
+            &sheet("draft", 4, true, "x"),
+            true
+        ));
+        // rc.19 sheet: a body line differs
+        assert!(!final_set_by_hand(
+            &sheet("final", 12568, false, "x"),
+            &sheet("draft", 4, true, "y"),
+            true
+        ));
+        // rc.19 sheet: an `events:` line of the free block is compared
+        assert!(!final_set_by_hand(
+            &sheet("final", 12568, false, "events: 9"),
+            &sheet("draft", 4, true, "events: 7"),
+            true
+        ));
+        // armadai would infer final itself: nothing was set by hand
+        assert!(!final_set_by_hand(
+            &sheet("final", 5, true, "x"),
+            &sheet("final", 5, true, "x"),
+            false
+        ));
     }
 }

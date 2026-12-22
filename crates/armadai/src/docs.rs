@@ -36,7 +36,7 @@ pub struct DocHeader {
     pub events: Option<u64>,
     /// `lot` on sheets whose `events` counts the lot's own `mark` lines (rc.19 sheets lack it).
     pub counted: Option<String>,
-    /// `true` on a sheet `armadai docs --close` wrote: it is kept as it is.
+    /// `true` on a sheet `armadai docs --close` wrote, or set by hand: the sheet is kept as it is.
     pub closed: Option<bool>,
 }
 

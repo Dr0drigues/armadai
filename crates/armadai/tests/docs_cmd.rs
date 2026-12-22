@@ -1661,6 +1661,120 @@ fn an_inferred_final_is_updated_when_only_a_stop_goes_missing() {
 }
 
 #[test]
+fn a_hand_set_final_on_an_rc19_sheet_is_kept() {
+    let env = Env::new();
+    menu(&env);
+    let mine = rc19_sheet().replace("state: draft\n", "state: final\n");
+    env.write(SHEET, &mine);
+    // no `counted: lot`, `events: 12568`: the rc.19 transition would rewrite it, the proof holds
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: kept (closed)"
+    );
+    assert_eq!(env.read(SHEET), mine);
+    assert_eq!(env.docs(&["--check"]).code, Some(0));
+    let o = env.docs(&["--force"]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (events now count the lot's own events)"
+    );
+    assert!(env.read(SHEET).contains("state: draft\n"));
+}
+
+#[test]
+fn a_hand_set_final_on_an_rc19_sheet_is_updated_when_the_lot_resumes() {
+    let env = Env::new();
+    menu(&env);
+    env.write(
+        SHEET,
+        &rc19_sheet().replace("state: draft\n", "state: final\n"),
+    );
+    env.log(
+        "c0ffee77",
+        &step(T0 + 9000, "ship", "release", Some("menu"), "rel", "z9"),
+    );
+    let o = env.docs(&[]);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: written (events now count the lot's own events)"
+    );
+    let text = env.read(SHEET);
+    assert!(
+        text.contains("state: draft\n") && text.contains("counted: lot\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_counted_sheet_with_one_more_mark_is_updated() {
+    let env = Env::new();
+    menu(&env);
+    env.docs(&[]);
+    env.write(
+        SHEET,
+        &env.read(SHEET).replace("state: draft\n", "state: final\n"),
+    );
+    // a mark of the lot on a flow the project does not have: one more event, the runs unchanged
+    env.log(
+        "c0ffee77",
+        &step(T0 + 9000, "ghost", "nowhere", Some("menu"), "rel", "z9"),
+    );
+    let o = env.docs(&[]);
+    let first = o.out.lines().next().unwrap();
+    assert!(
+        first.starts_with("docs: run sheet runs/menu.md: written ("),
+        "{}",
+        o.out
+    );
+    assert!(env.read(SHEET).contains("events: 6\n"));
+}
+
+#[test]
+fn close_on_a_lot_that_cannot_name_a_sheet_exits_1() {
+    let env = Env::new();
+    menu(&env);
+    env.log(
+        "d00d",
+        &step(T0 + 50, "deliver", "design", Some("-x"), "architect", "a1"),
+    );
+    let o = env.docs(&["--lot", "menu", "--lot=-x", "--close=-x"]);
+    assert_eq!(
+        (o.code, o.out.as_str(), o.err.as_str()),
+        (
+            Some(1),
+            "docs: run sheet runs/menu.md: written (2 flows, 3 runs, 5 events)\n\
+             docs: run sheet for lot -x: not-written (a lot must start with a letter or a digit to name a sheet)\n\
+             docs: index INDEX.md: written (1 document)\n\
+             docs: 1 lot has no sheet (a lot must start with a letter or a digit to name a sheet)\n",
+            ""
+        )
+    );
+    assert_eq!(env.read(SHEET), MENU_SHEET);
+    // the same run without --close is not a failure
+    assert_eq!(env.docs(&[]).code, Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn close_through_a_symbolic_link_exits_1() {
+    let env = Env::new();
+    menu(&env);
+    env.write("elsewhere.md", "do not touch\n");
+    std::fs::create_dir_all(env.root().join("docs/team/runs")).unwrap();
+    std::os::unix::fs::symlink("../../../elsewhere.md", env.root().join(SHEET)).unwrap();
+    let o = env.docs(&["--close", "menu"]);
+    assert_eq!(o.code, Some(1), "{}", o.out);
+    assert_eq!(
+        o.out.lines().next().unwrap(),
+        "docs: run sheet runs/menu.md: not-written (runs/menu.md is a symbolic link; armadai docs does not write through it)"
+    );
+    assert_eq!(o.err, "");
+    assert_eq!(env.read("elsewhere.md"), "do not touch\n");
+    assert_eq!(env.docs(&[]).code, Some(0));
+}
+
+#[test]
 fn a_file_that_is_not_a_run_sheet_is_not_kept_as_closed() {
     let env = Env::new();
     menu(&env);
