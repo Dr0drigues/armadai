@@ -86,7 +86,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "armadai"
-version = "1.0.0-rc.19"
+version = "1.0.0-rc.20"
 dependencies = [
  "anstream",
  "anstyle",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "armadai-core"
-version = "1.0.0-rc.19"
+version = "1.0.0-rc.20"
 dependencies = [
  "anyhow",
  "armadai-model",
