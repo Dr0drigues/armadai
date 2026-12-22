@@ -1,7 +1,7 @@
 ---
 type: deliverable
 lot: docs-runs
-state: draft
+state: final
 kind: spec
 date: 2026-12-21
 ---

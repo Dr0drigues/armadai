@@ -2,7 +2,7 @@
 type: deliverable
 lot: docs-runs
 run: lot#docs-runs
-state: draft
+state: final
 kind: plan
 date: 2026-12-21
 ---
