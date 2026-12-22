@@ -64,7 +64,7 @@ Autres mesures faites pour ce plan (lecture du code) :
 - `crates/armadai` est binaire seul : `--bin armadai` ou `--test docs_cmd`.
 - Code, commentaires, messages et commits en anglais ; Conventional Commits, un type par sujet, aucun `Co-Authored-By`. Un seul committer dans le worktree.
 - Les textes de sortie sont ceux du §6, mot pour mot, après validation de Dimitri. Les golden se mettent à jour avec `UPDATE_GOLDEN=1`, relus ligne à ligne contre le §6.
-- Tout se décide avant la première écriture (`plan`) ; chaque refus est un `bail!` dans `execute` ou un `Err` de `plan`, avant `write` : code 1, rien écrit.
+- Tout se décide avant la première écriture (`plan`) ; chaque refus est un `bail!` dans `execute` ou un `Err` de `plan`, avant `write` : code 1, rien écrit. Seule exception, qui n'est pas un refus : un lot de `--close` dont la fiche finit `not-written` fait sortir en code 1 après l'écriture des autres fichiers (tâche 8, Q20).
 - Aucun nom d'équipe réelle, aucun chemin de machine dans les fixtures ou le wiki.
 - Le domaine `cli-specialist` couvre `compile/run_sheet.rs` et `compile/docs_index.rs` : mesuré, leur seul utilisateur est `cli/docs.rs` (aucun adaptateur ne les appelle).
 
@@ -79,17 +79,19 @@ flowchart TD
     S -- oui --> A{fiche dans runs/archive/<br/>dont l'en-tête lot: = ce lot ?}
     A -- oui --> KA[kept archived]
     A -- non --> N{assign_names donne un nom ?}
-    N -- non: lot invalide --> NW[not-written + ligne de synthèse]
-    N -- oui --> C{fiche de run existante fermée ?<br/>type: run, et closed: true ou final posé à la main}
+    N -- non: lot invalide --> NW[not-written + ligne de synthèse<br/>code 1 si ce lot est dans --close]
+    N -- oui --> C{fiche fermée avant rendu ?<br/>type: run, et closed: true,<br/>ou final sans generated: armadai}
     C -- oui, sans --force --> KC[kept closed]
-    C -- non, ou --force --> G{garde}
+    C -- non, ou --force --> P{final à la main prouvé après rendu ?<br/>texte = fiche reconstruite à l'état près,<br/>+ lignes events et counted si rc.19,<br/>et armadai déduirait draft}
+    P -- oui, sans --force --> KC
+    P -- non, ou --force --> G{garde}
     G -- counted: lot et local < fiche, sans --force --> KG[kept local records hold …]
     G -- rc.19 sans counted, session citée absente, sans --force --> KR[kept rc.19 …]
     G -- rc.19, toutes sessions locales --> WR[written events now count …]
     G -- sinon --> W[written / up-to-date]
 ```
 
-L'ordre compte : archive, puis nom, puis fermeture, puis garde. Une fiche générée n'est « final posé à la main » que si son texte égale la fiche reconstruite à l'état près ; ce test se fait après le rendu, avant la garde. `--force` lève la fermeture et la garde, jamais l'archive. Sous `--close <lot>`, une issue `kept` de la garde (KG ou KR) devient un refus de toute la commande (code 1, rien écrit) ; sinon la fiche s'écrit `closed`.
+L'ordre compte : archive, puis nom, puis fermeture lue dans l'en-tête (C), puis preuve du `final` posé à la main (P), puis garde. Une fiche générée n'est « final posé à la main » que si son texte égale la fiche reconstruite à l'état près ; ce test se fait après le rendu, **avant la garde et avant la transition rc.19** (WR) : sans cet ordre, une fiche rc.19 passée `final` à la main tomberait dans WR et serait réécrite en `draft` (rejet de la revue de branche à 85dd480). Pour une fiche rc.19 (sans `counted: lot`), la preuve ignore aussi la ligne `events` de l'en-tête et la ligne `counted: lot` de la fiche reconstruite, seules lignes que rc.19 écrivait autrement (décision de Dimitri du 2026-12-22, « Preuve adaptée ») ; pour une fiche `counted: lot`, la ligne `events` reste comparée (un `mark` de plus est une activité du lot). Sous `--close`, la fiche reconstruite porte `closed: true` et n'égale donc jamais la fiche : P ne garde rien. `--force` lève la fermeture et la garde, jamais l'archive. Sous `--close <lot>`, une issue `kept` de la garde (KG ou KR) devient un refus de toute la commande (code 1, rien écrit) ; une issue `not-written` (NW, lien symbolique sans accord, marqueurs du bloc libre abîmés, destination refusée) n'est pas un refus : les autres fichiers s'écrivent, la ligne `not-written` reste, et la commande sort en code 1 (décision de Dimitri du 2026-12-22, « Code 1 ») ; sinon la fiche s'écrit `closed`.
 
 ### 3.2 Les noms de fiche (fonction pure `assign_names`)
 
@@ -291,7 +293,7 @@ Commit : `feat(docs): add --index-only, --lot and docs.runs (#640)`.
 Fichiers : `crates/armadai/src/cli/mod.rs`, `crates/armadai/src/cli/docs.rs`, `crates/armadai/src/compile/run_sheet.rs` (`render_sheet(.., closed)`), `crates/armadai/src/docs.rs` (`DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`.
 
 - [ ] `--close <lot>` (exact, répétable) ; lot absent des enregistrements ⇒ `Err` (§6, ligne 12).
-- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a et son texte est exactement la fiche qu'armadai reconstruit des enregistrements locaux, à l'état près (armadai écrirait `draft`, elle dit `final`) ; seul un fichier `type: run` est gardé comme fermé ; sous `--close` ou `--force` la fiche est réécrite (« Garder si la main est prouvée », preuve par texte identique adoptée sous mandat ; un livrable ajouté qui cite un run du lot compte comme une activité, décision de Dimitri du 2026-12-22). Une telle fiche est gardée : `Kept("closed")`. Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q3).
+- [ ] Fiche existante `closed: true` (écrite par `--close` ou à la main), ou `state: final` posé à la main (décisions de Dimitri du 2026-12-21 et 2026-12-22). « À la main » : la fiche n'a pas `generated: armadai`, ou elle l'a et son texte est exactement la fiche qu'armadai reconstruit des enregistrements locaux, à l'état près (armadai écrirait `draft`, elle dit `final`) ; seul un fichier `type: run` est gardé comme fermé ; sous `--close` ou `--force` la fiche est réécrite (« Garder si la main est prouvée », preuve par texte identique adoptée sous mandat ; un livrable ajouté qui cite un run du lot compte comme une activité, décision de Dimitri du 2026-12-22). Une telle fiche est gardée : `Kept("closed")`. Un `final` qu'armadai a déduit, ou une fiche dont le lot a repris (plus d'`events`), reste mis à jour normalement ; `--force` la reconstruit, ouverte sans `--close`, fermée avec (§8, Q13). Le cas d'une fiche rc.19 passée `final` à la main est à la tâche 8.
 - [ ] `--close` : la fiche s'écrit avec `state: final`, `closed: true`, ligne `written (closed)` ; si la garde la retiendrait (tâche 2 : `counted` et local < fiche, ou rc.19 à session absente) et sans `--force` ⇒ `Err` (§6, lignes 13-14), rien écrit. Lot archivé : `kept (archived)`, sans erreur.
 - [ ] `validate` : 0 erreur sur une fiche fermée (critère 10).
 
@@ -323,13 +325,63 @@ Fichiers : `docs/wiki/team-docs.md` (commandes l. 64-69, nom l. 85, `events` l. 
 
 Pas de test ; le `guardian` relit contre le §6. Commit : `docs: describe armadai docs selection, closing and archives (#640)`.
 
+### Tâche 8 (`cli-specialist`) : `final` à la main sur une fiche rc.19 (Q19), `--close` qui n'écrit pas sort en 1 (Q20), commentaires et wiki (revue de branche du 2026-12-22, tête 85dd480)
+
+Origine : rejet de la revue de branche, ligne 1 (« Une fiche écrite par rc.19 puis passée `state: final` à la main est réécrite en `draft`, avec pour seule ligne `written (events now count the lot's own events)` … la preuve par texte identique ne peut jamais réussir sur une fiche rc.19 ») et points non bloquants (commentaires périmés, phrase des limites du wiki) ; décisions de Dimitri du 2026-12-22, Q19 « Preuve adaptée » et Q20 « Code 1 ». Les tâches 1 à 7 restent approuvées ; seule la tâche 8 est à faire.
+
+Fichiers : `crates/armadai/src/compile/run_sheet.rs` (fonction pure nouvelle), `crates/armadai/src/cli/docs.rs` (bras de la preuve, l. 391-401 à 85dd480 ; compte des fermetures non écrites ; `execute` ; commentaires l. 5-8, l. 123 et l. 334-336), `crates/armadai/src/docs.rs` (commentaire de `DocHeader.closed`), `crates/armadai/tests/docs_cmd.rs`, `docs/wiki/team-docs.md` (section « Closing a lot », l. 140-163 ; limites, l. 402-407), `CHANGELOG.md` (entrée #640).
+
+Interface nouvelle, `compile/run_sheet.rs` :
+
+```rust
+/// Whether `sheet` is `rebuilt` but for `state: final` where `rebuilt` says `state: draft`.
+/// `rc19`: the sheet has no `counted: lot`; the `events:` line of both headers and the
+/// `counted: lot` line of `rebuilt` are then left out of the comparison. Header lines only:
+/// a line of the body or of the free block is always compared.
+pub fn final_set_by_hand(sheet: &str, rebuilt: &str, rc19: bool) -> bool;
+```
+
+Choix : où mettre la comparaison.
+
+| Option | Coût | Retenu |
+|---|---|---|
+| (a) fonction pure dans `run_sheet.rs`, appelée par le bras de `plan` | une fonction ; testable sans disque, dont le cas « ligne `events:` dans le corps » | (a) |
+| (b) deux `replacen` de plus en ligne dans `plan` | rien de nouveau, mais un `replacen` sur `events:` peut toucher une ligne du corps ou du bloc libre ; non testable seul | non |
+
+Étapes :
+
+- [ ] Mesurer d'abord : `git show v1.0.0-rc.19:crates/armadai/tests/golden/docs/run-sheet.md` contre le golden de la branche ; rapporter le diff. Attendu (mesure de la revue, à confirmer) : seules la valeur d'`events` et la ligne `counted: lot` diffèrent. Si une autre ligne diffère, s'arrêter et rendre le diff à `lead` (la preuve de Q19 ne suffirait pas).
+- [ ] `final_set_by_hand` : découper l'en-tête (entre le premier `---` et le suivant) ; dans l'en-tête de `rebuilt`, `state: draft` devient `state: final` ; si `rc19`, retirer des deux en-têtes la ligne qui commence par `events: ` et, de `rebuilt`, la ligne `counted: lot` ; comparer en-têtes puis corps, octet pour octet.
+- [ ] Dans `plan`, le bras de la preuve (avant tous les autres bras du `match`, donc avant le bras `rc19`) devient `!select.force && final_set_by_hand(t, &planned.content, rc19) && sheet_state(lot) == "draft"` → `Kept("closed")`. Rien d'autre ne change dans l'ordre des bras. Sous `--close`, `planned.content` porte `closed: true` : la preuve échoue, comme aujourd'hui.
+- [ ] Q20 : un lot de `--close` dont l'issue est `NotWritten` (lot sans nom de fiche, compté dans `sheetless`, ou `NotWritten` d'une fiche : lien symbolique, marqueurs abîmés, destination refusée) est compté dans `DocsPlan.unclosed: usize` une fois toutes les issues fixées. Dans `execute`, après `write` et l'impression des lignes : `unclosed > 0` ⇒ `flush` puis `std::process::exit(1)`, comme `--check` (aucune ligne `Error:`). Sous `--check` le code reste 1 par les règles existantes.
+- [ ] Aucune ligne de sortie nouvelle (§6) : la ligne `not-written (…)` et la ligne de synthèse disent déjà pourquoi la fiche manque.
+- [ ] Commentaires (anglais) : `cli/docs.rs` l. 5-8, « `--force` lifts the `events` guard of a run sheet and the keep of a closed one, and appears in no conflict decision » ; `Select.force`, « `--force`: lifts the `events` guard and the keep of a closed run sheet » ; `DocHeader.closed`, « `true` on a sheet `armadai docs --close` wrote, or set by hand: the sheet is kept as it is » ; le commentaire l. 334-336 et celui du bras de la preuve nomment le cas rc.19.
+- [ ] Wiki, section « Closing a lot », après « … or a deliverable that names a run of the lot was added): such a sheet is updated normally. » : « A sheet written by armadai 1.0.0-rc.19 (it has no `counted: lot` line) whose `state` you set to `final` is recognised the same way, its `events` line aside; it is replaced as described in the rc.19 transition below once the lot moves on. » Et, après le paragraphe sur la garde : « When a lot named by `--close` gets no sheet (`not-written`: the lot cannot name a sheet, a symbolic link without `--confirm-docs`, damaged free-block markers), the other files are written and the command exits 1. »
+- [ ] Wiki, limites l. 405-407 : remplacer « The guard compares counts, not content: a machine whose recordings hold more marks of the lot, but for other runs, replaces a sheet that held fewer. » par « The guard compares counts, not content: a machine whose recordings hold at least as many marks of the lot, but for other runs, replaces the sheet, and the runs that only the replaced sheet described are no longer in it. »
+- [ ] `CHANGELOG.md` : l'entrée #640 de `Unreleased` / `Changed` dit en une demi-phrase que `--close` sort en 1 quand la fiche ne peut pas s'écrire ; rien d'autre (la garde des `final` à la main y est déjà, à vérifier).
+
+Tests et mutations :
+
+| Test | Vérifie | Mutation qui doit le faire rougir |
+|---|---|---|
+| `final_set_by_hand_cases` (pur, `run_sheet.rs`) | valeurs distinctes deux à deux : fiche `counted`, état seul différent → vrai ; fiche `counted`, `events: 4` contre `events: 5` → faux ; `rc19`, `events: 12568` sans `counted` contre `events: 4` + `counted: lot` → vrai ; `rc19`, une ligne du corps différente → faux ; `rc19`, une ligne `events: 9` dans le bloc libre de la fiche et `events: 7` dans celui de la reconstruite → faux ; `state: final` des deux côtés (armadai déduirait `final`) → faux | ignorer `events` aussi hors `rc19` ; retirer les lignes `events:` dans tout le texte et pas seulement l'en-tête ; ne pas retirer `counted: lot` ; comparer l'en-tête seul |
+| `a_hand_set_final_on_an_rc19_sheet_is_kept` (`docs_cmd`, bout à bout, Q19, critères 4 et 13) | fiche existante au format rc.19 : de préférence le golden de rc.19 tel quel (mesure ci-dessus) si sa fixture d'enregistrements est encore celle de la branche, sinon la fiche écrite par la branche dont on retire `counted: lot`, avec `events: 12568` ; `state: final` posé ; ligne exacte `docs: run sheet runs/menu.md: kept (closed)`, octets inchangés ; `--check` rend 0 ; `--force` réécrit avec `written (events now count the lot's own events)` et `state: draft` | appeler la preuve avec `rc19 = false` (la ligne devient `written (events now count …)`) ; placer le bras `rc19` avant celui de la preuve |
+| `a_hand_set_final_on_an_rc19_sheet_is_updated_when_the_lot_resumes` (`docs_cmd`) | même fiche, puis un run de plus du lot dans les enregistrements : `written (events now count the lot's own events)`, `state: draft`, `counted: lot` | preuve toujours vraie pour `rc19` |
+| `a_counted_sheet_with_one_more_mark_is_updated` (`docs_cmd`) | fiche `counted: lot` passée `final` à la main, puis une ligne `mark` du lot que `note_mark` ignore (flux absent du projet : `events` +1, runs inchangés, à vérifier par la sortie) : réécrite en `draft` | ignorer `events` pour toute fiche (`rc19` forcé à vrai) |
+| `close_on_a_lot_that_cannot_name_a_sheet_exits_1` (`docs_cmd`, Q20) | lots `menu` et un lot qui ne peut pas nommer de fiche (même forme que `lots_that_cannot_name_a_sheet_get_none`), `--close` sur ce dernier, sans `--check` : stdout entier (ligne `not-written`, fiche de `menu` écrite, index, synthèse), code 1, fiche de `menu` sur disque ; la même commande sans `--close` rend 0 | retirer le test `unclosed > 0` dans `execute` ; compter tout lot sans fiche (pas seulement ceux de `--close`) |
+| `close_through_a_symbolic_link_exits_1` (`docs_cmd`, Q20) | `runs/menu.md` lien symbolique, `--close menu` sans `--confirm-docs`, sans terminal : ligne `not-written` existante inchangée, code 1 | ne compter que `sheetless` dans `unclosed` |
+
+Commits : `fix(docs): keep a hand-set final on an rc.19 run sheet and fail a --close that writes nothing (#640)` (code et tests, commentaires compris) puis `docs: describe hand-set finals on rc.19 sheets and the --close exit code (#640)` (wiki, CHANGELOG).
+
 ### Ordre et dépendances
 
 ```mermaid
 flowchart LR
     T1[1 schema: docs.runs] --> T5[5 cli: index-only, lot]
-    T2[2 cli: events par lot] --> T3[3 cli: noms] --> T4[4 cli: archive] --> T5 --> T6[6 cli: close] --> T7[7 docs]
+    T2[2 cli: events par lot] --> T3[3 cli: noms] --> T4[4 cli: archive] --> T5 --> T6[6 cli: close] --> T7[7 docs] --> T8[8 cli: final rc.19, close en 1]
 ```
+
+Après le rejet de la revue de branche (2026-12-22, tête 85dd480) : seule la tâche 8 est à faire, puis revue de branche et validation.
 
 T1 et T2 sont indépendantes (deux domaines, fichiers disjoints) ; un seul committer par worktree, donc en série dans le même worktree.
 
@@ -374,22 +426,38 @@ Aide (`armadai docs --help`) :
 
 Validation de `docs.runs: "no"` : le message du chargeur, mesuré à la tâche 1 et recopié ici par la tâche.
 
+Code de sortie (tâche 8, Q20, aucune ligne nouvelle) : un lot de `--close` dont la fiche finit `not-written` garde sa ligne (`docs: run sheet for lot <lot>: not-written (a lot must start with a letter or a digit to name a sheet)`, ou la ligne `not-written` de la cause), la ligne de synthèse le cas échéant, et la commande sort en code 1, sans ligne `Error:`.
+
 ## 7. Critères de la spec et tâches
 
 | Critère | Tâche | Critère | Tâche |
 |---|---|---|---|
 | 1 | 5 | 8 | 3 |
-| 2 | 5 | 9 | toutes (golden), voir §8 Q2 |
+| 2 | 5 | 9 | toutes (golden), voir §8 Q12 |
 | 3 | 5 | 10 | 6, 7 |
-| 4 | 6 | 11 | 1, 5 |
+| 4 | 6, 8 | 11 | 1, 5 |
 | 5 | 3 | 12 | 2 |
-| 6 | 3 | 13 | 2 |
+| 6 | 3 | 13 | 2, 8 |
 | 7 | 4 | | |
 
 Essai réel : préparé par `validator` (spec §5), hors de ce plan.
 
-## 8. Questions pour Dimitri
+## 8. Questions tranchées
 
-1. **Lignes du §6** : à valider telles quelles (règle du dépôt sur les lignes nouvelles). Recommandation : les adopter.
-2. **Critère 9 contre critère 12** (contradiction mesurée dans la spec) : le critère 9 demande des golden inchangés sans option nouvelle, le critère 12 une ligne `counted: lot` et un autre `events` sur toute fiche écrite. Options : (a) lire le critère 9 « hors la valeur d'`events` et la ligne `counted: lot` » : `run-sheet.md` change de ces deux lignes seulement, `index.md` ne change pas (recommandé) ; (b) n'écrire `counted` qu'avec une option (contredit le critère 12 et la décision « Corriger ici »). Le `lots_that_cannot_name_a_sheet_get_none` change aussi (synthèse et code 1 : objectif 6 de la spec).
-3. **`--force` sur une fiche fermée, sans `--close`** : (a) la reconstruit ouverte (sans `closed`), ce que la spec R2 suggère (« se rattrape par `--force` ») (recommandé) ; (b) la reconstruit en gardant `closed: true` (rouvrir demande alors d'éditer la fiche). Le diagramme §3.1 montre (a).
+Aucune question ouverte. Les trois questions de la première version de ce plan, et celles venues pendant les tâches, ont reçu leur réponse (journal du lot) :
+
+| Question | Réponse de Dimitri | Date | Où dans le plan |
+|---|---|---|---|
+| Q11, lignes du §6 | « Les adopter (Recommandé) » | 2026-12-21 | §6 |
+| Q12, critère 9 contre critère 12 : golden inchangés hors `events` et `counted: lot` | « Sauf events et counted (Recommandé) » | 2026-12-21 | tâche 2, spec critère 9 |
+| Q13, `--force` sur une fiche fermée, sans `--close` : reconstruite ouverte | « La rouvre (Recommandé) » | 2026-12-21 | §3.1, tâche 6 |
+| D3, code de diagnostic de `docs.runs` | « Garder le message (Recommandé) » | 2026-12-21 | tâche 1 |
+| Q14, `final` gardé seulement s'il est posé à la main | « Seulement le final à la main (Recommandé) » | 2026-12-21 | tâche 6 |
+| Q15, tous les `--close` inconnus sur une ligne | « Tous, une ligne (Recommandé) » | 2026-12-21 | §6 ligne 12 |
+| Q16, motif `--lot` mal formé | « Calquée sur exclude (Recommandé) » | 2026-12-21 | §6 ligne 11b |
+| Q17, `final` à la main sur une fiche générée | « Garder si la main est prouvée (Recommandé) » | 2026-12-22 | tâche 6 |
+| Q18, livrable ajouté après un `final` à la main | « Texte identique + doc (Recommandé) » | 2026-12-22 | tâche 6 |
+| Q19, fiche rc.19 passée `final` à la main | « Preuve adaptée (Recommandé) » | 2026-12-22 | §3.1, tâche 8 |
+| Q20, `--close` d'un lot qui ne peut pas nommer de fiche | « Code 1 (Recommandé) » | 2026-12-22 | §6, tâche 8 |
+
+Les décisions du §0 (Q7 à Q10) restent valables.
