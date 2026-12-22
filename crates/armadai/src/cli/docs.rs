@@ -263,7 +263,7 @@ pub(crate) fn plan(
     // the sheets under runs/archive/, by the lot their header names (exact: rc.19 writes the lot as is, only the file name is lower case):
     // such a lot has its sheet, so it takes no name in runs/ and is never rewritten
     let archive_dir = runs_dir.join("archive");
-    let mut archived: Vec<(String, String)> = std::fs::read_dir(base.join(&archive_dir))
+    let mut archived: Vec<(String, String, bool)> = std::fs::read_dir(base.join(&archive_dir))
         .into_iter()
         .flatten()
         .flatten()
@@ -271,14 +271,22 @@ pub(crate) fn plan(
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
             let header = read_header(&std::fs::read_to_string(e.path()).ok()?)?.0;
+            // closed: what `--close` would have written, or a state that ends the lot
+            let closed = header.closed == Some(true)
+                || matches!(header.state.as_deref(), Some("final" | "obsolete"));
             let lot = header
                 .lot
                 .filter(|_| header.doc_type.as_deref() == Some("run"))?;
-            name.ends_with(".md").then_some((lot, name))
+            name.ends_with(".md").then_some((lot, name, closed))
         })
         .collect();
     archived.sort();
-    let archived_name = |lot: &str| archived.iter().find(|(l, _)| l == lot).map(|(_, n)| n);
+    let archived_name = |lot: &str| {
+        archived
+            .iter()
+            .find(|(l, _, _)| l == lot)
+            .map(|(_, n, c)| (n, *c))
+    };
     // over every lot of the records, not a selection: a name never depends on the others shown
     let all: Vec<&str> = lots
         .iter()
@@ -289,14 +297,25 @@ pub(crate) fn plan(
     let mut sheetless = 0;
     let mut unclosed = 0;
     for lot in lots.iter().filter(|l| selected(&l.lot)) {
-        if let Some(name) = archived_name(&lot.lot) {
+        if let Some((name, closed)) = archived_name(&lot.lot) {
+            // the archive is never rewritten; --close only reports whether the lot is closed
+            let outcome = match (select.close.contains(&lot.lot), closed) {
+                (false, _) => Outcome::Kept("archived".into()),
+                (true, true) => Outcome::Kept("archived, already closed".into()),
+                (true, false) => {
+                    unclosed += 1;
+                    Outcome::NotWritten(
+                        "archived sheet is not closed: set its state by hand".into(),
+                    )
+                }
+            };
             cands.push(Cand {
                 planned: Planned {
                     element: Element::Sheet,
                     rel: archive_dir.join(name),
                     shown: format!("runs/archive/{name}"),
                     content: String::new(),
-                    outcome: Outcome::Kept("archived".into()),
+                    outcome,
                 },
                 at: None,
                 foreign: false,
@@ -482,7 +501,7 @@ pub(crate) fn plan(
             // a second file claiming a lot that has its sheet elsewhere
             let owner = header.lot.as_ref().and_then(|l| {
                 let n = match archived_name(l) {
-                    Some(n) => format!("archive/{n}"),
+                    Some((n, _)) => format!("archive/{n}"),
                     None => names.get(l)?.as_ref().ok()?.clone(),
                 };
                 Some((l, n))

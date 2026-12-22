@@ -1884,11 +1884,60 @@ fn close_an_unknown_lot_writes_nothing() {
 }
 
 #[test]
-fn close_on_an_archived_lot_does_nothing() {
+fn close_on_an_archived_closed_sheet_exits_0() {
+    for header in [
+        "state: draft\nclosed: true\n",
+        "state: final\n",
+        "state: obsolete\n",
+    ] {
+        let env = Env::new();
+        menu(&env);
+        let archived = ARCHIVED.replace("state: final\n", header);
+        env.write("docs/team/runs/archive/menu.md", &archived);
+        let o = env.docs(&["--close", "menu"]);
+        assert_eq!(
+            (o.code, o.out.lines().next().unwrap()),
+            (
+                Some(0),
+                "docs: run sheet runs/archive/menu.md: kept (archived, already closed)"
+            ),
+            "{header}"
+        );
+        assert!(!env.exists(SHEET));
+        assert_eq!(env.read("docs/team/runs/archive/menu.md"), archived);
+    }
+}
+
+#[test]
+fn close_on_an_archived_draft_sheet_exits_1() {
+    let env = Env::new();
+    menu(&env);
+    let archived = ARCHIVED.replace("state: final\n", "state: draft\n");
+    env.write("docs/team/runs/archive/menu.md", &archived);
+    for args in [
+        &["--close", "menu"][..],
+        &["--check", "--close", "menu"][..],
+    ] {
+        let o = env.docs(args);
+        assert_eq!(
+            (o.code, o.out.lines().next().unwrap()),
+            (
+                Some(1),
+                "docs: run sheet runs/archive/menu.md: not-written (archived sheet is not closed: set its state by hand)"
+            ),
+            "{args:?}"
+        );
+    }
+    assert!(!env.exists(SHEET));
+    assert_eq!(env.read("docs/team/runs/archive/menu.md"), archived);
+}
+
+#[test]
+fn an_archived_sheet_without_close_is_kept_as_before() {
     let env = Env::new();
     menu(&env);
     env.write("docs/team/runs/archive/menu.md", ARCHIVED);
-    let o = env.docs(&["--close", "menu"]);
+    let o = env.docs(&[]);
     assert_eq!(
         (o.code, o.out.lines().next().unwrap()),
         (
@@ -1896,8 +1945,26 @@ fn close_on_an_archived_lot_does_nothing() {
             "docs: run sheet runs/archive/menu.md: kept (archived)"
         )
     );
-    assert!(!env.exists(SHEET));
-    assert_eq!(env.read("docs/team/runs/archive/menu.md"), ARCHIVED);
+    // another lot is closed: the archived one keeps its plain line
+    env.log(
+        "d00d",
+        &step(
+            T0 + 50,
+            "deliver",
+            "design",
+            Some("other"),
+            "architect",
+            "a1",
+        ),
+    );
+    let o = env.docs(&["--lot", "menu", "--close", "other"]);
+    assert!(
+        o.out
+            .lines()
+            .any(|l| l == "docs: run sheet runs/archive/menu.md: kept (archived)"),
+        "{}",
+        o.out
+    );
 }
 
 #[test]
