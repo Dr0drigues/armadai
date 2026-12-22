@@ -461,3 +461,17 @@ Aucune question ouverte. Les trois questions de la première version de ce plan,
 | Q20, `--close` d'un lot qui ne peut pas nommer de fiche | « Code 1 (Recommandé) » | 2026-12-22 | §6, tâche 8 |
 
 Les décisions du §0 (Q7 à Q10) restent valables.
+
+
+### Tâche 9 : `--close` sur un lot archivé (Q21, après l'essai réel)
+
+Domaine : `cli-specialist`. Fichiers : `crates/armadai/src/cli/docs.rs` (bras archive de `plan`, comptage `unclosed`), `crates/armadai/tests/docs_cmd.rs`, `docs/wiki/team-docs.md` (paragraphe `--close` et section archive), `CHANGELOG.md` si la phrase de #640 doit changer.
+
+- [ ] Sous `--close <lot>`, quand la fiche du lot est dans `runs/archive/` : l'archive n'est jamais réécrite. Fermée = `closed: true`, ou `state: final`, ou `state: obsolete` dans son en-tête. Fermée : `docs: run sheet runs/archive/x1.md: kept (archived, already closed)`, code 0. Non fermée : `docs: run sheet runs/archive/x1.md: not-written (archived sheet is not closed: set its state by hand)`, comptée dans `unclosed`, code 1 (sous `--check` aussi).
+- [ ] Sans `--close` pour ce lot, la ligne reste `kept (archived)` (inchangée).
+
+| Test | Vérifie | Mutation |
+|---|---|---|
+| `close_on_an_archived_closed_sheet_exits_0` | `closed: true`, `final` et `obsolete` : ligne `kept (archived, already closed)`, code 0, octets intacts | ne lire que `closed: true` |
+| `close_on_an_archived_draft_sheet_exits_1` | `draft` : ligne `not-written (…)`, code 1, octets intacts ; même chose sous `--check` | ne pas compter dans `unclosed` |
+| `an_archived_sheet_without_close_is_kept_as_before` | sans `--close` : `kept (archived)` | toujours afficher la ligne `--close` |
